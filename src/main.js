@@ -1,5 +1,6 @@
 import { createClient } from '@supabase/supabase-js';
 import './style.css';
+import { createChat } from './chat.js';
 import { MODES, LEVELS, lvlOf, replay, fill, validScore, afterGame, awards as calcAwards } from './logic.js';
 
 const SB_URL = import.meta.env.VITE_SUPABASE_URL, SB_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY;
@@ -373,7 +374,8 @@ function countUp(root) {
 }
 
 // ---------- shell & render ----------
-const TABS = ['home', 'courts', 'stand', 'awards', 'me'];
+const TABS = ['home', 'courts', 'stand', 'awards', 'chat'];
+let chat = null;
 function shell() {
   $('#root').innerHTML = `<div id="app">
   <header><span class="mk m-badge badge" role="img" aria-label="Inside Out badge"></span><span class="mk m-word word" role="img" aria-label="Inside Out Pickle Club"></span>
@@ -381,17 +383,18 @@ function shell() {
    <button class="hav tap" id="hav" data-a="tab" data-v="me" aria-label="Your profile"></button></header>
   <main id="view"></main>
   <nav class="tabs glass" aria-label="Sections"><span class="ind" id="ind"></span>
-   ${[['home', 'Home', '<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>'], ['courts', 'Courts', I.court], ['stand', 'Standings', '<path d="M5 21V11M12 21V4M19 21v-7"/>'], ['awards', 'Awards', I.trophy], ['me', 'Profile', I.person]]
+   ${[['home', 'Home', '<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>'], ['courts', 'Courts', I.court], ['stand', 'Standings', '<path d="M5 21V11M12 21V4M19 21v-7"/>'], ['awards', 'Awards', I.trophy], ['chat', 'Chat', '<path d="M4 5h16v11H9l-5 4z"/>']]
       .map(([v, l, d]) => `<button class="tap" data-a="tab" data-v="${v}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">${d}</svg>${l}</button>`).join('')}
   </nav></div>`;
 }
 function render(enter) {
   const v = $('#view'); if (!v) return;
-  v.innerHTML = U.tab === 'home' ? home() : U.tab === 'courts' ? courts() : U.tab === 'stand' ? stand() : U.tab === 'awards' ? awards() : me();
+  v.innerHTML = U.tab === 'home' ? home() : U.tab === 'courts' ? courts() : U.tab === 'stand' ? stand() : U.tab === 'awards' ? awards() : U.tab === 'chat' ? (chat ? chat.listHTML() : '') : me();
   v.classList.remove('enter');
   if (enter && !RM) { [...v.children].forEach((c, i) => c.style.setProperty('--i', Math.min(i, 10))); void v.offsetWidth; v.classList.add('enter'); countUp(v); }
   document.querySelectorAll('nav.tabs button').forEach(b => b.setAttribute('aria-current', b.dataset.v === U.tab));
-  $('#ind').style.transform = `translateX(${TABS.indexOf(U.tab) * 100}%)`;
+  const ti = TABS.indexOf(U.tab); $('#ind').style.transform = `translateX(${Math.max(0, ti) * 100}%)`; $('#ind').style.opacity = ti < 0 ? 0 : 1;
+  if (chat) chat.badge();
   $('#hav').innerHTML = (D.me ? av(D.me.id, 40) : '') + (D.admin ? '<em>Admin</em>' : '');
   U.flash = null;
 }
@@ -468,7 +471,7 @@ async function saveCrop() {
 function applyMode(m) { document.documentElement.dataset.mode = m; try { localStorage.setItem('iopc-mode', m); } catch (e) { } }
 
 const act = {
-  tab: v => { if (U.tab === v) return; U.tab = v; scrollTo({ top: 0, behavior: RM ? 'auto' : 'smooth' }); render(true); },
+  tab: v => { if (U.tab === v) return; U.tab = v; if (v === 'chat' && chat) chat.loadList().then(() => { if (U.tab === 'chat') render(false); }); scrollTo({ top: 0, behavior: RM ? 'auto' : 'smooth' }); render(true); },
   theme: (v, b) => {
     const next = document.documentElement.dataset.mode === 'dark' ? 'light' : 'dark';
     if (RM || !document.startViewTransition) return applyMode(next);
@@ -630,7 +633,7 @@ async function newVersion() {
 async function refreshAll(showToast) {
   if (await newVersion()) { location.reload(); return; }
   if (!U.booted) return;
-  try { await loadAll(); if (!U.sheet) render(false); if (showToast) toast('Up to date', false); } catch (e) { toast('Couldn’t refresh. Check your connection.', true); }
+  try { await loadAll(); if (chat) await chat.loadList(); if (!U.sheet) render(false); if (showToast) toast('Up to date', false); } catch (e) { toast('Couldn’t refresh. Check your connection.', true); }
 }
 (() => {
   const ind = document.createElement('div'); ind.className = 'ptr'; ind.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5"/></svg>`;
@@ -642,7 +645,7 @@ async function refreshAll(showToast) {
     ind.style.transition = anim ? 'transform .45s cubic-bezier(.2,.9,.25,1.1), opacity .3s' : 'none';
     ind.style.transform = `translate(-50%, ${off - 50}px) rotate(${p * 3}deg)`; ind.style.opacity = Math.min(1, p / 50); ind.classList.toggle('ready', p >= 70);
   };
-  addEventListener('touchstart', e => { if (busy || scrollY > 0 || U.sheet || $('#story')?.innerHTML || !U.booted) { y0 = null; return; } y0 = e.touches[0].clientY; pull = 0; }, { passive: true });
+  addEventListener('touchstart', e => { if (busy || scrollY > 0 || U.sheet || $('#story')?.innerHTML || $('#chatv') || !U.booted) { y0 = null; return; } y0 = e.touches[0].clientY; pull = 0; }, { passive: true });
   addEventListener('touchmove', e => {
     if (y0 == null) return; const dy = e.touches[0].clientY - y0;
     if (dy <= 0 || scrollY > 0) { pull = 0; set(0); return; }
@@ -685,7 +688,11 @@ async function boot(session) {
   } catch (x) { $('#view').innerHTML = `<div class="empty glass"><b>Couldn’t load the club data.</b><br>${esc(x.message || x)}</div>`; return; }
   if (!U.booted) {
     U.booted = true; render(true);
-    sb.channel('club').on('postgres_changes', { event: '*', schema: 'public' }, scheduleReload).subscribe();
+    const ch = sb.channel('club');
+    ['sessions', 'games', 'announcements', 'events', 'players'].forEach(t => ch.on('postgres_changes', { event: '*', schema: 'public', table: t }, scheduleReload));
+    ch.subscribe();
+    chat = createChat({ sb, D, U, P, av, esc, toast, $, RM, ic, I, render });
+    chat.subscribe(); chat.loadList().then(() => { if (U.tab === 'chat') render(false); });
   } else render(false);
 }
 if (!sb) {

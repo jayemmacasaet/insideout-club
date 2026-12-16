@@ -1,0 +1,297 @@
+// Chat: General, Admins and direct messages, with stickers, GIFs, photos and videos.
+import { STICKERS, STICKER_IDS } from './stickers.js';
+
+export function createChat(ctx) {
+  const { sb, D, U, P, av, esc, toast, $, RM } = ctx;
+  const GIPHY = import.meta.env.VITE_GIPHY_KEY || '';
+  const C = { list: [], open: null, msgs: [], hides: new Set(), urls: {}, more: false, panel: null, sending: 0 };
+  const uidName = uid => { const p = D.players.find(x => x.user_id === uid); return p ? p.name : 'Member'; };
+  const uidPlayer = uid => D.players.find(x => x.user_id === uid);
+  const avU = (uid, sz) => { const p = uidPlayer(uid); return p ? av(p.id, sz) : `<span class="av" style="width:${sz}px;height:${sz}px;background:#0b5136">?</span>`; };
+  const fmtT = d => new Date(d).toLocaleTimeString('en-PH', { hour: 'numeric', minute: '2-digit' });
+  const dayLabel = d => { const x = new Date(d), t = new Date(), y = new Date(); y.setDate(t.getDate() - 1); const same = (a, b) => a.toDateString() === b.toDateString(); return same(x, t) ? 'Today' : same(x, y) ? 'Yesterday' : x.toLocaleDateString('en-PH', { weekday: 'short', month: 'short', day: 'numeric' }); };
+  const title = c => c.kind === 'general' ? 'General' : c.kind === 'admins' ? 'Admins' : uidName(c.other);
+  const preview = c => {
+    if (!c.last_at) return c.kind === 'general' ? 'Say hi to the club 👋' : c.kind === 'admins' ? 'Admins only' : 'No messages yet';
+    const who = c.last_sender === D.user.id ? 'You: ' : c.kind !== 'dm' ? uidName(c.last_sender).split(' ')[0] + ': ' : '';
+    if (c.last_deleted) return who + 'Message deleted';
+    return who + ({ sticker: 'Sticker', gif: 'GIF', image: '📷 Photo', video: '🎬 Video' }[c.last_kind] || (c.last_body || ''));
+  };
+  const unreadTotal = () => C.list.reduce((a, c) => a + (c.unread || 0), 0);
+
+  async function loadList() {
+    const { data, error } = await sb.rpc('chat_overview');
+    if (!error) C.list = data || [];
+    badge();
+  }
+  function badge() {
+    const b = document.querySelector('nav.tabs button[data-v=chat]'); if (!b) return;
+    let d = b.querySelector('.nb'); const n = unreadTotal();
+    if (!n) { d && d.remove(); return; }
+    if (!d) { d = document.createElement('span'); d.className = 'nb'; b.append(d); }
+    d.textContent = n > 99 ? '99+' : n;
+  }
+
+  // ---------- list screen ----------
+  function listHTML() {
+    const icn = k => k === 'general' ? `<span class="av chico">${ctx.ic(ctx.I.users)}</span>` : `<span class="av chico adm">${ctx.ic(ctx.I.bolt)}</span>`;
+    return `<h1 class="title">Club <span class="ser">Chat</span></h1>
+    <p class="sub">General for everyone${D.admin ? ', Admins for the team' : ''}, and direct messages</p>
+    <button class="btn wide tap" data-ca="newDm" style="margin-bottom:14px">${ctx.ic(ctx.I.plus).replace('<svg', '<svg width="18" height="18"')} New message</button>
+    <div class="list">${C.list.map(c => `<button class="item glass tap chrow" data-ca="open" data-v="${c.id}">${c.kind === 'dm' ? avU(c.other, 48) : icn(c.kind)}
+      <span class="tx"><b>${esc(title(c))}</b><span>${esc(preview(c))}</span></span>
+      <span class="chmeta">${c.last_at ? `<small>${dayLabel(c.last_at) === 'Today' ? fmtT(c.last_at) : dayLabel(c.last_at)}</small>` : ''}${c.unread ? `<em>${c.unread > 99 ? '99+' : c.unread}</em>` : ''}</span></button>`).join('') || '<p class="sub">Loading…</p>'}</div>`;
+  }
+
+  // ---------- conversation ----------
+  async function open(cid) {
+    const c = C.list.find(x => x.id === cid) || (await loadList(), C.list.find(x => x.id === cid));
+    if (!c) return toast('That chat isn’t available', true);
+    C.open = c; C.msgs = []; C.more = false; C.panel = null;
+    const wrap = document.createElement('div'); wrap.id = 'chatv'; wrap.className = 'chatv';
+    wrap.innerHTML = `<div class="chd glass"><button class="tap chback" data-ca="close" aria-label="Back"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M15 5l-7 7 7 7"/></svg></button>
+      ${c.kind === 'dm' ? avU(c.other, 36) : `<span class="av chico sm${c.kind === 'admins' ? ' adm' : ''}">${ctx.ic(c.kind === 'general' ? ctx.I.users : ctx.I.bolt)}</span>`}
+      <div class="tx"><b>${esc(title(c))}</b><span>${c.kind === 'general' ? 'Everyone in the club' : c.kind === 'admins' ? 'Admins only' : 'Direct message'}</span></div></div>
+      <div class="cms" id="cms"><p class="sub" style="text-align:center">Loading…</p></div>
+      <div class="cpanel" id="cpanel" hidden></div>
+      <div class="cbar glass">
+        <label class="cbtn tap" aria-label="Send a photo or video"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg><input type="file" accept="image/*,video/*" hidden id="cfile"></label>
+        <button class="cbtn tap" data-ca="panel" data-v="stickers" aria-label="Stickers"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M8.5 14.5a4.5 4.5 0 0 0 7 0M9 9.5h.01M15 9.5h.01"/></svg></button>
+        ${GIPHY ? `<button class="cbtn tap gifb" data-ca="panel" data-v="gif" aria-label="GIFs">GIF</button>` : ''}
+        <textarea id="ctext" rows="1" maxlength="2000" placeholder="Message"></textarea>
+        <button class="csend tap" data-ca="send" aria-label="Send"><svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M3 20l18-8L3 4v6l12 2-12 2z"/></svg></button>
+      </div>`;
+    document.body.append(wrap);
+    if (!RM) wrap.animate([{ transform: 'translateX(100%)' }, { transform: 'none' }], { duration: 380, easing: 'cubic-bezier(.2,.8,.2,1)' });
+    const ta = $('#ctext');
+    ta.addEventListener('input', () => { ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight, 120) + 'px'; });
+    ta.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !('ontouchstart' in window)) { e.preventDefault(); send(); } });
+    $('#cfile').addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; if (f) sendFile(f); });
+    await loadMsgs();
+    markRead();
+  }
+  function close() {
+    const w = $('#chatv'); C.open = null; if (!w) return;
+    const done = () => { w.remove(); loadList().then(() => { if (U.tab === 'chat') ctx.render(false); }); };
+    if (RM) return done();
+    w.animate([{ transform: 'none' }, { transform: 'translateX(100%)' }], { duration: 300, easing: 'cubic-bezier(.4,0,1,1)', fill: 'forwards' }).onfinish = done;
+  }
+  async function loadMsgs(before) {
+    const c = C.open; if (!c) return;
+    let q = sb.from('messages').select('*').eq('conversation_id', c.id).order('created_at', { ascending: false }).limit(60);
+    if (before) q = q.lt('created_at', before);
+    const [{ data, error }, h] = await Promise.all([q, C.hides.size ? { data: null } : sb.from('message_hides').select('message_id')]);
+    if (h.data) h.data.forEach(r => C.hides.add(r.message_id));
+    if (error) { $('#cms').innerHTML = `<p class="sub">Couldn’t load messages.</p>`; return; }
+    const got = (data || []).reverse();
+    C.more = (data || []).length === 60;
+    C.msgs = before ? [...got, ...C.msgs] : got;
+    await signUrls();
+    paint(!before);
+  }
+  async function signUrls() {
+    const need = C.msgs.filter(m => m.media_path && !C.urls[m.media_path]).map(m => m.media_path);
+    if (!need.length) return;
+    const { data } = await sb.storage.from('chat').createSignedUrls(need, 60 * 60 * 6);
+    (data || []).forEach(r => { if (r.signedUrl) C.urls[r.path] = r.signedUrl; });
+  }
+  function bubble(m) {
+    if (m.deleted_for_all) return `<div class="bub del"><i>This message was deleted</i></div>`;
+    if (m.kind === 'sticker') return `<div class="stk">${STICKERS[m.body] || ''}</div>`;
+    if (m.kind === 'gif') return `<div class="bub media"><img src="${esc(m.gif_url)}" alt="GIF" loading="lazy"></div>`;
+    if (m.kind === 'image') return `<div class="bub media">${C.urls[m.media_path] ? `<img src="${esc(C.urls[m.media_path])}" alt="Photo" loading="lazy" data-ca="view" data-v="${m.id}">` : '<div class="mload">Photo</div>'}${m.body ? `<p>${esc(m.body)}</p>` : ''}</div>`;
+    if (m.kind === 'video') return `<div class="bub media">${C.urls[m.media_path] ? `<video src="${esc(C.urls[m.media_path])}" controls playsinline preload="metadata"></video>` : '<div class="mload">Video</div>'}</div>`;
+    return `<div class="bub">${esc(m.body || '').replace(/\n/g, '<br>')}</div>`;
+  }
+  function paint(toBottom) {
+    const box = $('#cms'); if (!box) return;
+    const group = C.open.kind !== 'dm', mine = uid => uid === D.user.id;
+    const ms = C.msgs.filter(m => !C.hides.has(m.id));
+    let html = C.more ? `<button class="btn sm ghost tap lmore" data-ca="more">Load earlier messages</button>` : '';
+    let lastDay = '', lastSender = null, lastT = 0;
+    if (!ms.length) html += `<div class="cempty">${C.open.kind === 'general' ? 'This is the start of the club chat. Say hi! 👋' : 'No messages yet. Say hello!'}</div>`;
+    ms.forEach(m => {
+      const d = dayLabel(m.created_at), t = +new Date(m.created_at);
+      if (d !== lastDay) { html += `<div class="cday"><span>${d}</span></div>`; lastDay = d; lastSender = null; }
+      const head = group && !mine(m.sender) && (m.sender !== lastSender || t - lastT > 5 * 60e3);
+      html += `<div class="cm ${mine(m.sender) ? 'me' : 'them'}${head ? ' head' : ''}" data-mid="${m.id}">
+        ${group && !mine(m.sender) ? `<div class="cav">${head ? avU(m.sender, 30) : ''}</div>` : ''}
+        <div class="cbody">${head ? `<span class="cname">${esc(uidName(m.sender))}</span>` : ''}${bubble(m)}<span class="ctime">${fmtT(m.created_at)}</span></div></div>`;
+      lastSender = m.sender; lastT = t;
+    });
+    if (C.sending) html += `<div class="cm me"><div class="cbody"><div class="bub sending">Sending ${C.sending > 1 ? C.sending + ' files' : '…'}</div></div></div>`;
+    const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 80;
+    const prevH = box.scrollHeight;
+    box.innerHTML = html;
+    if (toBottom || atBottom) box.scrollTop = box.scrollHeight; else box.scrollTop += box.scrollHeight - prevH;
+    box.querySelectorAll('.cm').forEach(el => bindPress(el));
+  }
+  function bindPress(el) {
+    let t = null;
+    const start = () => { t = setTimeout(() => { t = null; actions(+el.dataset.mid); try { navigator.vibrate && navigator.vibrate(12); } catch (e) { } }, 480); };
+    const stop = () => { if (t) clearTimeout(t); t = null; };
+    el.addEventListener('touchstart', start, { passive: true }); el.addEventListener('touchend', stop); el.addEventListener('touchmove', stop, { passive: true });
+    el.addEventListener('contextmenu', e => { e.preventDefault(); actions(+el.dataset.mid); });
+  }
+  let readT = null;
+  function markRead() {
+    clearTimeout(readT);
+    readT = setTimeout(async () => {
+      if (!C.open) return;
+      await sb.from('conversation_reads').upsert({ conversation_id: C.open.id, user_id: D.user.id, last_read_at: new Date().toISOString() });
+      const c = C.list.find(x => x.id === C.open?.id); if (c) c.unread = 0; badge();
+    }, 300);
+  }
+
+  // ---------- sending ----------
+  async function insert(row) {
+    const { data, error } = await sb.from('messages').insert({ conversation_id: C.open.id, ...row }).select().single();
+    if (error) { toast('Couldn’t send: ' + error.message, true); return null; }
+    if (!C.msgs.find(m => m.id === data.id)) C.msgs.push(data);
+    return data;
+  }
+  async function send() {
+    const ta = $('#ctext'), t = ta.value.trim(); if (!t || !C.open) return;
+    ta.value = ''; ta.style.height = 'auto';
+    if (await insert({ kind: 'text', body: t })) { paint(true); markRead(); }
+  }
+  async function sendSticker(id) { togglePanel(null); if (await insert({ kind: 'sticker', body: id })) { paint(true); markRead(); } }
+  async function sendGif(url) { togglePanel(null); if (await insert({ kind: 'gif', gif_url: url })) { paint(true); markRead(); } }
+  async function sendFile(f) {
+    const isVid = f.type.startsWith('video/'), isImg = f.type.startsWith('image/');
+    if (!isVid && !isImg) return toast('Only photos and videos can be sent', true);
+    if (isVid && f.size > 50 * 1024 * 1024) return toast('Video is too big. Keep it under 50 MB (about 1 minute).', true);
+    C.sending++; paint(true);
+    try {
+      let blob = f, ext = (f.name.split('.').pop() || (isVid ? 'mp4' : 'jpg')).toLowerCase().replace(/[^a-z0-9]/g, '');
+      if (isImg && f.type !== 'image/gif') { blob = await shrink(f); ext = 'jpg'; }
+      const path = `${C.open.id}/${crypto.randomUUID()}.${ext}`;
+      const { error } = await sb.storage.from('chat').upload(path, blob, { contentType: isImg && ext === 'jpg' ? 'image/jpeg' : f.type });
+      if (error) { toast('Upload failed: ' + error.message, true); return; }
+      const m = await insert({ kind: isVid ? 'video' : 'image', media_path: path });
+      if (m) { await signUrls(); markRead(); }
+    } finally { C.sending--; paint(true); }
+  }
+  async function shrink(f) {
+    const u = URL.createObjectURL(f), im = new Image();
+    await new Promise(r => { im.onload = r; im.onerror = r; im.src = u; });
+    const k = Math.min(1, 1600 / Math.max(im.width || 1, im.height || 1)), cv = document.createElement('canvas');
+    cv.width = Math.round(im.width * k); cv.height = Math.round(im.height * k);
+    cv.getContext('2d').drawImage(im, 0, 0, cv.width, cv.height); URL.revokeObjectURL(u);
+    return await new Promise(r => cv.toBlob(r, 'image/jpeg', .85));
+  }
+
+  // ---------- panels: stickers & GIFs ----------
+  function togglePanel(which) {
+    const p = $('#cpanel'); if (!p) return;
+    if (!which || C.panel === which) { C.panel = null; p.hidden = true; return; }
+    C.panel = which; p.hidden = false;
+    if (which === 'stickers') p.innerHTML = `<div class="stgrid">${STICKER_IDS.map(id => `<button class="tap" data-ca="sticker" data-v="${id}" aria-label="${id} sticker">${STICKERS[id]}</button>`).join('')}</div>`;
+    else { p.innerHTML = `<input class="search" id="gq" type="search" placeholder="Search GIFs" autocomplete="off"><div class="gifgrid" id="gg"></div><small class="gpow">Powered by GIPHY</small>`; gifs(''); let t; $('#gq').addEventListener('input', e => { clearTimeout(t); t = setTimeout(() => gifs(e.target.value.trim()), 350); }); }
+  }
+  async function gifs(q) {
+    const g = $('#gg'); if (!g) return; g.innerHTML = '<p class="sub">Loading…</p>';
+    try {
+      const u = q ? `https://api.giphy.com/v1/gifs/search?api_key=${GIPHY}&q=${encodeURIComponent(q)}&limit=24&rating=pg-13` : `https://api.giphy.com/v1/gifs/trending?api_key=${GIPHY}&limit=24&rating=pg-13`;
+      const j = await (await fetch(u)).json();
+      g.innerHTML = (j.data || []).map(x => `<button class="tap" data-ca="gif" data-v="${esc(x.images.fixed_height.url)}"><img src="${esc(x.images.fixed_width_small.url)}" alt="${esc(x.title || 'GIF')}" loading="lazy"></button>`).join('') || '<p class="sub">No GIFs found.</p>';
+    } catch (e) { g.innerHTML = '<p class="sub">GIFs couldn’t load.</p>'; }
+  }
+
+  // ---------- message actions ----------
+  function canDeleteAll(m) {
+    if (m.deleted_for_all) return false;
+    if (m.sender === D.user.id && Date.now() - new Date(m.created_at) < 48 * 3600e3) return true;
+    return D.admin && C.open.kind !== 'dm';
+  }
+  function actions(mid) {
+    const m = C.msgs.find(x => x.id === mid); if (!m) return;
+    const opts = [];
+    if (m.kind === 'text' && !m.deleted_for_all) opts.push(['copy', 'Copy text']);
+    opts.push(['hide', 'Delete for me']);
+    if (canDeleteAll(m)) opts.push(['all', 'Delete for everyone', true]);
+    const L = document.createElement('div'); L.className = 'scrim'; L.id = 'cact';
+    L.innerHTML = `<div class="sheet" role="dialog" aria-modal="true"><div class="grab"></div>${opts.map(o => `<button class="btn wide ${o[2] ? 'danger' : 'ghost'} tap" data-ca="act" data-v="${o[0]}" data-m="${mid}">${o[1]}</button>`).join('')}<button class="btn wide ghost tap" data-ca="actx">Cancel</button></div>`;
+    L.addEventListener('click', e => { if (e.target === L) L.remove(); });
+    document.body.append(L);
+  }
+  async function doAction(kind, mid) {
+    $('#cact')?.remove();
+    const m = C.msgs.find(x => x.id === mid); if (!m) return;
+    if (kind === 'copy') { try { await navigator.clipboard.writeText(m.body || ''); toast('Copied', false); } catch (e) { toast('Couldn’t copy', true); } return; }
+    if (kind === 'hide') {
+      const { error } = await sb.from('message_hides').insert({ message_id: mid, user_id: D.user.id });
+      if (error && !String(error.message).includes('duplicate')) return toast(error.message, true);
+      C.hides.add(mid); paint(false); toast('Deleted for you', false); return;
+    }
+    if (kind === 'all') {
+      if (!confirm('Delete this message for everyone? It will show as “This message was deleted”.')) return;
+      if (m.media_path && m.sender === D.user.id) await sb.storage.from('chat').remove([m.media_path]);
+      const { error } = await sb.rpc('delete_for_all', { mid });
+      if (error) return toast(error.message, true);
+      Object.assign(m, { deleted_for_all: true, body: null, gif_url: null, media_path: null }); paint(false); toast('Deleted for everyone', false);
+    }
+  }
+  function viewer(mid) {
+    const m = C.msgs.find(x => x.id === mid); const u = m && C.urls[m.media_path]; if (!u) return;
+    const v = document.createElement('div'); v.className = 'pview'; v.innerHTML = `<img src="${esc(u)}" alt="Photo"><button class="tap" aria-label="Close">✕</button>`;
+    v.addEventListener('click', () => v.remove()); document.body.append(v);
+  }
+
+  // ---------- new DM ----------
+  function newDm() {
+    const L = document.createElement('div'); L.className = 'scrim'; L.id = 'cnew';
+    const rows = q => D.players.filter(p => p.user_id && p.user_id !== D.user.id && p.name.toLowerCase().includes(q.toLowerCase()))
+      .map(p => `<button class="qrow tap" style="width:100%;text-align:left;padding:8px 0;border-bottom:1px solid var(--hair);border-radius:0" data-ca="dm" data-v="${p.user_id}">${av(p.id, 40)}<span class="tx"><b>${esc(p.name)}</b></span></button>`).join('') || '<p class="sub">No members found.</p>';
+    L.innerHTML = `<div class="sheet" role="dialog" aria-modal="true"><div class="grab"></div><h2>New <span class="ser">message</span></h2><p>Pick a member to message privately.</p>
+      <input class="search" id="dmq" type="search" placeholder="Search members"><div class="list" id="dml" style="max-height:50vh;overflow:auto">${rows('')}</div>
+      <button class="btn wide ghost tap" data-ca="newx">Cancel</button></div>`;
+    L.addEventListener('click', e => { if (e.target === L) L.remove(); });
+    document.body.append(L);
+    $('#dmq').addEventListener('input', e => { $('#dml').innerHTML = rows(e.target.value); });
+  }
+  async function startDm(uid) {
+    $('#cnew')?.remove();
+    const { data, error } = await sb.rpc('start_dm', { other: uid });
+    if (error) return toast(error.message, true);
+    await loadList(); open(data);
+  }
+
+  // ---------- events ----------
+  document.addEventListener('click', async e => {
+    const b = e.target.closest('[data-ca]'); if (!b) return;
+    const a = b.dataset.ca, v = b.dataset.v;
+    if (a === 'open') open(v);
+    else if (a === 'close') close();
+    else if (a === 'send') send();
+    else if (a === 'panel') togglePanel(v);
+    else if (a === 'sticker') sendSticker(v);
+    else if (a === 'gif') sendGif(v);
+    else if (a === 'more') { const first = C.msgs[0]; if (first) loadMsgs(first.created_at); }
+    else if (a === 'view') viewer(+v);
+    else if (a === 'act') doAction(v, +b.dataset.m);
+    else if (a === 'actx') $('#cact')?.remove();
+    else if (a === 'newDm') newDm();
+    else if (a === 'newx') $('#cnew')?.remove();
+    else if (a === 'dm') startDm(v);
+  });
+
+  // ---------- realtime ----------
+  let listT = null;
+  function onChange(payload) {
+    const m = payload.new; if (!m || !m.conversation_id) return;
+    if (C.open && m.conversation_id === C.open.id) {
+      const i = C.msgs.findIndex(x => x.id === m.id);
+      if (i >= 0) C.msgs[i] = m; else C.msgs.push(m);
+      signUrls().then(() => paint(false));
+      if (!document.hidden) markRead();
+    }
+    clearTimeout(listT);
+    listT = setTimeout(() => loadList().then(() => { if (U.tab === 'chat' && !C.open) ctx.render(false); }), 400);
+  }
+  function subscribe() {
+    sb.channel('chat').on('postgres_changes', { event: '*', schema: 'public', table: 'messages' }, onChange).subscribe();
+  }
+
+  return { listHTML, loadList, badge, subscribe, isOpen: () => !!C.open, close };
+}

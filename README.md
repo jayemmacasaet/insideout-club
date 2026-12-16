@@ -52,3 +52,6 @@ Built with Vite + Supabase, hosted on Vercel.
 ## Coming next
 - Phase 2: QR Ph payments through PayMongo that check players in automatically.
 - Phase 3: save award cards as images for stories, DUPR export, custom domain.
+
+## Chat
+Run `supabase/chat.sql` once in the Supabase SQL editor (already applied to the live project). GIF search needs `VITE_GIPHY_KEY` set in Vercel.
