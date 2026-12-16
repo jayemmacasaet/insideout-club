@@ -1,3 +1,8 @@
+@font-face{font-family:'Inter';font-style:normal;font-weight:400;font-display:swap;src:url(/fonts/inter-400.woff2) format('woff2')}
+@font-face{font-family:'Inter';font-style:normal;font-weight:500;font-display:swap;src:url(/fonts/inter-500.woff2) format('woff2')}
+@font-face{font-family:'Inter';font-style:normal;font-weight:600;font-display:swap;src:url(/fonts/inter-600.woff2) format('woff2')}
+@font-face{font-family:'Inter';font-style:normal;font-weight:700;font-display:swap;src:url(/fonts/inter-700.woff2) format('woff2')}
+@font-face{font-family:'Inter';font-style:normal;font-weight:800;font-display:swap;src:url(/fonts/inter-800.woff2) format('woff2')}
 
 @font-face{font-family:'Editors Note';src:url(/fonts/editors-note-medium-italic.woff2) format('woff2');font-weight:500;font-style:italic;font-display:swap}
 @font-face{font-family:'Editors Note';src:url(/fonts/editors-note-regular.woff2) format('woff2');font-weight:400;font-display:swap}
@@ -292,7 +297,7 @@ html.vt-mode::view-transition-new(root){z-index:2}
 .cl .aw{position:absolute;top:138px;left:30px;right:30px;text-align:center;font-family:'Editors Note',Georgia,serif;font-style:italic;font-weight:500;font-size:40px;line-height:1}
 .cl .rule{position:absolute;top:196px;left:118px;right:118px;height:1px;background:#023020}
 .cl .rule::after{content:"";position:absolute;left:50%;top:-4px;width:7px;height:7px;background:#FEFEFE;border:1px solid #023020;transform:translateX(-50%) rotate(45deg)}
-.cl .ph{position:absolute;top:216px;left:0;right:0;display:flex;justify-content:center}.cl .ph .av+.av{margin-left:-16px}
+.cl .ph{position:absolute;top:216px;left:0;right:0;display:flex;justify-content:center}.cl .ph .rv+.rv{margin-left:calc(-16px - var(--k))}
 .cl .nm{position:absolute;top:326px;left:28px;right:28px;height:108px;display:flex;align-items:center;justify-content:center;text-align:center;font-family:'Editors Note',Georgia,serif;font-weight:400;text-transform:uppercase;line-height:.92;letter-spacing:-.01em}
 .cl .why{position:absolute;top:438px;left:30px;right:30px;text-align:center;font-size:13px;color:rgba(2,48,32,.75)}
 .cl .tk{position:absolute;top:470px;left:34px;right:34px;height:84px;display:grid;grid-template-columns:repeat(3,1fr);border-top:1px solid #023020;border-bottom:1px solid #023020}
@@ -311,7 +316,7 @@ html.vt-mode::view-transition-new(root){z-index:2}
 .nt .hd em{margin-left:auto;font-style:normal;background:#C8E62B;color:#000;font-size:10px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;padding:6px 10px;border-radius:99px}
 .nt .kick{position:absolute;top:100px;left:28px;font-size:11px;font-weight:700;letter-spacing:.24em;text-transform:uppercase;color:#C8E62B}
 .nt .aw{position:absolute;top:120px;left:28px;right:28px;font-family:'Editors Note',Georgia,serif;font-style:italic;font-weight:500;font-size:34px;line-height:1.02;color:#fff}
-.nt .ph{position:absolute;top:186px;left:30px;display:flex}.nt .ph .av+.av{margin-left:-14px}
+.nt .ph{position:absolute;top:186px;left:30px;display:flex}.nt .ph .rv+.rv{margin-left:calc(-14px - var(--k))}
 .nt .nm{position:absolute;top:286px;left:26px;right:26px;height:104px;display:flex;align-items:center;font-weight:800;letter-spacing:-.045em;line-height:.9;text-transform:uppercase}
 .nt .why{position:absolute;top:392px;left:28px;right:28px;font-size:13px;color:rgba(255,255,255,.6)}
 .nt .tk{position:absolute;top:420px;left:28px;right:28px;display:grid;gap:0}
@@ -451,3 +456,8 @@ nav.tabs button{position:relative}
 .sheet{max-height:calc(var(--vvh,100vh) - 24px)}
 html.kb .sheet{padding-bottom:16px}
 html.kb .cbar{padding-bottom:8px}
+
+/* Card text never wraps differently in the saved image */
+.card .kick,.card .aw,.nt .ft span,.cl .ft span:nth-child(2){white-space:nowrap}
+.rv{display:inline-block;border-radius:50%;line-height:0;margin:calc(-1 * var(--k))}
+.rv .av{display:block}
