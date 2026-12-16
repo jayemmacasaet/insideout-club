@@ -305,9 +305,10 @@ function closeSheet() {
 const err = m => { const e = $('#err'); if (e) e.textContent = m; const sh = $('.sheet'); if (sh) { sh.classList.remove('shake'); void sh.offsetWidth; sh.classList.add('shake'); } };
 
 // ---------- effects ----------
-function toast(t) {
+function toast(t, bad) {
+  if (bad === undefined) bad = /error|fail|couldn|can’t|invalid|wrong|didn’t|denied|not /i.test(t);
   document.querySelectorAll('.toast').forEach(e => e.remove());
-  const d = document.createElement('div'); d.className = 'toast glass'; d.innerHTML = `<i>${ic(I.check).replace('<svg', '<svg width="14" height="14"')}</i>`; d.append(t); document.body.append(d);
+  const d = document.createElement('div'); d.className = 'toast glass' + (bad ? ' bad' : ''); d.innerHTML = `<i>${bad ? '!' : ic(I.check).replace('<svg', '<svg width="14" height="14"')}</i>`; d.append(t); document.body.append(d);
   setTimeout(() => { d.classList.add('out'); setTimeout(() => d.remove(), 400); }, 2400);
 }
 function confetti() {

@@ -351,3 +351,5 @@ html.vt-mode::view-transition-new(root){z-index:2}
 .pf .ph{display:inline-block;line-height:0}
 
 #codeBox[hidden]{display:none!important}
+
+.toast.bad i{background:#e5484d;color:#fff;font-style:normal;font-weight:800;font-size:14px}
