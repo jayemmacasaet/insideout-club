@@ -62,7 +62,9 @@ export function createChat(ctx) {
   async function open(cid) {
     const c = C.list.find(x => x.id === cid) || (await loadList(), C.list.find(x => x.id === cid));
     if (!c) return toast('That chat isn’t available', true);
+    $('#chatv')?.remove();
     C.open = c; C.msgs = []; C.more = false; C.panel = null; C.ment = [];
+    document.querySelectorAll('.chrow').forEach(r => r.classList.toggle('on', r.dataset.v === cid));
     const wrap = document.createElement('div'); wrap.id = 'chatv'; wrap.className = 'chatv';
     wrap.innerHTML = `<div class="chd glass"><button class="tap chback" data-ca="close" aria-label="Back"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M15 5l-7 7 7 7"/></svg></button>
       ${c.kind === 'dm' ? avU(c.other, 36) : D.admin ? `<label class="gpic tap" id="gpic" aria-label="Change group photo">${groupIcon(c, 36)}<span class="gcam"><svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.2"/></svg></span><input type="file" accept="image/*" hidden id="gfile"></label>` : `<span id="gpic">${groupIcon(c, 36)}</span>`}
@@ -78,7 +80,8 @@ export function createChat(ctx) {
         <button class="csend tap" data-ca="send" aria-label="Send"><svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M3 20l18-8L3 4v6l12 2-12 2z"/></svg></button>
       </div>`;
     document.body.append(wrap); document.documentElement.classList.add('lock');
-    if (!RM) wrap.animate([{ transform: 'translateX(100%)' }, { transform: 'none' }], { duration: 380, easing: 'cubic-bezier(.2,.8,.2,1)' });
+    const wide = matchMedia('(min-width: 760px)').matches;
+    if (!RM) wrap.animate(wide ? [{ opacity: 0 }, { opacity: 1 }] : [{ transform: 'translateX(100%)' }, { transform: 'none' }], { duration: wide ? 200 : 380, easing: 'cubic-bezier(.2,.8,.2,1)' });
     const ta = $('#ctext');
     ta.addEventListener('input', () => { ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight, 120) + 'px'; mentionPick(); });
     ta.addEventListener('click', mentionPick);
@@ -88,8 +91,9 @@ export function createChat(ctx) {
     await loadMsgs();
     markRead();
   }
-  function close() {
+  function close(now) {
     const w = $('#chatv'); C.open = null; document.documentElement.classList.remove('lock'); if (!w) return;
+    if (now) { w.remove(); return; }
     const done = () => { w.remove(); loadList().then(() => { if (U.tab === 'chat') ctx.render(false); }); };
     if (RM) return done();
     w.animate([{ transform: 'none' }, { transform: 'translateX(100%)' }], { duration: 300, easing: 'cubic-bezier(.4,0,1,1)', fill: 'forwards' }).onfinish = done;
@@ -408,5 +412,6 @@ export function createChat(ctx) {
     const c = C.list.find(x => x.id === cid); if (c) c.photo_url = url;
     const g = $('#gpic'); if (g && C.open && C.open.id === cid) { C.open.photo_url = url; const s = g.querySelector('.chico'); if (s) s.outerHTML = groupIcon(C.open, 36); }
   }
-  return { open, setGroupPhoto, listHTML, loadList, badge, subscribe, isOpen: () => !!C.open, close };
+  const openFirst = () => { const c = C.list[0]; if (c) open(c.id); };
+  return { openFirst, open, setGroupPhoto, listHTML, loadList, badge, subscribe, isOpen: () => !!C.open, close };
 }

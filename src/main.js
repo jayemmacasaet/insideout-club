@@ -128,15 +128,15 @@ function home() {
   }
   return `<h1 class="title">Let’s <span class="ser">Play</span></h1>
   <p class="sub">${live() ? sessWhen(s) : 'Inside Out Pickle Club'}</p>
-  ${hero}
+  <div class="cols"><div class="c1">${hero}
   ${D.admin ? `<div class="shead"><h2>Admin</h2><span>Only admins see this</span></div><div class="adminbar">
     <button class="btn tap" data-a="sheet" data-v="newSession">${live() ? 'Edit session' : 'New open play'}</button>
     <button class="btn ghost tap" data-a="sheet" data-v="newAnn">Post update</button>
     <button class="btn ghost tap" data-a="sheet" data-v="newEvent">Add event</button></div>` : ''}
-  <div class="shead"><h2>Updates</h2></div>
+  </div><div class="c2"><div class="shead"><h2>Updates</h2></div>
   <div class="list">${D.ann.length ? D.ann.map((a, i) => `<div class="item glass"><div class="ic">${ic([I.bell, I.shirt, I.trophy][i % 3])}</div><div class="tx"><b>${esc(a.title)}</b><span>${fmtDate(a.created_at, { month: 'short', day: 'numeric' })}${a.body ? ' · ' + esc(a.body) : ''}</span></div>${D.admin ? `<button class="x tap" aria-label="Delete update" data-a="delAnn" data-v="${a.id}">×</button>` : ''}</div>`).join('') : '<p class="sub">No updates yet.</p>'}</div>
   <div class="shead"><h2>Upcoming events</h2></div>
-  <div class="list">${D.events.length ? D.events.map(e => { const d = new Date(e.starts_on + 'T00:00:00'); return `<div class="item glass"><div class="ic"><b>${d.getDate()}</b><small>${d.toLocaleString('en-PH', { month: 'short' })}</small></div><div class="tx"><b>${esc(e.name)}</b><span>${esc(e.info || '')}</span></div>${e.fee ? `<span class="pill ok">${peso(e.fee)}</span>` : ''}${D.admin ? `<button class="x tap" aria-label="Delete event" data-a="delEvent" data-v="${e.id}">×</button>` : ''}</div>`; }).join('') : '<p class="sub">No events yet.</p>'}</div>`;
+  <div class="list">${D.events.length ? D.events.map(e => { const d = new Date(e.starts_on + 'T00:00:00'); return `<div class="item glass"><div class="ic"><b>${d.getDate()}</b><small>${d.toLocaleString('en-PH', { month: 'short' })}</small></div><div class="tx"><b>${esc(e.name)}</b><span>${esc(e.info || '')}</span></div>${e.fee ? `<span class="pill ok">${peso(e.fee)}</span>` : ''}${D.admin ? `<button class="x tap" aria-label="Delete event" data-a="delEvent" data-v="${e.id}">×</button>` : ''}</div>`; }).join('') : '<p class="sub">No events yet.</p>'}</div></div></div>`;
 }
 
 function courts() {
@@ -146,7 +146,7 @@ function courts() {
   const others = D.players.filter(p => !S.checked.includes(p.id));
   return `<h1 class="title">Live <span class="ser">Courts</span></h1>
   <p class="sub">${S.courts.filter(Boolean).length} games on · ${S.q.length} waiting</p>
-  <div class="modes" role="group" aria-label="Queue mode">${Object.entries(MODES).map(([k, m]) => `<button class="glass tap" aria-pressed="${S.mode === k}" ${A ? `data-a="mode" data-v="${k}"` : 'disabled'}>${ic(MODE_IC[k])}${m[0]}</button>`).join('')}</div>
+  <div class="cols"><div class="c1"><div class="modes" role="group" aria-label="Queue mode">${Object.entries(MODES).map(([k, m]) => `<button class="glass tap" aria-pressed="${S.mode === k}" ${A ? `data-a="mode" data-v="${k}"` : 'disabled'}>${ic(MODE_IC[k])}${m[0]}</button>`).join('')}</div>
   <p class="mdesc">${MODES[S.mode][1]}${A ? '' : ' Only admins can change the mode.'}</p>
   <div class="shead"><h2>Courts</h2><span>${S.nc} in use</span></div>
   <div class="courts">${S.courts.map((c, i) => c ? `<article class="court glass ${U.flash === i ? 'flash' : ''}"><div class="hd"><h3>Court ${i + 1}</h3><span class="live">Live${S.mode === 'king' && c.streak ? ` · ${c.streak} win streak` : ''}</span></div>
@@ -154,7 +154,7 @@ function courts() {
     <div class="team">${c.b.map(nameRow).join('')}</div>
     ${A ? `<button class="btn wide tap" data-a="scoreOpen" data-v="${i}">Enter score</button>` : ''}</article>`
     : `<article class="court glass empty"><div class="hd"><h3 style="color:var(--ink)">Court ${i + 1}</h3></div>Waiting for 4 players in the queue.</article>`).join('')}</div>
-  <div class="shead"><h2>Up next</h2><span>${S.q.length} waiting</span></div>
+  </div><div class="c2"><div class="shead"><h2>Up next</h2><span>${S.q.length} waiting</span></div>
   <div class="list">${S.q.length ? S.q.map((e, i) => `<div class="qrow glass ${isMe(e.id) ? 'mine' : ''}"><span class="n">${i + 1}</span>${av(e.id, 34)}<div class="tx"><b>${nm(e.id)}</b><span>${lvlOf(st[e.id]?.r ?? 3.2)}${e.tag ? ` · last game ${e.tag === 'W' ? 'won' : 'lost'}` : ''}</span></div>${A ? `<button class="x tap" aria-label="Remove from queue" data-a="rm" data-v="${e.id}">×</button>` : ''}</div>`).join('') : '<p class="sub">Nobody is waiting.</p>'}</div>
   ${A ? `<div class="shead"><h2>Check in players</h2><span>Paid at the desk</span></div>
    <div class="settings glass" style="padding:12px 14px">
@@ -168,7 +168,7 @@ function courts() {
     <div class="set"><span class="ic">${ic(I.bolt)}</span><label>Win by 2<small>Winner must lead by 2</small></label><button class="sw" role="switch" aria-checked="${S.wb2}" aria-label="Win by 2" data-a="wb2"></button></div>
    </div>` : ''}
   <div class="shead"><h2>Recent games</h2><span>${sessGames().length} played</span></div>
-  <div class="list">${sessGames().slice().reverse().slice(0, 10).map(g => `<div class="qrow glass"><span class="n">C${g.court}</span><div class="tx" style="font-size:14px">${g.team_a.map(id => esc(P(id).name)).join(' & ')}<span class="sc">${g.score_a}–${g.score_b}</span>${g.team_b.map(id => esc(P(id).name)).join(' & ')}</div>${A ? `<button class="x tap" aria-label="Delete game" data-a="delg" data-v="${g.id}">×</button>` : ''}</div>`).join('') || '<p class="sub">No games yet.</p>'}</div>`;
+  <div class="list">${sessGames().slice().reverse().slice(0, 10).map(g => `<div class="qrow glass"><span class="n">C${g.court}</span><div class="tx" style="font-size:14px">${g.team_a.map(id => esc(P(id).name)).join(' & ')}<span class="sc">${g.score_a}–${g.score_b}</span>${g.team_b.map(id => esc(P(id).name)).join(' & ')}</div>${A ? `<button class="x tap" aria-label="Delete game" data-a="delg" data-v="${g.id}">×</button>` : ''}</div>`).join('') || '<p class="sub">No games yet.</p>'}</div></div></div>`;
 }
 function checkinList(others) {
   const q = (U.q || '').toLowerCase();
@@ -185,7 +185,7 @@ function stand() {
   return `<h1 class="title">Live <span class="ser">Standings</span></h1>
   <p class="sub">${night ? (D.session ? esc(D.session.title) + ' · ' + fmtDate(D.session.starts_at, { month: 'short', day: 'numeric' }) : 'No session yet') : 'All games this season'}</p>
   <div class="segc glass" data-s="${U.stab}"><span class="th"></span><button aria-pressed="${night}" data-a="stab" data-v="night">Tonight</button><button aria-pressed="${!night}" data-a="stab" data-v="season">Season</button></div>
-  ${rows.length ? `<div class="chart glass"><div class="lab">Most wins</div><div class="big">${cnt(lead.w)}<small> win${lead.w === 1 ? '' : 's'} · ${esc(P(lead.id).name)}</small></div>
+  ${rows.length ? `<div class="cols"><div class="c1"><div class="chart glass"><div class="lab">Most wins</div><div class="big">${cnt(lead.w)}<small> win${lead.w === 1 ? '' : 's'} · ${esc(P(lead.id).name)}</small></div>
    <div class="bars">${top.map((x, i) => `<div><i style="height:${Math.max(6, x.w / mx * 100)}%;--b:${i}${isMe(x.id) ? ';background:#000' : ''}"></i>${esc(P(x.id).name.split(' ')[0])}</div>`).join('')}</div></div>
   <div class="grid2">
    <div class="tile glass"><div class="lab">${ic(I.court)}Games</div><b>${cnt(games)}</b></div>
@@ -194,8 +194,8 @@ function stand() {
    <div class="tile glass"><div class="lab">${ic(I.spot)}Your rank</div><b>${myRank >= 0 ? '#' + (myRank + 1) : '—'}</b></div>
   </div>
   <div class="goal"><div class="ic">${ic(I.crown).replace('<svg', '<svg width="22" height="22"')}</div><div style="flex:1"><b><span class="ser" style="color:var(--on)">${esc(P(lead.id).name)}</span> leads</b><span>${lead.w}–${lead.l} · ${lead.d > 0 ? '+' : ''}${lead.d} point difference</span></div></div>
-  <div class="shead"><h2>Leaderboard</h2><span>W–L · +/−</span></div>
-  <div class="lb glass">${rows.map((x, i) => `<div class="r ${isMe(x.id) ? 'mine' : ''}"><span class="rk">${i + 1}</span>${av(x.id, 36)}<div class="tx"><b>${esc(P(x.id).name)}</b><span>${lvlOf(x.r)} · ${x.r.toFixed(2)}</span></div><div class="wl">${x.w}–${x.l}<span>${Math.round(x.pct * 100)}% · ${x.d > 0 ? '+' : ''}${x.d}</span></div></div>`).join('')}</div>`
+  </div><div class="c2"><div class="shead first"><h2>Leaderboard</h2><span>W–L · +/−</span></div>
+  <div class="lb glass">${rows.map((x, i) => `<div class="r ${isMe(x.id) ? 'mine' : ''}"><span class="rk">${i + 1}</span>${av(x.id, 36)}<div class="tx"><b>${esc(P(x.id).name)}</b><span>${lvlOf(x.r)} · ${x.r.toFixed(2)}</span></div><div class="wl">${x.w}–${x.l}<span>${Math.round(x.pct * 100)}% · ${x.d > 0 ? '+' : ''}${x.d}</span></div></div>`).join('')}</div></div></div>`
     : `<div class="empty glass">No games yet${night ? ' tonight' : ''}.</div>`}
   <p class="sub" style="margin-top:14px;font-size:12px">Ratings start from each player’s self-rated level and adjust after every game.</p>`;
 }
@@ -228,12 +228,12 @@ function me() {
   const p = D.me, all = ratings(), s0 = all[p.id] || { w: 0, l: 0, g: 0, r: p.rating0 ?? 3.2 }, lv = p.rating0 == null ? null : lvlOf(+p.rating0);
   const dark = document.documentElement.dataset.mode === 'dark';
   return `<h1 class="title">Your <span class="ser">Profile</span></h1><p class="sub">${D.owner ? 'Club owner' : D.admin ? 'Club admin' : 'Inside Out member'}</p>
-  <section class="pf glass"><div class="ph">${av(p.id, 104)}<label class="cam tap" aria-label="Change profile photo">${ic(I.cam)}<input type="file" accept="image/*" hidden data-c="photo"></label></div>
+  <div class="cols"><div class="c1 stick"><section class="pf glass"><div class="ph">${av(p.id, 104)}<label class="cam tap" aria-label="Change profile photo">${ic(I.cam)}<input type="file" accept="image/*" hidden data-c="photo"></label></div>
    <h2>${esc(p.name)}</h2><p>${lv ? lv + ' · rating ' + (+s0.r).toFixed(2) : 'Pick your level below'}</p>
    <p class="ptip">Your photo is used on award cards. Best: chest-up, facing the camera, good light.</p>
    <button class="btn sm tap" data-a="myCard">Preview my member card</button></section>
   <div class="grid3"><div class="tile glass"><b>${cnt(s0.g)}</b><span>Games</span></div><div class="tile glass"><b>${cnt(s0.w)}</b><span>Wins</span></div><div class="tile glass"><b>${(+s0.r).toFixed(2)}</b><span>Rating</span></div></div>
-  <div class="shead"><h2>Personal info</h2></div><div class="settings glass">
+  </div><div class="c2"><div class="shead first"><h2>Personal info</h2></div><div class="settings glass">
    <div class="set"><span class="ic">${ic(I.person)}</span><label for="pname">Display name<small>Shown on courts and awards</small></label><input id="pname" type="text" maxlength="24" value="${esc(p.name)}" data-c="name"></div>
    <div class="set"><span class="ic">${ic(I.target)}</span><label>Skill level<small>Adjusts after every game</small></label><div class="chips">${LEVELS.map(l => `<button aria-pressed="${lv === l[1]}" data-a="setlvl" data-v="${l[0]}">${l[1].slice(0, 3)}</button>`).join('')}</div></div>
    <div class="set"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1" fill="currentColor"/></svg></span><label for="ig">Instagram<small>Shown on your award cards so people can tag you</small></label><input id="ig" type="text" maxlength="31" placeholder="@yourhandle" autocapitalize="off" autocorrect="off" value="${esc(p.instagram ? '@' + p.instagram : '')}" data-c="ig"></div>
@@ -250,7 +250,7 @@ function me() {
   </div>` : ''}
   <div class="shead"><h2>Account</h2></div><div class="settings glass">
    <div class="set"><span class="ic">${ic(I.out)}</span><label>Sign out<small>${esc(D.user.email || '')}</small></label><button class="btn sm ghost tap" data-a="signOut">Sign out</button></div>
-  </div>`;
+  </div></div></div>`;
 }
 
 // ---------- award cards (editorial) ----------
@@ -457,6 +457,7 @@ function countUp(root) {
 // ---------- shell & render ----------
 const TABS = ['home', 'courts', 'stand', 'awards', 'chat'];
 let chat = null;
+const WIDE = matchMedia('(min-width: 760px)');
 function shell() {
   $('#root').innerHTML = `<div id="app">
   <header><span class="mk m-badge badge" role="img" aria-label="Inside Out badge"></span><span class="mk m-word word" role="img" aria-label="Inside Out Pickle Club"></span>
@@ -474,7 +475,7 @@ function render(enter) {
   v.classList.remove('enter');
   if (enter && !RM) { [...v.children].forEach((c, i) => c.style.setProperty('--i', Math.min(i, 10))); void v.offsetWidth; v.classList.add('enter'); countUp(v); }
   document.querySelectorAll('nav.tabs button').forEach(b => b.setAttribute('aria-current', b.dataset.v === U.tab));
-  const ti = TABS.indexOf(U.tab); $('#ind').style.transform = `translateX(${Math.max(0, ti) * 100}%)`; $('#ind').style.opacity = ti < 0 ? 0 : 1;
+  const ti = TABS.indexOf(U.tab); $('#ind').style.setProperty('--ti', Math.max(0, ti)); $('#ind').style.transform = ''; $('#ind').style.opacity = ti < 0 ? 0 : 1; v.dataset.tab = U.tab;
   if (chat) chat.badge();
   $('#hav').innerHTML = D.me ? av(D.me.id, 44) : '';
   U.flash = null;
@@ -564,7 +565,13 @@ async function saveCrop() {
 function applyMode(m) { document.documentElement.dataset.mode = m; try { localStorage.setItem('iopc-mode', m); } catch (e) { } }
 
 const act = {
-  tab: v => { if (U.tab === v) return; U.tab = v; if (v === 'chat' && chat) chat.loadList().then(() => { if (U.tab === 'chat') render(false); }); scrollTo({ top: 0, behavior: RM ? 'auto' : 'smooth' }); render(true); },
+  tab: v => {
+    if (U.tab === v) return;
+    if (U.tab === 'chat' && chat && chat.isOpen()) chat.close(true);
+    U.tab = v;
+    if (v === 'chat' && chat) chat.loadList().then(() => { if (U.tab !== 'chat') return; render(false); if (WIDE.matches && !chat.isOpen()) chat.openFirst(); });
+    scrollTo({ top: 0, behavior: RM ? 'auto' : 'smooth' }); render(true);
+  },
   theme: (v, b) => {
     const next = document.documentElement.dataset.mode === 'dark' ? 'light' : 'dark';
     if (RM || !document.startViewTransition) return applyMode(next);

@@ -79,7 +79,7 @@ header .word{height:32px;color:var(--logo)}
 .role[aria-pressed=true]{background:var(--acc);color:var(--on);border-color:transparent}
 .role[aria-pressed=true] i{background:var(--on);color:var(--acc)}
 nav.tabs{grid-template-columns:repeat(5,1fr)!important;position:fixed;bottom:calc(16px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);width:calc(100% - 36px);max-width:404px;border-radius:99px;display:grid;grid-template-columns:repeat(3,1fr);padding:6px;z-index:9;background:var(--bar2)}
-nav.tabs .ind{position:absolute;top:6px;bottom:6px;left:6px;width:calc((100% - 12px)/5);border-radius:99px;background:var(--acc);transition:transform .5s var(--spring);box-shadow:0 4px 18px color-mix(in srgb,var(--acc) 35%,transparent)}
+nav.tabs .ind{position:absolute;top:6px;bottom:6px;left:6px;width:calc((100% - 12px)/5);border-radius:99px;background:var(--acc);transition:transform .5s var(--spring);transform:translateX(calc(var(--ti,0)*100%));box-shadow:0 4px 18px color-mix(in srgb,var(--acc) 35%,transparent)}
 nav.tabs button{position:relative;height:52px;border-radius:99px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;color:var(--mute);font-size:11px;font-weight:600;transition:color .3s}
 nav.tabs button svg{width:21px;height:21px}
 nav.tabs button[aria-current=true]{color:var(--on)}
@@ -559,3 +559,51 @@ html.kb .cbar{padding-bottom:8px}
 /* while a chat is open, the page behind it can't scroll or bounce */
 html.lock,html.lock body{overflow:hidden;overscroll-behavior:none;height:100%}
 .cms{overscroll-behavior:contain;touch-action:pan-y}
+
+/* ---------- tablet and desktop ---------- */
+.cols,.c1,.c2{display:contents}
+@media (min-width:760px){
+  #app{max-width:none;padding:0 0 40px 104px}
+  header{padding:14px 32px}
+  main{max-width:1180px;margin:0 auto;padding:28px 32px}
+  .title{font-size:42px}
+  .cols{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:32px;align-items:start}
+  .c1,.c2{display:block;min-width:0}
+  .c1.stick{position:sticky;top:96px}
+  .c2>.shead:first-child,.shead.first{margin-top:0}
+  /* side navigation rail */
+  nav.tabs{grid-template-columns:1fr!important;grid-auto-rows:72px;left:16px;top:50%;bottom:auto;transform:translateY(-50%);width:76px;max-width:none;border-radius:28px;padding:6px}
+  nav.tabs .ind{left:6px;right:6px;top:6px;bottom:auto;width:auto;height:72px;border-radius:22px;transform:translateY(calc(var(--ti,0)*100%))}
+  nav.tabs button{height:72px;border-radius:22px;font-size:11px}
+  nav.tabs button svg{width:23px;height:23px}
+  nav.tabs button .nb{left:calc(50% + 8px);top:8px}
+  /* pages */
+  .courts{grid-template-columns:repeat(auto-fill,minmax(280px,1fr))}
+  .aw{grid-template-columns:repeat(auto-fill,minmax(320px,1fr))}
+  .grid2{grid-template-columns:repeat(4,minmax(0,1fr))}
+  .c1 .grid2,.c2 .grid2{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .modes{flex-wrap:wrap}
+  main[data-tab=home] .hero{min-height:240px}
+  /* pop-up sheets become centred dialogs */
+  .scrim{align-items:center}
+  .sheet{max-width:520px;border-radius:30px;border-bottom:1px solid var(--stroke);padding-bottom:24px;max-height:88vh}
+  .sheet .grab{display:none}
+  /* chat: list on the left, conversation on the right */
+  main[data-tab=chat]{max-width:420px;margin:0;padding-right:20px}
+  .chatv{left:524px;right:0;max-width:none;margin:0;border-left:1px solid var(--hair);box-shadow:-20px 0 60px rgba(0,0,0,.06)}
+  .chatv .chback{display:none}
+  .cbody{max-width:62%}
+  .bub.media img,.bub.media video{max-width:320px;max-height:380px}
+  .mlist{max-width:420px}
+  /* toast and pull-to-refresh */
+  .ptr{display:none}
+}
+@media (min-width:760px) and (max-width:1023px){
+  .cols{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:22px}
+  .chatv{left:444px}
+  main[data-tab=chat]{max-width:340px}
+}
+@media (min-width:1400px){ main{max-width:1280px} }
+
+@media (min-width:760px){ .chrow.on{outline:2px solid var(--acc);outline-offset:-2px} html.lock,html.lock body{overflow:auto;height:auto} }
+@media (min-width:760px){ .chatv{top:77px;height:calc(100% - 77px)} html.kb .chatv{top:var(--vvt,77px);height:var(--vvh,calc(100% - 77px))} }
