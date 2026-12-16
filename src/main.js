@@ -1,0 +1,548 @@
+import { createClient } from '@supabase/supabase-js';
+import './style.css';
+import { MODES, LEVELS, lvlOf, replay, fill, validScore, afterGame, awards as calcAwards } from './logic.js';
+
+const SB_URL = import.meta.env.VITE_SUPABASE_URL, SB_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY;
+const sb = SB_URL && SB_KEY ? createClient(SB_URL, SB_KEY) : null;
+
+const $ = s => document.querySelector(s);
+const RM = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const peso = n => '₱' + Number(n).toLocaleString('en-PH');
+const ic = d => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+const I = {
+  users: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.5 3.3-5.5 6.5-5.5s5.7 2 6.5 5.5"/><circle cx="17" cy="9" r="2.5"/><path d="M16.5 14.5c2.5 0 4.3 1.6 5 4.5"/>',
+  cash: '<rect x="2.5" y="6" width="19" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/>',
+  court: '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M4 12h16M12 3v5M12 16v5"/>',
+  spot: '<path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/>',
+  bell: '<path d="M6 9a6 6 0 0 1 12 0c0 6 2.5 7.5 2.5 7.5h-17S6 15 6 9"/><path d="M10 20a2 2 0 0 0 4 0"/>',
+  shirt: '<path d="M8 3l-5 3 2 4 2-1v12h10V9l2 1 2-4-5-3c-.5 1.5-2 2.5-4 2.5S8.5 4.5 8 3z"/>',
+  trophy: '<path d="M7 4h10v4a5 5 0 0 1-10 0z"/><path d="M7 6H4a3 3 0 0 0 3 4M17 6h3a3 3 0 0 1-3 4M12 13v4M8 21h8M9 17h6"/>',
+  queue: '<path d="M4 6h16M4 12h16M4 18h10"/>',
+  bolt: '<path d="M13 2L4 14h7l-1 8 9-12h-7z"/>',
+  scale: '<path d="M12 3v18M5 21h14M3 8h18M6 8l-3 7a3.5 3.5 0 0 0 6 0zM18 8l-3 7a3.5 3.5 0 0 0 6 0z"/>',
+  swap: '<path d="M7 4L3 8l4 4M3 8h14M17 20l4-4-4-4M21 16H7"/>',
+  crown: '<path d="M3 8l4 4 5-7 5 7 4-4-2 11H5z"/>',
+  target: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.5"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  reset: '<path d="M4 4v6h6"/><path d="M5 15a8 8 0 1 0 2-8.5L4 10"/>',
+  arrow: '<path d="M5 12h14M13 6l6 6-6 6"/>',
+  check: '<path d="M5 12l5 5 9-10"/>',
+  person: '<circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/>',
+  moon: '<path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/>',
+  cam: '<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>',
+  cal: '<rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',
+  out: '<path d="M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10"/>'
+};
+const MODE_IC = { fcfs: I.queue, skill: I.target, balanced: I.scale, wvl: I.swap, king: I.crown };
+const ICONS = { mvp: I.crown, sharp: I.target, iron: I.bolt, upset: I.swap, rise: I.arrow };
+
+// ---------- data ----------
+const D = { user: null, me: null, admin: false, players: [], pm: {}, session: null, games: [], ann: [], events: [] };
+const U = { tab: 'home', stab: 'night', sheet: null, flash: null, busy: false, booted: false };
+const P = id => D.pm[id] || { id, name: 'Player', rating0: null };
+const sessGames = () => D.session ? D.games.filter(g => g.session_id === D.session.id) : [];
+const live = () => D.session && D.session.status === 'open';
+
+async function loadAll() {
+  const today = new Date(); const ymd = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+  const [pl, se, ga, an, ev, ad] = await Promise.all([
+    sb.from('players').select('*').order('name'),
+    sb.from('sessions').select('*').order('starts_at', { ascending: false }).limit(1),
+    sb.from('games').select('*').order('created_at'),
+    sb.from('announcements').select('*').order('created_at', { ascending: false }).limit(8),
+    sb.from('events').select('*').gte('starts_on', ymd).order('starts_on').limit(8),
+    sb.rpc('is_admin')
+  ]);
+  const err = [pl, se, ga, an, ev].find(x => x.error);
+  if (err) throw err.error;
+  D.players = pl.data; D.pm = Object.fromEntries(pl.data.map(p => [p.id, p]));
+  D.session = se.data[0] || null; D.games = ga.data; D.ann = an.data; D.events = ev.data; D.admin = !!ad.data;
+  D.me = D.players.find(p => p.user_id === D.user.id) || null;
+}
+let reloadT = null;
+function scheduleReload() { clearTimeout(reloadT); reloadT = setTimeout(async () => { try { await loadAll(); if (!U.sheet) update(false); } catch (e) { console.error(e); } }, 150); }
+
+// ---------- helpers ----------
+const AVC = ['#023020', '#0b5136', '#1f7a52', '#2f5d48', '#3b6e3a', '#14432f'];
+function av(id, sz, ring) {
+  const p = P(id), st = `width:${sz}px;height:${sz}px${ring ? ';' + ring : ''}`;
+  if (p.photo_url) return `<img class="av" src="${esc(p.photo_url)}" width="${sz}" height="${sz}" alt="" style="${st}" crossorigin="anonymous">`;
+  const ini = p.name.replace(/[^\p{L} ]/gu, '').split(' ').filter(Boolean).map(w => w[0]).join('').slice(0, 2).toUpperCase();
+  let h = 0; for (const c of p.name) h = (h * 31 + c.charCodeAt(0)) % 997;
+  return `<span class="av" style="${st};font-size:${Math.round(sz * .38)}px;background:${AVC[h % AVC.length]}">${esc(ini)}</span>`;
+}
+const cnt = (n, suf = '') => `<span data-count="${n}" data-suf="${suf}">${n}${suf}</span>`;
+const isMe = id => D.me && id === D.me.id;
+const nm = id => `${esc(P(id).name)}${isMe(id) ? ' (you)' : ''}`;
+function ratings() { return replay(D.players, D.games); }
+function fmtDate(iso, opt) { return new Date(iso).toLocaleString('en-PH', opt); }
+function sessWhen(s) {
+  const d = fmtDate(s.starts_at, { weekday: 'short', month: 'short', day: 'numeric' });
+  const t = fmtDate(s.starts_at, { hour: 'numeric', minute: '2-digit' });
+  const e = s.ends_at ? ' – ' + fmtDate(s.ends_at, { hour: 'numeric', minute: '2-digit' }) : '';
+  return `${d} · ${t}${e}`;
+}
+function myPos() {
+  if (!live() || !D.me) return null;
+  const S = D.session.state, me = D.me.id;
+  if (!S.checked.includes(me)) return null;
+  const ci = S.courts.findIndex(c => c && [...c.a, ...c.b].includes(me));
+  if (ci >= 0) return { n: 'Court ' + (ci + 1), t: `You’re on Court ${ci + 1} now` };
+  const qi = S.q.findIndex(e => e.id === me);
+  return qi >= 0 ? { n: '#' + (qi + 1), t: `You’re #${qi + 1} in the queue` } : { n: 'In', t: 'You’re checked in' };
+}
+const courtArt = `<svg class="court" viewBox="0 0 200 140" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true" style="color:var(--acc)"><g transform="rotate(-18 100 70)" opacity=".8"><rect x="30" y="20" width="140" height="100" rx="3"/><path d="M100 20v100M30 70h140M78 20v100M122 20v100"/><path d="M100 14v112" stroke-width="3"/></g><circle cx="150" cy="40" r="9" fill="#C8E62B" stroke="none"/><g fill="#023020" stroke="none"><circle cx="147" cy="37" r="1.4"/><circle cx="153" cy="39" r="1.4"/><circle cx="149" cy="43" r="1.4"/></g></svg>`;
+
+// ---------- screens ----------
+function home() {
+  const s = D.session, me = myPos();
+  let hero;
+  if (live()) {
+    const S = s.state, n = S.checked.length;
+    hero = `<section class="hero glass">${courtArt}<span class="mk m-ton script" role="img" aria-label="Tonight"></span><h2>${esc(s.title)}</h2><div class="meta">${S.nc} courts · ${MODES[S.mode][0]} games</div>
+    <button class="play tap" aria-label="See courts" data-a="tab" data-v="courts">${ic(I.arrow).replace('<svg', '<svg width="24" height="24"')}</button></section>
+    <div class="grid2">
+     <div class="tile glass"><div class="lab">${ic(I.users)}Slots filled</div><b>${cnt(n)}<small> / ${s.cap}</small></b><div class="pbar"><i style="width:${Math.min(100, n / s.cap * 100)}%"></i></div></div>
+     <div class="tile glass"><div class="lab">${ic(I.cash)}Fee</div><b>₱${cnt(s.fee)}</b><span class="s">per player</span></div>
+     <div class="tile glass"><div class="lab">${ic(I.court)}Courts</div><b>${cnt(S.nc)}<small> live</small></b></div>
+     <div class="tile glass"><div class="lab">${ic(I.spot)}Your spot</div><b>${me ? esc(me.n) : '—'}</b><span class="s">${me ? 'checked in' : 'not joined yet'}</span></div>
+    </div>
+    ${me ? `<div class="goal"><div class="ic">${ic(I.check).replace('<svg', '<svg width="22" height="22"')}</div><div style="flex:1"><b>You’re in</b><span>${me.t}</span></div></div>`
+      : `<div class="item glass"><div class="ic">${ic(I.cash)}</div><div class="tx"><b>Pay ${peso(s.fee)} at the desk to join</b><span>An admin will check you in. Paying by QR Ph in the app is coming next.</span></div></div>`}`;
+  } else {
+    hero = `<div class="empty glass">${ic(I.cal).replace('<svg', '<svg width="34" height="34"')}<h2 style="margin:8px 0 4px;color:var(--ink)">No open play scheduled</h2><p style="margin:0">Check back soon for the next session.</p></div>`;
+  }
+  return `<h1 class="title">Let’s <span class="ser">Play</span></h1>
+  <p class="sub">${live() ? sessWhen(s) : 'Inside Out Pickle Club'}</p>
+  ${hero}
+  ${D.admin ? `<div class="shead"><h2>Admin</h2><span>Only admins see this</span></div><div class="adminbar">
+    <button class="btn tap" data-a="sheet" data-v="newSession">${live() ? 'Edit session' : 'New open play'}</button>
+    <button class="btn ghost tap" data-a="sheet" data-v="newAnn">Post update</button>
+    <button class="btn ghost tap" data-a="sheet" data-v="newEvent">Add event</button></div>` : ''}
+  <div class="shead"><h2>Updates</h2></div>
+  <div class="list">${D.ann.length ? D.ann.map((a, i) => `<div class="item glass"><div class="ic">${ic([I.bell, I.shirt, I.trophy][i % 3])}</div><div class="tx"><b>${esc(a.title)}</b><span>${fmtDate(a.created_at, { month: 'short', day: 'numeric' })}${a.body ? ' · ' + esc(a.body) : ''}</span></div>${D.admin ? `<button class="x tap" aria-label="Delete update" data-a="delAnn" data-v="${a.id}">×</button>` : ''}</div>`).join('') : '<p class="sub">No updates yet.</p>'}</div>
+  <div class="shead"><h2>Upcoming events</h2></div>
+  <div class="list">${D.events.length ? D.events.map(e => { const d = new Date(e.starts_on + 'T00:00:00'); return `<div class="item glass"><div class="ic"><b>${d.getDate()}</b><small>${d.toLocaleString('en-PH', { month: 'short' })}</small></div><div class="tx"><b>${esc(e.name)}</b><span>${esc(e.info || '')}</span></div>${e.fee ? `<span class="pill ok">${peso(e.fee)}</span>` : ''}${D.admin ? `<button class="x tap" aria-label="Delete event" data-a="delEvent" data-v="${e.id}">×</button>` : ''}</div>`; }).join('') : '<p class="sub">No events yet.</p>'}</div>`;
+}
+
+function courts() {
+  if (!live()) return `<h1 class="title">Live <span class="ser">Courts</span></h1><p class="sub">No open play right now</p><div class="empty glass">Courts and the queue show up here when an admin starts a session.</div>`;
+  const S = D.session.state, st = ratings(), A = D.admin;
+  const nameRow = id => `<div><span style="display:inline-flex;align-items:center;gap:8px">${av(id, 24)}<span class="${isMe(id) ? 'me' : ''}">${nm(id)}</span></span><small>${lvlOf(st[id]?.r ?? 3.2)} · ${(st[id]?.r ?? 3.2).toFixed(1)}</small></div>`;
+  const others = D.players.filter(p => !S.checked.includes(p.id));
+  return `<h1 class="title">Live <span class="ser">Courts</span></h1>
+  <p class="sub">${S.courts.filter(Boolean).length} games on · ${S.q.length} waiting</p>
+  <div class="modes" role="group" aria-label="Queue mode">${Object.entries(MODES).map(([k, m]) => `<button class="glass tap" aria-pressed="${S.mode === k}" ${A ? `data-a="mode" data-v="${k}"` : 'disabled'}>${ic(MODE_IC[k])}${m[0]}</button>`).join('')}</div>
+  <p class="mdesc">${MODES[S.mode][1]}${A ? '' : ' Only admins can change the mode.'}</p>
+  <div class="shead"><h2>Courts</h2><span>${S.nc} in use</span></div>
+  <div class="courts">${S.courts.map((c, i) => c ? `<article class="court glass ${U.flash === i ? 'flash' : ''}"><div class="hd"><h3>Court ${i + 1}</h3><span class="live">Live${S.mode === 'king' && c.streak ? ` · ${c.streak} win streak` : ''}</span></div>
+    <div class="team">${c.a.map(nameRow).join('')}</div><div class="vs"><span class="mk m-vs" role="img" aria-label="vs"></span></div>
+    <div class="team">${c.b.map(nameRow).join('')}</div>
+    ${A ? `<button class="btn wide tap" data-a="scoreOpen" data-v="${i}">Enter score</button>` : ''}</article>`
+    : `<article class="court glass empty"><div class="hd"><h3 style="color:var(--ink)">Court ${i + 1}</h3></div>Waiting for 4 players in the queue.</article>`).join('')}</div>
+  <div class="shead"><h2>Up next</h2><span>${S.q.length} waiting</span></div>
+  <div class="list">${S.q.length ? S.q.map((e, i) => `<div class="qrow glass ${isMe(e.id) ? 'mine' : ''}"><span class="n">${i + 1}</span>${av(e.id, 34)}<div class="tx"><b>${nm(e.id)}</b><span>${lvlOf(st[e.id]?.r ?? 3.2)}${e.tag ? ` · last game ${e.tag === 'W' ? 'won' : 'lost'}` : ''}</span></div>${A ? `<button class="x tap" aria-label="Remove from queue" data-a="rm" data-v="${e.id}">×</button>` : ''}</div>`).join('') : '<p class="sub">Nobody is waiting.</p>'}</div>
+  ${A ? `<div class="shead"><h2>Check in players</h2><span>Paid at the desk</span></div>
+   <div class="settings glass" style="padding:12px 14px">
+    <input class="search" type="search" placeholder="Search members" data-c="search" value="${esc(U.q || '')}">
+    <div class="list" id="ciList">${checkinList(others)}</div>
+    <div class="set" style="margin-top:6px"><span class="ic">${ic(I.plus)}</span><label for="guest">Walk-in guest<small>No account needed</small></label><input id="guest" type="text" maxlength="24" placeholder="Name" style="width:130px"><button class="btn sm tap" data-a="addGuest">Add</button></div>
+   </div>
+   <div class="shead"><h2>Session settings</h2><span>Admin</span></div><div class="settings glass">
+    <div class="set"><span class="ic">${ic(I.court)}</span><label>Courts in use<small>1 to 6</small></label><div class="step"><button class="tap" data-a="nc" data-v="-1" aria-label="Fewer courts">−</button><b>${S.nc}</b><button class="tap" data-a="nc" data-v="1" aria-label="More courts">+</button></div></div>
+    <div class="set"><span class="ic">${ic(I.target)}</span><label>Games to</label><div class="chips">${[11, 15, 21].map(t => `<button aria-pressed="${S.T === t}" data-a="T" data-v="${t}">${t}</button>`).join('')}</div></div>
+    <div class="set"><span class="ic">${ic(I.bolt)}</span><label>Win by 2<small>Winner must lead by 2</small></label><button class="sw" role="switch" aria-checked="${S.wb2}" aria-label="Win by 2" data-a="wb2"></button></div>
+   </div>` : ''}
+  <div class="shead"><h2>Recent games</h2><span>${sessGames().length} played</span></div>
+  <div class="list">${sessGames().slice().reverse().slice(0, 10).map(g => `<div class="qrow glass"><span class="n">C${g.court}</span><div class="tx" style="font-size:14px">${g.team_a.map(id => esc(P(id).name)).join(' & ')}<span class="sc">${g.score_a}–${g.score_b}</span>${g.team_b.map(id => esc(P(id).name)).join(' & ')}</div>${A ? `<button class="x tap" aria-label="Delete game" data-a="delg" data-v="${g.id}">×</button>` : ''}</div>`).join('') || '<p class="sub">No games yet.</p>'}</div>`;
+}
+function checkinList(others) {
+  const q = (U.q || '').toLowerCase();
+  const list = others.filter(p => p.name.toLowerCase().includes(q)).slice(0, 8);
+  return list.length ? list.map(p => `<div class="qrow" style="padding:6px 0">${av(p.id, 30)}<div class="tx"><b>${esc(p.name)}</b><span>${p.user_id ? 'Member' : 'Guest'}</span></div><button class="btn sm tap" data-a="checkin" data-v="${p.id}">Check in</button></div>`).join('') : '<p class="sub" style="margin:4px 0">No one to check in.</p>';
+}
+
+function stand() {
+  const all = ratings(), night = U.stab === 'night', base = night ? replay(D.players, sessGames()) : all;
+  let rows = Object.entries(base).filter(([k, s]) => k !== '__upset' && s.g > 0).map(([id, s]) => ({ id, w: s.w, l: s.l, d: s.pf - s.pa, g: s.g, pct: s.w / s.g, r: all[id]?.r ?? 3.2 }));
+  rows.sort((x, y) => y.w - x.w || y.pct - x.pct || y.d - x.d);
+  const top = rows.slice(0, 7), mx = Math.max(1, ...top.map(x => x.w)), games = night ? sessGames().length : D.games.length;
+  const myRank = rows.findIndex(x => isMe(x.id)), lead = rows[0];
+  return `<h1 class="title">Live <span class="ser">Standings</span></h1>
+  <p class="sub">${night ? (D.session ? esc(D.session.title) + ' · ' + fmtDate(D.session.starts_at, { month: 'short', day: 'numeric' }) : 'No session yet') : 'All games this season'}</p>
+  <div class="segc glass" data-s="${U.stab}"><span class="th"></span><button aria-pressed="${night}" data-a="stab" data-v="night">Tonight</button><button aria-pressed="${!night}" data-a="stab" data-v="season">Season</button></div>
+  ${rows.length ? `<div class="chart glass"><div class="lab">Most wins</div><div class="big">${cnt(lead.w)}<small> win${lead.w === 1 ? '' : 's'} · ${esc(P(lead.id).name)}</small></div>
+   <div class="bars">${top.map((x, i) => `<div><i style="height:${Math.max(6, x.w / mx * 100)}%;--b:${i}${isMe(x.id) ? ';background:#000' : ''}"></i>${esc(P(x.id).name.split(' ')[0])}</div>`).join('')}</div></div>
+  <div class="grid2">
+   <div class="tile glass"><div class="lab">${ic(I.court)}Games</div><b>${cnt(games)}</b></div>
+   <div class="tile glass"><div class="lab">${ic(I.users)}Players</div><b>${cnt(rows.length)}</b></div>
+   <div class="tile glass"><div class="lab">${ic(I.trophy)}Best win %</div><b>${cnt(Math.round(Math.max(...rows.map(x => x.pct)) * 100), '%')}</b></div>
+   <div class="tile glass"><div class="lab">${ic(I.spot)}Your rank</div><b>${myRank >= 0 ? '#' + (myRank + 1) : '—'}</b></div>
+  </div>
+  <div class="goal"><div class="ic">${ic(I.crown).replace('<svg', '<svg width="22" height="22"')}</div><div style="flex:1"><b><span class="ser" style="color:var(--on)">${esc(P(lead.id).name)}</span> leads</b><span>${lead.w}–${lead.l} · ${lead.d > 0 ? '+' : ''}${lead.d} point difference</span></div></div>
+  <div class="shead"><h2>Leaderboard</h2><span>W–L · +/−</span></div>
+  <div class="lb glass">${rows.map((x, i) => `<div class="r ${isMe(x.id) ? 'mine' : ''}"><span class="rk">${i + 1}</span>${av(x.id, 36)}<div class="tx"><b>${esc(P(x.id).name)}</b><span>${lvlOf(x.r)} · ${x.r.toFixed(2)}</span></div><div class="wl">${x.w}–${x.l}<span>${Math.round(x.pct * 100)}% · ${x.d > 0 ? '+' : ''}${x.d}</span></div></div>`).join('')}</div>`
+    : `<div class="empty glass">No games yet${night ? ' tonight' : ''}.</div>`}
+  <p class="sub" style="margin-top:14px;font-size:12px">Ratings start from each player’s self-rated level and adjust after every game.</p>`;
+}
+
+function awardsData() {
+  if (!D.session) return [];
+  const sg = sessGames(), first = sg[0];
+  const prior = first ? D.games.filter(g => g.session_id !== D.session.id && g.created_at < first.created_at) : [];
+  return calcAwards(D.players, prior, sg, id => P(id).name).map(a => ({ ...a, ic: ICONS[a.k], kick: null, date: D.session.starts_at }));
+}
+function awards() {
+  const A = awardsData();
+  return `<h1 class="title">${live() ? 'Tonight’s' : 'Latest'} <span class="ser">Awards</span></h1>
+  <p class="sub">Tap an award to see its story card</p>
+  ${D.admin && live() ? `<button class="btn wide tap" data-a="closeSession" style="margin-bottom:14px">Close session and announce awards</button>` : ''}
+  <div class="aw">${A.length ? A.map((a, i) => `<button class="awc glass tap" data-a="story" data-v="${i}"><span class="medal">${ic(a.ic)}</span><span class="tx"><small>${a.t}</small><b style="display:flex;align-items:center;gap:8px">${a.ids.map(id => av(id, 24)).join('')}${esc(a.who)}</b><span>${esc(a.why)}</span></span><span class="go">${ic(I.arrow).replace('<svg', '<svg width="18" height="18"')}</span></button>`).join('') : '<div class="empty glass">Awards appear once games are scored.</div>'}</div>`;
+}
+
+function me() {
+  const p = D.me, all = ratings(), s0 = all[p.id] || { w: 0, l: 0, g: 0, r: p.rating0 ?? 3.2 }, lv = p.rating0 == null ? null : lvlOf(+p.rating0);
+  const dark = document.documentElement.dataset.mode === 'dark';
+  return `<h1 class="title">Your <span class="ser">Profile</span></h1><p class="sub">${D.admin ? 'Club admin' : 'Inside Out member'}</p>
+  <section class="pf glass"><div class="ph">${av(p.id, 104)}<label class="cam tap" aria-label="Change profile photo">${ic(I.cam)}<input type="file" accept="image/*" hidden data-c="photo"></label></div>
+   <h2>${esc(p.name)}</h2><p>${lv ? lv + ' · rating ' + (+s0.r).toFixed(2) : 'Pick your level below'}</p>
+   <button class="btn sm tap" data-a="myCard">Preview my story card</button></section>
+  <div class="grid3"><div class="tile glass"><b>${cnt(s0.g)}</b><span>Games</span></div><div class="tile glass"><b>${cnt(s0.w)}</b><span>Wins</span></div><div class="tile glass"><b>${(+s0.r).toFixed(2)}</b><span>Rating</span></div></div>
+  <div class="shead"><h2>Personal info</h2></div><div class="settings glass">
+   <div class="set"><span class="ic">${ic(I.person)}</span><label for="pname">Display name<small>Shown on courts and awards</small></label><input id="pname" type="text" maxlength="24" value="${esc(p.name)}" data-c="name"></div>
+   <div class="set"><span class="ic">${ic(I.target)}</span><label>Skill level<small>Adjusts after every game</small></label><div class="chips">${LEVELS.map(l => `<button aria-pressed="${lv === l[1]}" data-a="setlvl" data-v="${l[0]}">${l[1].slice(0, 3)}</button>`).join('')}</div></div>
+   <div class="set"><span class="ic">${ic(I.trophy)}</span><label for="dupr">DUPR ID<small>Optional, for rated play later</small></label><input id="dupr" type="text" maxlength="12" placeholder="e.g. 4KX92M" value="${esc(p.dupr_id || '')}" data-c="dupr"></div>
+  </div>
+  <div class="shead"><h2>Preferences</h2></div><div class="settings glass">
+   <div class="set"><span class="ic">${ic(I.moon)}</span><label>Appearance</label><div class="chips"><button aria-pressed="${!dark}" data-a="themeSet" data-v="light">Light</button><button aria-pressed="${dark}" data-a="themeSet" data-v="dark">Dark</button></div></div>
+  </div>
+  <div class="shead"><h2>Account</h2></div><div class="settings glass">
+   <div class="set"><span class="ic">${ic(I.out)}</span><label>Sign out<small>${esc(D.user.email || '')}</small></label><button class="btn sm ghost tap" data-a="signOut">Sign out</button></div>
+  </div>`;
+}
+
+// ---------- story cards ----------
+function nameSize(n, maxW, base) { return Math.max(30, Math.min(base, Math.floor(maxW / (n.length * .55)))); }
+function cardLight(a) {
+  const parts = a.who.length > 14 ? a.who.split(' & ') : [a.who], longest = parts.reduce((m, x) => x.length > m.length ? x : m, '');
+  const fs = Math.min(nameSize(longest, 300, 76), parts.length > 1 ? 44 : 76);
+  const when = new Date(a.date || Date.now()).toLocaleDateString('en-PH', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
+  return `<div class="card cl"><i class="f1"></i><i class="f2"></i>
+  <div class="top"><span class="mk m-badge bdg"></span><span class="mk m-word wm"></span></div>
+  <div class="kick">${esc(a.kick || 'Open play awards')}</div><div class="aw">${esc(a.t)}</div><i class="rule"></i>
+  <div class="ph">${a.ids.map(id => av(id, a.ids.length > 1 ? 84 : 100, 'box-shadow:0 0 0 4px #FEFEFE,0 0 0 5px #023020')).join('')}</div>
+  <div class="nm" style="font-size:${fs}px">${parts.map(esc).join('<br>&amp; ')}</div>
+  <div class="why">${esc(a.why)} · ${esc(when)}</div>
+  <div class="tk">${a.stats.map(x => `<div><b>${esc(x[0])}</b><small>${esc(x[1])}</small></div>`).join('')}</div>
+  <div class="ft"><span>Es<br>td</span><span>Compete &amp; Connect</span><span>20<br>26</span></div></div>`;
+}
+function cardDark(a) {
+  const parts = a.who.length > 14 ? a.who.split(' & ') : [a.who], longest = parts.reduce((m, x) => x.length > m.length ? x : m, '');
+  const fs = Math.min(nameSize(longest, 310, 80), parts.length > 1 ? 44 : 80);
+  const when = new Date(a.date || Date.now()).toLocaleDateString('en-PH', { month: 'short', day: 'numeric' });
+  return `<div class="card nt"><svg class="court" viewBox="0 0 200 140" fill="none" stroke="currentColor" stroke-width="1.2"><rect x="20" y="15" width="160" height="110" rx="2"/><path d="M100 15v110M20 70h160M75 15v110M125 15v110"/><path d="M100 8v124" stroke-width="3"/></svg>
+  <div class="hd"><span class="mk m-badge bdg"></span><span class="mk m-word wm"></span><em>Awards</em></div>
+  <div class="kick">${esc(a.kick || 'Open play · ' + when)}</div><div class="aw">${esc(a.t)}</div>
+  <div class="ph">${a.ids.map(id => av(id, a.ids.length > 1 ? 78 : 92, 'box-shadow:0 0 0 3px #050605,0 0 0 5px #C8E62B')).join('')}</div>
+  <div class="nm" style="font-size:${fs}px">${parts.map(esc).join('<br>&amp; ')}</div>
+  <div class="why">${esc(a.why)}</div>
+  <div class="tk">${a.stats.map(x => `<div><small>${esc(x[1])}</small><b>${esc(x[0])}</b></div>`).join('')}</div>
+  <div class="ft"><span>Inside Out Pickle Club<br>Est. 2026</span><i>Compete &amp; Connect</i></div></div>`;
+}
+let CUR = [], SV = null;
+function storyHTML(i) {
+  const A = CUR, a = A[i]; if (!a) return '';
+  const v = SV || (document.documentElement.dataset.mode === 'dark' ? 'dark' : 'light');
+  const nav = (j, l, t) => `<button class="btn ghost tap" data-a="storyNav" data-v="${j}" style="background:rgba(255,255,255,.15);color:#fff;flex:0 0 52px;padding:0" aria-label="${t}">${l}</button>`;
+  return `<div class="story-wrap" data-a="storyClose" data-i="${i}">
+  <div class="svar" data-v="${v}"><span class="th"></span><button aria-pressed="${v === 'light'}" data-a="storyVar" data-v="light">Light</button><button aria-pressed="${v === 'dark'}" data-a="storyVar" data-v="dark">Dark</button></div>
+  <div class="sbox" role="img" aria-label="${esc(a.t)} story card for ${esc(a.who)}">${v === 'dark' ? cardDark(a) : cardLight(a)}</div>
+  ${A.length > 1 ? `<div class="sdots">${A.map((_, j) => `<i class="${j === i ? 'on' : ''}"></i>`).join('')}</div>` : ''}
+  <div class="story-acts">${A.length > 1 ? nav(i - 1 < 0 ? A.length - 1 : i - 1, '‹', 'Previous award') : ''}<button class="btn tap" data-a="share" style="background:#FEFEFE;color:#023020">Share to story</button>${A.length > 1 ? nav((i + 1) % A.length, '›', 'Next award') : ''}</div></div>`;
+}
+function fitStory() { const bx = document.querySelector('.sbox'); if (!bx) return; const k = Math.min((innerWidth - 40) / 360, (innerHeight - 190) / 640, 1.2); bx.style.width = 360 * k + 'px'; bx.style.height = 640 * k + 'px'; bx.querySelector('.card').style.transform = `scale(${k})`; }
+addEventListener('resize', fitStory);
+function showStory(i, list) { if (list) CUR = list; $('#story').innerHTML = storyHTML(i); fitStory(); }
+
+// ---------- sheets ----------
+function sheetHTML() {
+  const k = U.sheet?.k;
+  if (k === 'score') {
+    const c = D.session.state.courts[U.sheet.ci]; if (!c) return '';
+    return `<h2>Court ${U.sheet.ci + 1} score</h2><p>Games to ${D.session.state.T}${D.session.state.wb2 ? ', win by 2' : ''}.</p>
+    <div class="scrow"><label for="sa">${c.a.map(id => esc(P(id).name)).join(' & ')}</label><input id="sa" type="number" inputmode="numeric"></div>
+    <div class="scrow"><label for="sb">${c.b.map(id => esc(P(id).name)).join(' & ')}</label><input id="sb" type="number" inputmode="numeric"></div>
+    <p class="err" id="err"></p><button class="btn wide tap" id="saveBtn" data-a="saveScore">Save and call next group</button><button class="btn wide ghost tap" data-a="close">Cancel</button>`;
+  }
+  if (k === 'newSession') {
+    const s = live() ? D.session : null, d = s ? new Date(s.starts_at) : new Date(), pad = n => String(n).padStart(2, '0');
+    const day = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`, t0 = s ? `${pad(d.getHours())}:${pad(d.getMinutes())}` : '18:00';
+    const e = s && s.ends_at ? new Date(s.ends_at) : null, t1 = e ? `${pad(e.getHours())}:${pad(e.getMinutes())}` : '22:00';
+    return `<h2>${s ? 'Edit open play' : 'New open play'}</h2><p>${s ? 'Changes show on everyone’s phone right away.' : 'Players see it on Home as soon as you save.'}</p>
+    <div class="form"><label>Title<input id="fTitle" type="text" maxlength="40" value="${esc(s ? s.title : 'Open play')}"></label>
+     <div class="row2"><label>Date<input id="fDay" type="date" value="${day}"></label><label>Courts<input id="fCourts" type="number" min="1" max="6" value="${s ? s.state.nc : 4}"></label></div>
+     <div class="row2"><label>Starts<input id="fT0" type="time" value="${t0}"></label><label>Ends<input id="fT1" type="time" value="${t1}"></label></div>
+     <div class="row2"><label>Fee (₱)<input id="fFee" type="number" min="0" value="${s ? s.fee : 150}"></label><label>Slots<input id="fCap" type="number" min="1" value="${s ? s.cap : 32}"></label></div></div>
+    <p class="err" id="err"></p><button class="btn wide tap" data-a="saveSession">${s ? 'Save changes' : 'Create open play'}</button><button class="btn wide ghost tap" data-a="close">Cancel</button>`;
+  }
+  if (k === 'newAnn') return `<h2>Post an update</h2><p>Everyone sees it on Home.</p><div class="form"><label>Headline<input id="fT" type="text" maxlength="80"></label><label>Details<textarea id="fB" rows="3" maxlength="300"></textarea></label></div><p class="err" id="err"></p><button class="btn wide tap" data-a="saveAnn">Post</button><button class="btn wide ghost tap" data-a="close">Cancel</button>`;
+  if (k === 'newEvent') return `<h2>Add an event</h2><p>Shows under Upcoming events.</p><div class="form"><label>Name<input id="fN" type="text" maxlength="60"></label><label>Details<input id="fI" type="text" maxlength="120"></label><div class="row2"><label>Date<input id="fD" type="date"></label><label>Fee (₱)<input id="fF" type="number" min="0" value="0"></label></div></div><p class="err" id="err"></p><button class="btn wide tap" data-a="saveEvent">Add event</button><button class="btn wide ghost tap" data-a="close">Cancel</button>`;
+  return '';
+}
+function openSheet(o) {
+  U.sheet = o;
+  $('#layer').innerHTML = `<div class="scrim" data-a="scrim"><div class="sheet" role="dialog" aria-modal="true"><div class="grab"></div>${sheetHTML()}</div></div>`;
+  $('#layer input')?.focus();
+}
+function closeSheet() {
+  const sh = $('.sheet'), sc = $('.scrim');
+  const done = () => { U.sheet = null; $('#layer').innerHTML = ''; update(false); };
+  if (!sh || RM) return done();
+  sh.animate([{ transform: 'translateY(0)' }, { transform: 'translateY(100%)' }], { duration: 300, easing: 'cubic-bezier(.4,0,1,1)', fill: 'forwards' });
+  sc.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 300, fill: 'forwards' }).onfinish = done;
+}
+const err = m => { const e = $('#err'); if (e) e.textContent = m; const sh = $('.sheet'); if (sh) { sh.classList.remove('shake'); void sh.offsetWidth; sh.classList.add('shake'); } };
+
+// ---------- effects ----------
+function toast(t) {
+  document.querySelectorAll('.toast').forEach(e => e.remove());
+  const d = document.createElement('div'); d.className = 'toast glass'; d.innerHTML = `<i>${ic(I.check).replace('<svg', '<svg width="14" height="14"')}</i>`; d.append(t); document.body.append(d);
+  setTimeout(() => { d.classList.add('out'); setTimeout(() => d.remove(), 400); }, 2400);
+}
+function confetti() {
+  if (RM) return;
+  const cols = ['#023020', '#000000', '#F4E3EA', '#C8E62B'];
+  for (let i = 0; i < 46; i++) {
+    const c = document.createElement('i'); c.className = 'conf'; c.style.background = cols[i % 4]; c.style.left = '50%'; c.style.top = '38%'; document.body.append(c);
+    const a = Math.random() * Math.PI * 2, v = 120 + Math.random() * 220, dx = Math.cos(a) * v, dy = Math.sin(a) * v - 160;
+    c.animate([{ transform: 'translate(0,0) rotate(0)', opacity: 1 }, { transform: `translate(${dx}px,${dy + 420}px) rotate(${Math.random() * 720 - 360}deg)`, opacity: 0 }], { duration: 1400 + Math.random() * 600, easing: 'cubic-bezier(.15,.7,.3,1)' }).onfinish = () => c.remove();
+  }
+}
+function countUp(root) {
+  if (RM) return;
+  root.querySelectorAll('[data-count]').forEach(el => {
+    const to = +el.dataset.count, suf = el.dataset.suf || '', t0 = performance.now(), Dd = 900;
+    const f = t => { const k = Math.min(1, (t - t0) / Dd), e = 1 - Math.pow(1 - k, 3); el.textContent = Math.round(to * e) + suf; if (k < 1) requestAnimationFrame(f); };
+    requestAnimationFrame(f);
+  });
+}
+
+// ---------- shell & render ----------
+const TABS = ['home', 'courts', 'stand', 'awards', 'me'];
+function shell() {
+  $('#root').innerHTML = `<div id="app">
+  <header><span class="mk m-badge badge" role="img" aria-label="Inside Out badge"></span><span class="mk m-word word" role="img" aria-label="Inside Out Pickle Club"></span>
+   <button class="thm glass tap" data-a="theme" aria-label="Switch light or dark mode"><svg class="moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${I.moon}</svg><svg class="sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg></button>
+   <button class="hav tap" id="hav" data-a="tab" data-v="me" aria-label="Your profile"></button></header>
+  <main id="view"></main>
+  <nav class="tabs glass" aria-label="Sections"><span class="ind" id="ind"></span>
+   ${[['home', 'Home', '<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>'], ['courts', 'Courts', I.court], ['stand', 'Standings', '<path d="M5 21V11M12 21V4M19 21v-7"/>'], ['awards', 'Awards', I.trophy], ['me', 'Profile', I.person]]
+      .map(([v, l, d]) => `<button class="tap" data-a="tab" data-v="${v}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">${d}</svg>${l}</button>`).join('')}
+  </nav></div>`;
+}
+function render(enter) {
+  const v = $('#view'); if (!v) return;
+  v.innerHTML = U.tab === 'home' ? home() : U.tab === 'courts' ? courts() : U.tab === 'stand' ? stand() : U.tab === 'awards' ? awards() : me();
+  v.classList.remove('enter');
+  if (enter && !RM) { [...v.children].forEach((c, i) => c.style.setProperty('--i', Math.min(i, 10))); void v.offsetWidth; v.classList.add('enter'); countUp(v); }
+  document.querySelectorAll('nav.tabs button').forEach(b => b.setAttribute('aria-current', b.dataset.v === U.tab));
+  $('#ind').style.transform = `translateX(${TABS.indexOf(U.tab) * 100}%)`;
+  $('#hav').innerHTML = (D.me ? av(D.me.id, 40) : '') + (D.admin ? '<em>Admin</em>' : '');
+  U.flash = null;
+}
+function update(enter) {
+  const ae = document.activeElement;
+  if (ae && ae.matches && ae.matches('input,textarea,select') && !enter) return; // don't wipe what someone is typing
+  if (!enter && !RM && document.startViewTransition) { try { document.startViewTransition(() => render(false)); return; } catch (e) { /* fall through */ } }
+  render(enter);
+}
+
+// ---------- writes ----------
+async function mutate(fn) {
+  for (let i = 0; i < 4; i++) {
+    const { data: row, error } = await sb.from('sessions').select('state,version').eq('id', D.session.id).single();
+    if (error) { toast('Couldn’t reach the server'); return false; }
+    const st = structuredClone(row.state); fn(st);
+    const { data, error: e2 } = await sb.from('sessions').update({ state: st, version: row.version + 1 }).eq('id', D.session.id).eq('version', row.version).select('id');
+    if (e2) { toast(e2.message); return false; }
+    if (data && data.length) { await loadAll(); return true; }
+  }
+  toast('Someone else is updating. Try again.'); return false;
+}
+async function photoUpload(file) {
+  const im = new Image(), u = URL.createObjectURL(file);
+  await new Promise((ok, no) => { im.onload = ok; im.onerror = no; im.src = u; }).catch(() => null);
+  if (!im.width) { toast('That file couldn’t be read as an image'); return; }
+  const z = 400, cv = document.createElement('canvas'); cv.width = cv.height = z; const m = Math.min(im.width, im.height);
+  cv.getContext('2d').drawImage(im, (im.width - m) / 2, (im.height - m) / 2, m, m, 0, 0, z, z); URL.revokeObjectURL(u);
+  const blob = await new Promise(r => cv.toBlob(r, 'image/jpeg', .86));
+  const path = `${D.user.id}/avatar.jpg`;
+  const { error } = await sb.storage.from('avatars').upload(path, blob, { upsert: true, contentType: 'image/jpeg' });
+  if (error) { toast('Upload failed: ' + error.message); return; }
+  const url = sb.storage.from('avatars').getPublicUrl(path).data.publicUrl + '?v=' + Date.now();
+  await sb.from('players').update({ photo_url: url }).eq('id', D.me.id);
+  await loadAll(); toast('Photo updated'); render(false);
+}
+function applyMode(m) { document.documentElement.dataset.mode = m; try { localStorage.setItem('iopc-mode', m); } catch (e) { } }
+
+const act = {
+  tab: v => { if (U.tab === v) return; U.tab = v; scrollTo({ top: 0, behavior: RM ? 'auto' : 'smooth' }); render(true); },
+  theme: (v, b) => {
+    const next = document.documentElement.dataset.mode === 'dark' ? 'light' : 'dark';
+    if (RM || !document.startViewTransition) return applyMode(next);
+    const r = b.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2, R = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y)), h = document.documentElement;
+    h.classList.add('vt-mode');
+    try {
+      const t = document.startViewTransition(() => applyMode(next));
+      t.ready.then(() => h.animate({ clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${R}px at ${x}px ${y}px)`] }, { duration: 650, easing: 'cubic-bezier(.2,.8,.2,1)', pseudoElement: '::view-transition-new(root)' }));
+      t.finished.finally(() => h.classList.remove('vt-mode'));
+    } catch (e) { h.classList.remove('vt-mode'); applyMode(next); }
+  },
+  themeSet: (v, b) => { if ((document.documentElement.dataset.mode || 'light') === v) return; act.theme(v, b); setTimeout(() => render(false), 700); },
+  stab: v => { if (U.stab === v) return; U.stab = v; render(true); },
+  sheet: v => openSheet({ k: v }),
+  close: () => closeSheet(),
+  scrim: (v, b, e) => { if (e.target === b) closeSheet(); },
+  // admin: queue
+  mode: async v => { if (await mutate(s => { s.mode = v; })) { toast(MODES[v][0] + ' is on'); update(false); } },
+  nc: async v => { if (await mutate(s => { s.nc = Math.max(1, Math.min(6, s.nc + +v)); fill(s, ratings()); })) update(false); },
+  T: async v => { if (await mutate(s => { s.T = +v; })) update(false); },
+  wb2: async () => { if (await mutate(s => { s.wb2 = !s.wb2; })) update(false); },
+  rm: async v => { if (await mutate(s => { s.q = s.q.filter(e => e.id !== v); })) update(false); },
+  checkin: async v => { if (await mutate(s => { if (!s.checked.includes(v)) { s.checked.push(v); s.q.push({ id: v, tag: '' }); } fill(s, ratings()); })) { toast(P(v).name + ' checked in'); update(false); } },
+  addGuest: async () => {
+    const n = ($('#guest')?.value || '').trim().slice(0, 24); if (!n) return toast('Type the guest’s name first');
+    const { data, error } = await sb.from('players').insert({ name: n, rating0: 3.2 }).select('id').single();
+    if (error) return toast(error.message);
+    await loadAll(); await act.checkin(data.id);
+  },
+  delg: async v => { const { error } = await sb.from('games').delete().eq('id', +v); if (error) return toast(error.message); await loadAll(); toast('Game deleted, standings updated'); update(false); },
+  scoreOpen: v => openSheet({ k: 'score', ci: +v }),
+  saveScore: async () => {
+    const sa = parseInt($('#sa').value, 10), sbv = parseInt($('#sb').value, 10), ci = U.sheet.ci;
+    const m = validScore(D.session.state, sa, sbv); if (m) return err(m);
+    const btn = $('#saveBtn'); btn.classList.add('loading');
+    const { data: row } = await sb.from('sessions').select('state,version').eq('id', D.session.id).single();
+    const st = structuredClone(row.state), c = st.courts[ci], shown = D.session.state.courts[ci];
+    if (!c || !shown || [...c.a, ...c.b].join() !== [...shown.a, ...shown.b].join()) { btn.classList.remove('loading'); await loadAll(); return err('This court just changed. Close and check again.'); }
+    const after = replay(D.players, [...D.games, { team_a: c.a, team_b: c.b, score_a: sa, score_b: sbv, court: ci + 1 }]);
+    afterGame(st, ci, sa, sbv, after);
+    const { error } = await sb.rpc('record_game', { sid: D.session.id, expected: row.version, court_no: ci + 1, a: c.a, b: c.b, sa, sb: sbv, new_state: st });
+    if (error) { btn.classList.remove('loading'); await loadAll(); return err(error.message.includes('conflict') ? 'Someone else just updated. Try again.' : error.message); }
+    await loadAll(); U.flash = ci; closeSheet(); toast(`Court ${ci + 1}: ${sa}–${sbv} saved`);
+  },
+  // admin: club
+  saveSession: async () => {
+    const title = $('#fTitle').value.trim() || 'Open play', day = $('#fDay').value, t0 = $('#fT0').value, t1 = $('#fT1').value;
+    const nc = Math.max(1, Math.min(6, parseInt($('#fCourts').value, 10) || 4)), fee = Math.max(0, parseInt($('#fFee').value, 10) || 0), cap = Math.max(1, parseInt($('#fCap').value, 10) || 32);
+    if (!day || !t0) return err('Pick a date and start time.');
+    const starts = new Date(`${day}T${t0}`), ends = t1 ? new Date(`${day}T${t1}`) : null;
+    if (live()) {
+      const { error } = await sb.from('sessions').update({ title, starts_at: starts.toISOString(), ends_at: ends && ends.toISOString(), fee, cap }).eq('id', D.session.id);
+      if (error) return err(error.message);
+      await loadAll(); if (D.session.state.nc !== nc) await mutate(s => { s.nc = nc; fill(s, ratings()); });
+    } else {
+      const { error } = await sb.from('sessions').insert({ title, starts_at: starts.toISOString(), ends_at: ends && ends.toISOString(), fee, cap, state: { nc, mode: 'balanced', T: 11, wb2: true, checked: [], q: [], courts: [] } });
+      if (error) return err(error.message);
+      await loadAll();
+    }
+    closeSheet(); toast('Open play saved');
+  },
+  closeSession: async () => {
+    const { error } = await sb.from('sessions').update({ status: 'closed' }).eq('id', D.session.id);
+    if (error) return toast(error.message);
+    await loadAll(); confetti(); toast('Session closed. Awards announced!'); render(true);
+  },
+  saveAnn: async () => { const t = $('#fT').value.trim(); if (!t) return err('Add a headline.'); const { error } = await sb.from('announcements').insert({ title: t, body: $('#fB').value.trim() || null }); if (error) return err(error.message); await loadAll(); closeSheet(); toast('Update posted'); },
+  delAnn: async v => { const { error } = await sb.from('announcements').delete().eq('id', +v); if (error) return toast(error.message); await loadAll(); update(false); },
+  saveEvent: async () => { const n = $('#fN').value.trim(), d = $('#fD').value; if (!n || !d) return err('Add a name and date.'); const { error } = await sb.from('events').insert({ name: n, info: $('#fI').value.trim() || null, starts_on: d, fee: Math.max(0, parseInt($('#fF').value, 10) || 0) }); if (error) return err(error.message); await loadAll(); closeSheet(); toast('Event added'); },
+  delEvent: async v => { const { error } = await sb.from('events').delete().eq('id', +v); if (error) return toast(error.message); await loadAll(); update(false); },
+  // profile
+  setlvl: async v => { const r0 = LEVELS.find(l => l[0] === v)[3]; const { error } = await sb.from('players').update({ rating0: r0 }).eq('id', D.me.id); if (error) return toast(error.message); await loadAll(); toast('Level updated'); render(false); },
+  signOut: async () => { await sb.auth.signOut(); location.reload(); },
+  // stories
+  story: v => showStory(+v, awardsData()),
+  myCard: () => {
+    const all = ratings(), s0 = all[D.me.id] || { g: 0, w: 0, r: D.me.rating0 ?? 3.2 };
+    showStory(0, [{ ids: [D.me.id], t: 'Season 2026', kick: 'Member card', who: D.me.name, why: D.me.rating0 == null ? 'Inside Out member' : lvlOf(s0.r) + ' player', date: new Date().toISOString(), stats: [[String(s0.g), 'Games'], [String(s0.w), 'Wins'], [(+s0.r).toFixed(2), 'Rating']] }]);
+  },
+  storyNav: v => showStory(+v),
+  storyVar: v => {
+    SV = v; const w = $('.story-wrap'), x = CUR[+w.dataset.i], sv = w.querySelector('.svar'), bx = w.querySelector('.sbox');
+    sv.dataset.v = v; sv.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === v));
+    bx.innerHTML = v === 'dark' ? cardDark(x) : cardLight(x); fitStory();
+    if (!RM) bx.animate([{ opacity: 0, transform: 'scale(.97)' }, { opacity: 1, transform: 'scale(1)' }], { duration: 350, easing: 'cubic-bezier(.2,.8,.2,1)' });
+  },
+  storyClose: (v, b, e) => { if (e.target === b) $('#story').innerHTML = ''; },
+  share: () => toast('Saving the card as an image comes in the next update'),
+  // login
+  google: async () => { const { error } = await sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: location.origin } }); if (error) toast(error.message); },
+  emailLink: async (v, b) => {
+    const em = ($('#email')?.value || '').trim(); if (!/^\S+@\S+\.\S+$/.test(em)) return toast('Enter a valid email');
+    b.classList.add('loading');
+    const { error } = await sb.auth.signInWithOtp({ email: em, options: { emailRedirectTo: location.origin } });
+    b.classList.remove('loading');
+    if (error) return toast(error.message);
+    $('#loginMsg').textContent = `Check ${em} for your sign-in link.`;
+  }
+};
+
+document.addEventListener('pointerdown', e => {
+  const b = e.target.closest('.tap,.btn,.pill'); if (!b || RM) return;
+  const r = b.getBoundingClientRect(), s = Math.max(r.width, r.height) * 2.2, sp = document.createElement('span');
+  sp.className = 'rip'; sp.style.cssText = `width:${s}px;height:${s}px;left:${e.clientX - r.left - s / 2}px;top:${e.clientY - r.top - s / 2}px`;
+  if (getComputedStyle(b).position === 'static') b.style.position = 'relative';
+  b.style.overflow = 'hidden'; b.append(sp); setTimeout(() => sp.remove(), 650);
+});
+document.addEventListener('click', async e => {
+  const b = e.target.closest('[data-a]'); if (!b || U.busy && b.dataset.a !== 'close') return;
+  const fn = act[b.dataset.a]; if (!fn) return;
+  U.busy = true; try { await fn(b.dataset.v, b, e); } catch (x) { console.error(x); toast('Something went wrong'); } finally { U.busy = false; }
+});
+document.addEventListener('input', e => {
+  if (e.target.dataset.c === 'search') { U.q = e.target.value; const l = $('#ciList'); if (l && live()) l.innerHTML = checkinList(D.players.filter(p => !D.session.state.checked.includes(p.id))); }
+});
+document.addEventListener('change', async e => {
+  const c = e.target.dataset.c;
+  if (c === 'name') { const v = e.target.value.trim().slice(0, 24); if (!v) return; const { error } = await sb.from('players').update({ name: v }).eq('id', D.me.id); if (error) return toast(error.message); await loadAll(); toast('Name saved'); render(false); }
+  if (c === 'dupr') { const { error } = await sb.from('players').update({ dupr_id: e.target.value.trim().slice(0, 12) || null }).eq('id', D.me.id); if (!error) toast('DUPR ID saved'); }
+  if (c === 'photo') { const f = e.target.files && e.target.files[0]; if (f) await photoUpload(f); }
+});
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') { if ($('#story').innerHTML) { $('#story').innerHTML = ''; return; } if (U.sheet) closeSheet(); }
+  if (e.key === 'Enter' && U.sheet?.k === 'score') act.saveScore();
+});
+
+// ---------- boot ----------
+function loginScreen(msg) {
+  $('#root').innerHTML = `<div class="login"><div class="box">
+   <span class="mk m-badge bdg" role="img" aria-label="Inside Out badge"></span><span class="mk m-word wm" role="img" aria-label="Inside Out Pickle Club"></span>
+   <h1 class="title" style="margin:0">Welcome <span class="ser">back</span></h1>
+   <p>Sign in to join open play, see the courts and follow the standings.</p>
+   <button class="btn tap" data-a="google">Continue with Google</button>
+   <span class="or">or get a sign-in link by email</span>
+   <input id="email" type="email" inputmode="email" autocomplete="email" placeholder="you@email.com">
+   <button class="btn ghost tap" data-a="emailLink">Email me a link</button>
+   <p id="loginMsg" style="min-height:20px">${esc(msg || '')}</p></div></div>`;
+}
+async function boot(session) {
+  if (!session) { U.booted = false; return loginScreen(); }
+  D.user = session.user;
+  if (!U.booted) { shell(); $('#view').innerHTML = `<div class="sk" style="height:40px;width:55%;margin:10px 0 22px"></div><div class="sk" style="height:200px;border-radius:28px"></div><div class="grid2"><div class="sk" style="height:104px"></div><div class="sk" style="height:104px"></div></div>`; }
+  try {
+    await loadAll();
+    if (!D.me) { await new Promise(r => setTimeout(r, 1200)); await loadAll(); }
+    if (!D.me) throw new Error('Your player profile wasn’t created. Check the database setup.');
+  } catch (x) { $('#view').innerHTML = `<div class="empty glass"><b>Couldn’t load the club data.</b><br>${esc(x.message || x)}</div>`; return; }
+  if (!U.booted) {
+    U.booted = true; render(true);
+    sb.channel('club').on('postgres_changes', { event: '*', schema: 'public' }, scheduleReload).subscribe();
+  } else render(false);
+}
+if (!sb) {
+  $('#root').innerHTML = `<div class="login"><div class="box"><h1 class="title">Setup needed</h1><p>Add VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY in Vercel’s environment variables, then redeploy.</p></div></div>`;
+} else {
+  sb.auth.getSession().then(({ data }) => boot(data.session));
+  sb.auth.onAuthStateChange((ev, session) => { if (ev === 'SIGNED_IN' && !U.booted) boot(session); if (ev === 'SIGNED_OUT') loginScreen(); });
+}
