@@ -38,7 +38,7 @@ const MODE_IC = { fcfs: I.queue, skill: I.target, balanced: I.scale, wvl: I.swap
 const ICONS = { mvp: I.crown, sharp: I.target, iron: I.bolt, upset: I.swap, rise: I.arrow };
 
 // ---------- data ----------
-const D = { admins: [], emails: {}, user: null, me: null, admin: false, players: [], pm: {}, session: null, games: [], ann: [], events: [] };
+const D = { owner: false, admins: [], emails: {}, user: null, me: null, admin: false, players: [], pm: {}, session: null, games: [], ann: [], events: [] };
 const U = { tab: 'home', stab: 'night', sheet: null, flash: null, busy: false, booted: false };
 const P = id => D.pm[id] || { id, name: 'Player', rating0: null };
 const sessGames = () => D.session ? D.games.filter(g => g.session_id === D.session.id) : [];
@@ -60,7 +60,8 @@ async function loadAll() {
   D.session = se.data[0] || null; D.games = ga.data; D.ann = an.data; D.events = ev.data; D.admin = !!ad.data;
   D.me = D.players.find(p => p.user_id === D.user.id) || null;
   if (D.admin) {
-    const [a, m] = await Promise.all([sb.from('admins').select('user_id'), sb.rpc('member_emails')]);
+    const [a, m, o] = await Promise.all([sb.from('admins').select('user_id'), sb.rpc('member_emails'), sb.rpc('is_owner')]);
+    D.owner = !!o.data;
     D.admins = (a.data || []).map(r => r.user_id);
     D.emails = Object.fromEntries((m.data || []).map(r => [r.user_id, r]));
   }
@@ -209,7 +210,7 @@ function awards() {
 function me() {
   const p = D.me, all = ratings(), s0 = all[p.id] || { w: 0, l: 0, g: 0, r: p.rating0 ?? 3.2 }, lv = p.rating0 == null ? null : lvlOf(+p.rating0);
   const dark = document.documentElement.dataset.mode === 'dark';
-  return `<h1 class="title">Your <span class="ser">Profile</span></h1><p class="sub">${D.admin ? 'Club admin' : 'Inside Out member'}</p>
+  return `<h1 class="title">Your <span class="ser">Profile</span></h1><p class="sub">${D.owner ? 'Club owner' : D.admin ? 'Club admin' : 'Inside Out member'}</p>
   <section class="pf glass"><div class="ph">${av(p.id, 104)}<label class="cam tap" aria-label="Change profile photo">${ic(I.cam)}<input type="file" accept="image/*" hidden data-c="photo"></label></div>
    <h2>${esc(p.name)}</h2><p>${lv ? lv + ' · rating ' + (+s0.r).toFixed(2) : 'Pick your level below'}</p>
    <button class="btn sm tap" data-a="myCard">Preview my story card</button></section>
@@ -312,7 +313,7 @@ function sheetHTML() {
     <div class="crop" id="crop"><img id="cropImg" alt="Your photo" draggable="false"><i class="cring"></i></div>
     <input id="zoom" type="range" min="1" max="4" step="0.01" value="1" aria-label="Zoom">
     <p class="err" id="err"></p><button class="btn wide tap" id="saveBtn" data-a="saveCrop">Use this photo</button><button class="btn wide ghost tap" data-a="close">Cancel</button>`;
-  if (k === 'members') return `<h2>Members and <span class="ser">admins</span></h2><p>Admins can run sessions, check players in, enter scores and post updates.</p>
+  if (k === 'members') return `<h2>Members and <span class="ser">admins</span></h2><p>Admins can run sessions, check players in, enter scores and post updates.${D.owner ? '' : ' Only the club owner can add or remove admins.'}</p>
     <input class="search" type="search" placeholder="Search by name or email" data-c="msearch" value="${esc(U.mq || '')}">
     <div class="list" id="mList">${memberRows()}</div>
     <button class="btn wide ghost tap" data-a="close">Done</button>`;
@@ -328,8 +329,8 @@ function memberRows() {
   if (!rows.length) return '<p class="sub">No members found.</p>';
   return rows.map(x => {
     const self = x.p.user_id === D.user.id;
-    return `<div class="qrow" style="padding:8px 0;border-bottom:1px solid var(--hair);border-radius:0">${av(x.p.id, 38)}<div class="tx"><b>${esc(x.p.name)}${self ? ' (you)' : ''}</b><span>${esc(x.e.email || '')}${x.a ? ' · Admin' : ''}</span></div>
-     <button class="sw" role="switch" aria-checked="${x.a}" aria-label="Admin access for ${esc(x.p.name)}" ${self ? 'disabled style="opacity:.45"' : `data-a="toggleAdmin" data-v="${x.p.user_id}"`}></button></div>`;
+    return `<div class="qrow" style="padding:8px 0;border-bottom:1px solid var(--hair);border-radius:0">${av(x.p.id, 38)}<div class="tx"><b>${esc(x.p.name)}${self ? ' (you)' : ''}</b><span>${esc(x.e.email || '')}${x.a ? (D.owner && self ? ' · Owner' : ' · Admin') : ''}</span></div>
+     <button class="sw" role="switch" aria-checked="${x.a}" aria-label="Admin access for ${esc(x.p.name)}" ${self || !D.owner ? 'disabled style="opacity:.45"' : `data-a="toggleAdmin" data-v="${x.p.user_id}"`}></button></div>`;
   }).join('');
 }
 function openSheet(o) {

@@ -154,3 +154,18 @@ language sql stable security definer set search_path = public as $$
 $$;
 revoke all on function public.member_emails() from public, anon;
 grant execute on function public.member_emails() to authenticated;
+
+-- Only the club owner can add or remove admins
+create table if not exists public.owners (user_id uuid primary key references auth.users on delete cascade);
+alter table public.owners enable row level security;
+create policy "see own owner row" on public.owners for select to authenticated using (user_id = auth.uid());
+create or replace function public.is_owner() returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from public.owners where user_id = auth.uid())
+$$;
+drop policy if exists "admins add admins" on public.admins;
+drop policy if exists "admins remove admins" on public.admins;
+create policy "owner adds admins" on public.admins for insert to authenticated with check (public.is_owner());
+create policy "owner removes admins" on public.admins for delete to authenticated using (public.is_owner() and user_id <> auth.uid());
+-- Set the owner once (with the owner's email):
+-- insert into public.owners (user_id) select id from auth.users where email = 'owner@example.com';
