@@ -42,3 +42,34 @@ export function play(name) {
   if (!sfxOn()) return;
   try { const a = ctx(); if (!a || !SOUNDS[name]) return; SOUNDS[name](a.currentTime + .01); } catch (e) { }
 }
+
+// ---------- sticker sounds: a tiny, cute sound for each club sticker ----------
+function noise(t0, dur, { vol = .12, freq = 1800, q = 1, type = 'bandpass' } = {}) {
+  const n = Math.floor(ac.sampleRate * dur), buf = ac.createBuffer(1, n, ac.sampleRate), d = buf.getChannelData(0);
+  for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / n);
+  const s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
+  s.buffer = buf; f.type = type; f.frequency.value = freq; f.Q.value = q; g.gain.value = vol;
+  s.connect(f); f.connect(g); g.connect(master); s.start(t0);
+}
+const STK = {
+  happy: t => { tone(660, t, .12, { vol: .09, f2: 990 }); tone(990, t + .1, .14, { vol: .07 }); },                       // cheerful boing
+  laugh: t => { [880, 1046, 880, 1175].forEach((f, i) => tone(f, t + i * .07, .07, { vol: .06, type: 'triangle' })); }, // giggle
+  cry: t => { tone(620, t, .5, { vol: .07, f2: 330, type: 'triangle' }); },                                              // wah
+  angry: t => { tone(110, t, .32, { vol: .09, type: 'sawtooth', f2: 90 }); noise(t, .25, { vol: .05, freq: 300 }); },  // grr
+  cool: t => { tone(700, t, .14, { vol: .06, f2: 1400 }); tone(1400, t + .15, .2, { vol: .05, f2: 1100 }); },           // whistle
+  love: t => { tone(784, t, .12, { vol: .07 }); tone(988, t + .12, .18, { vol: .07 }); },                                // ba-dum
+  shock: t => { tone(300, t, .18, { vol: .08, f2: 1200, type: 'triangle' }); },                                          // boing up
+  sleepy: t => { noise(t, .5, { vol: .06, freq: 220, q: .7, type: 'lowpass' }); tone(140, t + .05, .45, { vol: .03 }); }, // snore
+  dink: t => { noise(t, .05, { vol: .14, freq: 2400, q: 2 }); tone(1500, t, .06, { vol: .06, type: 'square', f2: 900 }); }, // paddle pop
+  gg: t => { tone(1046, t, .35, { vol: .07 }); tone(1568, t + .08, .35, { vol: .05 }); },                                // chime
+  nice: t => { tone(1318, t, .4, { vol: .07, type: 'triangle' }); tone(1760, t + .06, .35, { vol: .04 }); },             // ding
+  kitchen: t => { tone(2100, t, .12, { vol: .05, type: 'square' }); tone(2100, t + .16, .18, { vol: .05, type: 'square' }); }, // ref whistle
+  play: t => { [523, 659, 784].forEach((f, i) => tone(f, t + i * .07, .12, { vol: .07, type: 'triangle' })); },          // let's go
+  winner: t => { [523, 659, 784, 1046].forEach((f, i) => tone(f, t + i * .08, i === 3 ? .4 : .12, { vol: .07, type: 'triangle' })); }, // fanfare
+  highfive: t => { noise(t, .09, { vol: .2, freq: 1600, q: .8 }); noise(t + .01, .06, { vol: .1, freq: 3200, q: 1 }); }, // clap
+  club: t => { tone(784, t, .45, { vol: .05 }); tone(1175, t + .04, .45, { vol: .04 }); tone(1568, t + .08, .45, { vol: .03 }); } // soft shimmer
+};
+export function playSticker(id) {
+  if (!sfxOn()) return;
+  try { const a = ctx(); if (!a || !STK[id]) return; STK[id](a.currentTime + .01); } catch (e) { }
+}

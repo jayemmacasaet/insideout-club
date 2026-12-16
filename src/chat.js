@@ -1,6 +1,6 @@
 // Chat: General, Admins and direct messages, with stickers, GIFs, photos and videos.
 import { STICKERS, STICKER_IDS } from './stickers.js';
-import { play } from './sfx.js';
+import { play, playSticker } from './sfx.js';
 import { pushState, enablePush } from './push.js';
 
 export function createChat(ctx) {
@@ -150,7 +150,7 @@ export function createChat(ctx) {
   }
   function bubble(m) {
     if (m.deleted_for_all) return `<div class="bub del"><i>This message was deleted</i></div>`;
-    if (m.kind === 'sticker') return `<div class="stk">${STICKERS[m.body] || ''}</div>`;
+    if (m.kind === 'sticker') return `<div class="stk tap" data-ca="stk" data-v="${esc(m.body)}">${STICKERS[m.body] || ''}</div>`;
     if (m.kind === 'gif') return `<div class="bub media"><img src="${esc(m.gif_url)}" alt="GIF" loading="lazy"></div>`;
     if (m.kind === 'image') return `<div class="bub media">${C.urls[m.media_path] ? `<img src="${esc(C.urls[m.media_path])}" alt="Photo" loading="lazy" data-ca="view" data-v="${m.id}">` : '<div class="mload">Photo</div>'}${m.body ? `<p>${esc(m.body)}</p>` : ''}</div>`;
     if (m.kind === 'video') return `<div class="bub media">${C.urls[m.media_path] ? `<video src="${esc(C.urls[m.media_path])}" controls playsinline preload="metadata"></video>` : '<div class="mload">Video</div>'}</div>`;
@@ -211,7 +211,7 @@ export function createChat(ctx) {
     play('send');
     if (await insert({ kind: 'text', body: t, mentions, mention_all })) { paint(true); markRead(); }
   }
-  async function sendSticker(id) { togglePanel(null); play('send'); if (await insert({ kind: 'sticker', body: id })) { paint(true); markRead(); } }
+  async function sendSticker(id) { togglePanel(null); playSticker(id); if (await insert({ kind: 'sticker', body: id })) { paint(true); markRead(); } }
   async function sendGif(url) { togglePanel(null); play('send'); if (await insert({ kind: 'gif', gif_url: url })) { paint(true); markRead(); } }
   async function sendFile(f) {
     const isVid = f.type.startsWith('video/'), isImg = f.type.startsWith('image/');
@@ -370,6 +370,7 @@ export function createChat(ctx) {
     else if (a === 'newDm') newDm();
     else if (a === 'newx') $('#cnew')?.remove();
     else if (a === 'dm') startDm(v);
+    else if (a === 'stk') { playSticker(v); const sv = b.querySelector('svg'); if (sv && !matchMedia('(prefers-reduced-motion: reduce)').matches) sv.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.12)' }, { transform: 'scale(1)' }], { duration: 320, easing: 'cubic-bezier(.2,.8,.2,1.4)' }); }
     else if (a === 'ment') insertMention(v);
     else if (a === 'menu') menu();
     else if (a === 'copt') chatOpt(v);
@@ -388,7 +389,7 @@ export function createChat(ctx) {
     const m = payload.new; if (!m || !m.conversation_id) return;
     if (payload.eventType === 'INSERT' && m.sender !== D.user.id) {
       const l = C.list.find(x => x.id === m.conversation_id);
-      if ((C.open && C.open.id === m.conversation_id) || !(l && l.muted) || m.mention_all || (m.mentions || []).includes(D.user.id)) play('receive');
+      if ((C.open && C.open.id === m.conversation_id) || !(l && l.muted) || m.mention_all || (m.mentions || []).includes(D.user.id)) { if (m.kind === 'sticker' && C.open && C.open.id === m.conversation_id) playSticker(m.body); else play('receive'); }
     }
     if (C.open && m.conversation_id === C.open.id) {
       const i = C.msgs.findIndex(x => x.id === m.id);
