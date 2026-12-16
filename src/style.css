@@ -445,3 +445,9 @@ nav.tabs button{position:relative}
 .nbn span{font-size:13px;color:var(--mute)}
 .nbn .btn{justify-self:start;margin-top:6px}
 .nbx{position:absolute;top:8px;right:8px;width:32px;height:32px;border-radius:50%;color:var(--mute)}
+
+/* Keep sheets and chat above the on-screen keyboard (iPhone home-screen app) */
+.scrim,.chatv{top:var(--vvt,0px);bottom:auto;height:var(--vvh,100%)}
+.sheet{max-height:calc(var(--vvh,100vh) - 24px)}
+html.kb .sheet{padding-bottom:16px}
+html.kb .cbar{padding-bottom:8px}

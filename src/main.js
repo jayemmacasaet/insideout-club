@@ -737,6 +737,21 @@ async function refreshAll(showToast) {
   });
 })();
 
+// Track the visible area so sheets and chat sit above the keyboard
+(() => {
+  const vv = window.visualViewport; if (!vv) return;
+  const r = document.documentElement;
+  const upd = () => {
+    r.style.setProperty('--vvh', vv.height + 'px'); r.style.setProperty('--vvt', vv.offsetTop + 'px');
+    r.classList.toggle('kb', innerHeight - vv.height > 120);
+  };
+  vv.addEventListener('resize', upd); vv.addEventListener('scroll', upd); upd();
+  document.addEventListener('focusin', e => {
+    const f = e.target; if (!f.matches || !f.matches('input,textarea') || !f.closest('.sheet')) return;
+    setTimeout(() => { upd(); f.scrollIntoView({ block: 'center', behavior: RM ? 'auto' : 'smooth' }); }, 350);
+  });
+})();
+
 // ---------- boot ----------
 function loginScreen(msg) {
   $('#root').innerHTML = `<div class="login"><div class="box">
