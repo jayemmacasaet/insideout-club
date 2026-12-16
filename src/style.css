@@ -363,3 +363,8 @@ html.vt-mode::view-transition-new(root){z-index:2}
 .crop img{position:absolute;left:0;top:0;transform-origin:0 0;max-width:none;user-select:none;-webkit-user-drag:none;pointer-events:none}
 .crop .cring{position:absolute;inset:0;border-radius:50%;box-shadow:0 0 0 999px rgba(0,0,0,.55);border:2px solid rgba(255,255,255,.9);pointer-events:none}
 #zoom{width:100%;accent-color:var(--acc);margin-bottom:4px}
+
+.ptr{position:fixed;top:calc(10px + env(safe-area-inset-top));left:50%;z-index:40;width:40px;height:40px;border-radius:50%;display:grid;place-items:center;background:var(--sheet);color:var(--acc);box-shadow:0 6px 20px rgba(0,0,0,.18);transform:translate(-50%,-50px);opacity:0;pointer-events:none;-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px)}
+.ptr svg{width:20px;height:20px}
+.ptr.ready{background:var(--acc);color:var(--on)}
+.ptr.spin svg{animation:spin .8s linear infinite}

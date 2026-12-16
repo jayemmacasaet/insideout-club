@@ -618,6 +618,45 @@ document.addEventListener('keydown', e => {
   if (e.key === 'Enter' && U.sheet?.k === 'score') act.saveScore();
 });
 
+// ---------- refresh: pull down, and when the app comes back ----------
+const STANDALONE = navigator.standalone || matchMedia('(display-mode: standalone)').matches;
+async function newVersion() {
+  try {
+    const t = await (await fetch('/?v=' + Date.now(), { cache: 'no-store' })).text();
+    const m = t.match(/assets\/index-[\w-]+\.js/), cur = [...document.scripts].map(x => x.src).find(x => x.includes('/assets/index-'));
+    return !!(m && cur && !cur.includes(m[0]));
+  } catch (e) { return false; }
+}
+async function refreshAll(showToast) {
+  if (await newVersion()) { location.reload(); return; }
+  if (!U.booted) return;
+  try { await loadAll(); if (!U.sheet) render(false); if (showToast) toast('Up to date', false); } catch (e) { toast('Couldn’t refresh. Check your connection.', true); }
+}
+(() => {
+  const ind = document.createElement('div'); ind.className = 'ptr'; ind.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5"/></svg>`;
+  document.body.append(ind);
+  let y0 = null, pull = 0, busy = false;
+  const set = p => { ind.style.transform = `translate(-50%, ${Math.min(p, 90) - 50}px) rotate(${p * 3}deg)`; ind.style.opacity = Math.min(1, p / 60); ind.classList.toggle('ready', p >= 70); };
+  addEventListener('touchstart', e => { if (busy || scrollY > 0 || U.sheet || $('#story')?.innerHTML || !U.booted) { y0 = null; return; } y0 = e.touches[0].clientY; pull = 0; }, { passive: true });
+  addEventListener('touchmove', e => {
+    if (y0 == null) return; const dy = e.touches[0].clientY - y0;
+    if (dy <= 0 || scrollY > 0) { pull = 0; set(0); return; }
+    pull = dy * 0.55; set(pull); if (STANDALONE && e.cancelable) e.preventDefault();
+  }, { passive: false });
+  addEventListener('touchend', async () => {
+    if (y0 == null) return; y0 = null;
+    if (pull < 70) { set(0); return; }
+    busy = true; ind.classList.add('spin'); set(70);
+    await refreshAll(true);
+    ind.classList.remove('spin'); set(0); busy = false;
+  });
+  let hiddenAt = 0;
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) { hiddenAt = Date.now(); return; }
+    if (Date.now() - hiddenAt > 20000 && !U.sheet && !(document.activeElement && document.activeElement.matches('input,textarea'))) refreshAll(false);
+  });
+})();
+
 // ---------- boot ----------
 function loginScreen(msg) {
   $('#root').innerHTML = `<div class="login"><div class="box">
