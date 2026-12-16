@@ -549,7 +549,10 @@ const act = {
     toast(on ? `${p.name} is no longer an admin` : `${p.name} is now an admin`, false);
   },
   saveCrop: async () => { $('#saveBtn').classList.add('loading'); try { await saveCrop(); } finally { const b = $('#saveBtn'); if (b) b.classList.remove('loading'); } },
-  setlvl: async v => { const r0 = LEVELS.find(l => l[0] === v)[3]; const { error } = await sb.from('players').update({ rating0: r0 }).eq('id', D.me.id); if (error) return toast(error.message); await loadAll(); toast('Level updated'); render(false); },
+  setlvl: async v => {
+    const L = LEVELS.find(l => l[0] === v), r0 = L[3];
+    if (D.me.rating0 != null && Math.abs(+D.me.rating0 - r0) < 0.001) return;
+    if (D.me.rating0 != null && !confirm(`Change your level to ${L[1]}?\n\nYour starting rating becomes ${r0.toFixed(2)} and your current rating is recalculated from there.`)) return; const { error } = await sb.from('players').update({ rating0: r0 }).eq('id', D.me.id); if (error) return toast(error.message); await loadAll(); toast('Level updated'); render(false); },
   signOut: async () => { await sb.auth.signOut(); location.reload(); },
   // stories
   story: v => showStory(+v, awardsData()),
