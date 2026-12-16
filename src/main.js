@@ -269,7 +269,7 @@ function storyHTML(i) {
   <div class="svar" data-v="${v}"><span class="th"></span><button aria-pressed="${v === 'light'}" data-a="storyVar" data-v="light">Light</button><button aria-pressed="${v === 'dark'}" data-a="storyVar" data-v="dark">Dark</button></div>
   <div class="sbox" role="img" aria-label="${esc(a.t)} story card for ${esc(a.who)}">${v === 'dark' ? cardDark(a) : cardLight(a)}</div>
   ${A.length > 1 ? `<div class="sdots">${A.map((_, j) => `<i class="${j === i ? 'on' : ''}"></i>`).join('')}</div>` : ''}
-  <div class="story-acts">${A.length > 1 ? nav(i - 1 < 0 ? A.length - 1 : i - 1, '‹', 'Previous award') : ''}<button class="btn tap" data-a="share" style="background:#FEFEFE;color:#023020">Share to story</button>${A.length > 1 ? nav((i + 1) % A.length, '›', 'Next award') : ''}</div></div>`;
+  <div class="story-acts">${A.length > 1 ? nav(i - 1 < 0 ? A.length - 1 : i - 1, '‹', 'Previous award') : ''}<button class="btn tap" data-a="share" style="background:#FEFEFE;color:#023020"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg> Save image</button>${A.length > 1 ? nav((i + 1) % A.length, '›', 'Next award') : ''}</div></div>`;
 }
 // Shrink the player's name until it fits its box on the card (no overflow, no overlap)
 function fitNames(root) {
@@ -288,6 +288,43 @@ function fitStory() {
 }
 addEventListener('resize', fitStory);
 function showStory(i, list) { if (list) CUR = list; $('#story').innerHTML = storyHTML(i); fitStory(); }
+
+// Save the story card as a clean 1080x1920 PNG (just the card, nothing else on screen)
+const IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+async function saveCard(btn) {
+  const src = document.querySelector('.sbox .card'); if (!src || btn.disabled) return;
+  const label = btn.innerHTML; btn.disabled = true; btn.textContent = 'Making image…';
+  const host = document.createElement('div');
+  host.style.cssText = 'position:fixed;left:-10000px;top:0;width:360px;height:640px;overflow:hidden;pointer-events:none';
+  const card = src.cloneNode(true); card.style.transform = 'none'; card.style.borderRadius = '0';
+  host.append(card); document.body.append(host);
+  try {
+    if (document.fonts && document.fonts.ready) await document.fonts.ready;
+    fitNames(host);
+    const { domToBlob } = await import('modern-screenshot');
+    const blob = await domToBlob(card, { width: 360, height: 640, scale: 3, type: 'image/png', fetch: { requestInit: { cache: 'no-cache' } } });
+    const w = $('.story-wrap'), a = CUR[+(w?.dataset.i || 0)] || {};
+    const name = `insideout-${String(a.t || 'card').toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${String(a.who || '').toLowerCase().replace(/[^a-z0-9]+/g, '-')}.png`.replace(/-+\./, '.');
+    const file = new File([blob], name, { type: 'image/png' });
+    if (IOS && navigator.canShare && navigator.canShare({ files: [file] })) {
+      try { await navigator.share({ files: [file] }); toast('Tap “Save Image” to add it to Photos'); }
+      catch (e) { if (e.name !== 'AbortError') showSaved(blob); }
+    } else {
+      const u = URL.createObjectURL(blob), l = document.createElement('a');
+      l.href = u; l.download = name; document.body.append(l); l.click(); l.remove();
+      setTimeout(() => URL.revokeObjectURL(u), 4000);
+      toast('Image saved to your downloads');
+    }
+  } catch (e) { console.error(e); toast('Couldn’t make the image. Try again.', true); }
+  finally { host.remove(); btn.disabled = false; btn.innerHTML = label; }
+}
+// Fallback: show the finished image so it can be saved with a long-press
+function showSaved(blob) {
+  const u = URL.createObjectURL(blob), v = document.createElement('div');
+  v.className = 'pview'; v.innerHTML = `<img src="${u}" alt="Story card" style="max-height:80vh"><p style="position:absolute;bottom:calc(24px + env(safe-area-inset-bottom));left:0;right:0;text-align:center;color:#fff;font-size:14px">Press and hold the image, then tap “Save to Photos”</p><button class="tap" aria-label="Close">✕</button>`;
+  v.querySelector('button').onclick = () => { v.remove(); URL.revokeObjectURL(u); };
+  document.body.append(v);
+}
 
 // ---------- sheets ----------
 function sheetHTML() {
@@ -583,7 +620,7 @@ const act = {
     if (!RM) bx.animate([{ opacity: 0, transform: 'scale(.97)' }, { opacity: 1, transform: 'scale(1)' }], { duration: 350, easing: 'cubic-bezier(.2,.8,.2,1)' });
   },
   storyClose: (v, b, e) => { if (e.target === b) $('#story').innerHTML = ''; },
-  share: () => toast('Saving the card as an image comes in the next update'),
+  share: (v, b) => saveCard(b),
   // login
   google: async () => { const { error } = await sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: location.origin } }); if (error) toast(error.message); },
   emailLink: async (v, b) => {
