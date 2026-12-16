@@ -1,6 +1,8 @@
 import { createClient } from '@supabase/supabase-js';
 import './style.css';
 import { createChat } from './chat.js';
+import { play, sfxOn, setSfx } from './sfx.js';
+import { registerSW, syncPush, enablePush, disablePush, pushState, pushIsOn } from './push.js';
 import { MODES, LEVELS, lvlOf, replay, fill, validScore, afterGame, awards as calcAwards } from './logic.js';
 
 const SB_URL = import.meta.env.VITE_SUPABASE_URL, SB_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY;
@@ -223,6 +225,8 @@ function me() {
   </div>
   <div class="shead"><h2>Preferences</h2></div><div class="settings glass">
    <div class="set"><span class="ic">${ic(I.moon)}</span><label>Appearance</label><div class="chips"><button aria-pressed="${!dark}" data-a="themeSet" data-v="light">Light</button><button aria-pressed="${dark}" data-a="themeSet" data-v="dark">Dark</button></div></div>
+   <div class="set"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5L6 9H3v6h3l5 4zM15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg></span><label>Sounds<small>Subtle effects for refresh, messages and wins</small></label><div class="chips"><button aria-pressed="${sfxOn()}" data-a="sfxSet" data-v="on">On</button><button aria-pressed="${!sfxOn()}" data-a="sfxSet" data-v="off">Off</button></div></div>
+   <div class="set"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10 21a2 2 0 0 0 4 0"/></svg></span><label>Notifications<small id="nsub">${notifSub()}</small></label><div class="chips" id="nchips">${notifChips()}</div></div>
   </div>
   ${D.admin ? `<div class="shead"><h2>Club admin</h2><span>${D.admins.length} admin${D.admins.length === 1 ? '' : 's'}</span></div><div class="settings glass">
    <div class="set"><span class="ic">${ic(I.users)}</span><label>Members and admins<small>${D.players.filter(p => p.user_id).length} members · ${D.players.filter(p => !p.user_id).length} guests</small></label><button class="btn sm tap" data-a="sheet" data-v="members">Manage</button></div>
@@ -388,11 +392,22 @@ const err = m => { const e = $('#err'); if (e) e.textContent = m; const sh = $('
 // ---------- effects ----------
 function toast(t, bad) {
   if (bad === undefined) bad = /error|fail|couldn|can’t|invalid|wrong|didn’t|denied|not /i.test(t);
+  if (bad) play('error');
   document.querySelectorAll('.toast').forEach(e => e.remove());
   const d = document.createElement('div'); d.className = 'toast glass' + (bad ? ' bad' : ''); d.innerHTML = `<i>${bad ? '!' : ic(I.check).replace('<svg', '<svg width="14" height="14"')}</i>`; d.append(t); document.body.append(d);
   setTimeout(() => { d.classList.add('out'); setTimeout(() => d.remove(), 400); }, 2400);
 }
+function notifSub() {
+  const s = pushState();
+  return s === 'install' ? 'Add the app to your Home Screen to turn these on' : s === 'unsupported' ? 'Not supported in this browser' : s === 'denied' ? 'Blocked. Allow them in your phone’s settings for this app' : 'New messages and @mentions';
+}
+function notifChips() {
+  const s = pushState(); if (s !== 'default' && s !== 'granted') return '';
+  const on = s === 'granted' && U.pushOn !== false;
+  return `<button aria-pressed="${on}" data-a="pushSet" data-v="on">On</button><button aria-pressed="${!on}" data-a="pushSet" data-v="off">Off</button>`;
+}
 function confetti() {
+  play('success');
   if (RM) return;
   const cols = ['#023020', '#000000', '#F4E3EA', '#C8E62B'];
   for (let i = 0; i < 46; i++) {
@@ -531,6 +546,14 @@ const act = {
       t.ready.then(() => h.animate({ clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${R}px at ${x}px ${y}px)`] }, { duration: 650, easing: 'cubic-bezier(.2,.8,.2,1)', pseudoElement: '::view-transition-new(root)' }));
       t.finished.finally(() => h.classList.remove('vt-mode'));
     } catch (e) { h.classList.remove('vt-mode'); applyMode(next); }
+  },
+  sfxSet: v => { setSfx(v === 'on'); render(false); },
+  pushSet: async (v, b) => {
+    if (v === 'on') {
+      try { await enablePush(sb); U.pushOn = true; toast('Notifications are on'); play('success'); }
+      catch (e) { toast(e.message || 'Couldn’t turn on notifications', true); }
+    } else { try { await disablePush(sb); } catch (e) { } U.pushOn = false; toast('Notifications are off'); }
+    render(false);
   },
   themeSet: (v, b) => { if ((document.documentElement.dataset.mode || 'light') === v) return; act.theme(v, b); setTimeout(() => render(false), 700); },
   stab: v => { if (U.stab === v) return; U.stab = v; render(true); },
@@ -682,7 +705,7 @@ async function newVersion() {
 async function refreshAll(showToast) {
   if (await newVersion()) { location.reload(); return; }
   if (!U.booted) return;
-  try { await loadAll(); if (chat) await chat.loadList(); if (!U.sheet) render(false); if (showToast) toast('Up to date', false); } catch (e) { toast('Couldn’t refresh. Check your connection.', true); }
+  try { await loadAll(); if (chat) await chat.loadList(); if (!U.sheet) render(false); if (showToast) { toast('Up to date', false); play('refresh'); } } catch (e) { toast('Couldn’t refresh. Check your connection.', true); }
 }
 (() => {
   const ind = document.createElement('div'); ind.className = 'ptr'; ind.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5"/></svg>`;
@@ -692,7 +715,7 @@ async function refreshAll(showToast) {
     const v = $('#view'), hd = document.querySelector('header'), off = p <= 0 ? 0 : 90 * (1 - Math.exp(-p / 90)) * 1.1; // rubber-band: resists more the further you pull
     [v, hd].forEach(el => { if (!el) return; el.style.transition = anim ? 'transform .45s cubic-bezier(.2,.9,.25,1.1)' : 'none'; el.style.transform = off ? `translateY(${off}px)` : ''; });
     ind.style.transition = anim ? 'transform .45s cubic-bezier(.2,.9,.25,1.1), opacity .3s' : 'none';
-    ind.style.transform = `translate(-50%, ${off - 50}px) rotate(${p * 3}deg)`; ind.style.opacity = Math.min(1, p / 50); ind.classList.toggle('ready', p >= 70);
+    ind.style.transform = `translate(-50%, ${off - 50}px) rotate(${p * 3}deg)`; ind.style.opacity = Math.min(1, p / 50); if (!anim && (p >= 70) !== ind.classList.contains('ready')) { if (p >= 70) play('tick'); try { navigator.vibrate && navigator.vibrate(8); } catch (e) { } } ind.classList.toggle('ready', p >= 70);
   };
   addEventListener('touchstart', e => { if (busy || scrollY > 0 || U.sheet || $('#story')?.innerHTML || $('#chatv') || !U.booted) { y0 = null; return; } y0 = e.touches[0].clientY; pull = 0; }, { passive: true });
   addEventListener('touchmove', e => {
@@ -726,6 +749,14 @@ function loginScreen(msg) {
    ${import.meta.env.VITE_GOOGLE === '1' ? '<span class="or">or</span><button class="btn ghost tap" data-a="google">Continue with Google</button>' : ''}
    <p id="loginMsg" style="min-height:20px">${esc(msg || '')}</p></div></div>`;
 }
+function openFromUrl(u) {
+  try {
+    const cid = new URL(u, location.origin).searchParams.get('chat'); if (!cid || !chat) return;
+    history.replaceState(null, '', '/');
+    if (chat.isOpen()) chat.close();
+    setTimeout(() => { if (U.tab !== 'chat') { U.tab = 'chat'; render(false); } chat.open(cid); }, chat.isOpen() ? 350 : 0);
+  } catch (e) { }
+}
 async function boot(session) {
   if (!session) { U.booted = false; return loginScreen(); }
   D.user = session.user;
@@ -741,7 +772,9 @@ async function boot(session) {
     ['sessions', 'games', 'announcements', 'events', 'players'].forEach(t => ch.on('postgres_changes', { event: '*', schema: 'public', table: t }, scheduleReload));
     ch.subscribe();
     chat = createChat({ sb, D, U, P, av, esc, toast, $, RM, ic, I, render, openCrop });
-    chat.subscribe(); chat.loadList().then(() => { if (U.tab === 'chat') render(false); });
+    chat.subscribe(); chat.loadList().then(() => { if (U.tab === 'chat') render(false); openFromUrl(location.href); });
+    registerSW().then(() => syncPush(sb)); pushIsOn().then(on => { U.pushOn = on; });
+    navigator.serviceWorker?.addEventListener('message', e => { if (e.data && e.data.type === 'open') openFromUrl(e.data.url); });
   } else render(false);
 }
 if (!sb) {

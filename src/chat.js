@@ -1,10 +1,12 @@
 // Chat: General, Admins and direct messages, with stickers, GIFs, photos and videos.
 import { STICKERS, STICKER_IDS } from './stickers.js';
+import { play } from './sfx.js';
+import { pushState, enablePush } from './push.js';
 
 export function createChat(ctx) {
   const { sb, D, U, P, av, esc, toast, $, RM } = ctx;
   const GIPHY = import.meta.env.VITE_GIPHY_KEY || '';
-  const C = { list: [], open: null, msgs: [], hides: new Set(), urls: {}, more: false, panel: null, sending: 0 };
+  const C = { list: [], open: null, msgs: [], hides: new Set(), urls: {}, more: false, panel: null, sending: 0, ment: [] };
   const uidName = uid => { const p = D.players.find(x => x.user_id === uid); return p ? p.name : 'Member'; };
   const uidPlayer = uid => D.players.find(x => x.user_id === uid);
   const avU = (uid, sz) => { const p = uidPlayer(uid); return p ? av(p.id, sz) : `<span class="av" style="width:${sz}px;height:${sz}px;background:#0b5136">?</span>`; };
@@ -20,7 +22,15 @@ export function createChat(ctx) {
   const groupIcon = (c, sz) => c.photo_url
     ? `<span class="av chico" style="width:${sz}px;height:${sz}px;background:url('${esc(c.photo_url)}') center/cover"></span>`
     : `<span class="av chico${c.kind === 'admins' ? ' adm' : ''}" style="width:${sz}px;height:${sz}px">${ctx.ic(c.kind === 'general' ? ctx.I.users : ctx.I.bolt)}</span>`;
-  const unreadTotal = () => C.list.reduce((a, c) => a + (c.unread || 0), 0);
+  const unreadTotal = () => C.list.reduce((a, c) => a + (c.muted && !c.mentioned ? 0 : (c.unread || 0)), 0);
+  function notifBanner() {
+    const s = pushState();
+    if (s === 'granted' || s === 'denied' || s === 'unsupported') return '';
+    try { if (localStorage.getItem('iopc-nb') === 'x') return ''; } catch (e) { }
+    return s === 'install'
+      ? `<div class="nbn glass"><b>Get chat notifications</b><span>On iPhone, add the app to your Home Screen first: tap Share, then “Add to Home Screen”. Open it from there and turn notifications on.</span><button class="tap nbx" data-ca="nbx" aria-label="Dismiss">✕</button></div>`
+      : `<div class="nbn glass"><b>Get chat notifications</b><span>Know when someone messages or @mentions you.</span><button class="btn sm tap" data-ca="pushOn">Turn on</button><button class="tap nbx" data-ca="nbx" aria-label="Dismiss">✕</button></div>`;
+  }
 
   async function loadList() {
     const { data, error } = await sb.rpc('chat_overview');
@@ -41,20 +51,23 @@ export function createChat(ctx) {
     return `<h1 class="title">Club <span class="ser">Chat</span></h1>
     <p class="sub">General for everyone${D.admin ? ', Admins for the team' : ''}, and direct messages</p>
     <button class="btn wide tap" data-ca="newDm" style="margin-bottom:14px">${ctx.ic(ctx.I.plus).replace('<svg', '<svg width="18" height="18"')} New message</button>
+    ${notifBanner()}
     <div class="list">${C.list.map(c => `<button class="item glass tap chrow" data-ca="open" data-v="${c.id}">${c.kind === 'dm' ? avU(c.other, 48) : icn(c)}
-      <span class="tx"><b>${esc(title(c))}</b><span>${esc(preview(c))}</span></span>
-      <span class="chmeta">${c.last_at ? `<small>${dayLabel(c.last_at) === 'Today' ? fmtT(c.last_at) : dayLabel(c.last_at)}</small>` : ''}${c.unread ? `<em>${c.unread > 99 ? '99+' : c.unread}</em>` : ''}</span></button>`).join('') || '<p class="sub">Loading…</p>'}</div>`;
+      <span class="tx"><b>${esc(title(c))}${c.muted ? `<svg class="mut" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 8a6 6 0 0 1 10.5-4M18 10v4l2 3H7M3 3l18 18M10 20a2 2 0 0 0 4 0"/></svg>` : ''}</b><span>${esc(preview(c))}</span></span>
+      <span class="chmeta">${c.last_at ? `<small>${dayLabel(c.last_at) === 'Today' ? fmtT(c.last_at) : dayLabel(c.last_at)}</small>` : ''}${c.unread ? `<em class="${c.muted && !c.mentioned ? 'mu' : ''}">${c.mentioned ? '@ ' : ''}${c.unread > 99 ? '99+' : c.unread}</em>` : ''}</span></button>`).join('') || '<p class="sub">Loading…</p>'}</div>`;
   }
 
   // ---------- conversation ----------
+  const subline = c => (c.muted ? '🔕 Muted · ' : '') + (c.kind === 'general' ? 'Everyone in the club' : c.kind === 'admins' ? 'Admins only' : 'Direct message');
   async function open(cid) {
     const c = C.list.find(x => x.id === cid) || (await loadList(), C.list.find(x => x.id === cid));
     if (!c) return toast('That chat isn’t available', true);
-    C.open = c; C.msgs = []; C.more = false; C.panel = null;
+    C.open = c; C.msgs = []; C.more = false; C.panel = null; C.ment = [];
     const wrap = document.createElement('div'); wrap.id = 'chatv'; wrap.className = 'chatv';
     wrap.innerHTML = `<div class="chd glass"><button class="tap chback" data-ca="close" aria-label="Back"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M15 5l-7 7 7 7"/></svg></button>
       ${c.kind === 'dm' ? avU(c.other, 36) : D.admin ? `<label class="gpic tap" id="gpic" aria-label="Change group photo">${groupIcon(c, 36)}<span class="gcam"><svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.2"/></svg></span><input type="file" accept="image/*" hidden id="gfile"></label>` : `<span id="gpic">${groupIcon(c, 36)}</span>`}
-      <div class="tx"><b>${esc(title(c))}</b><span>${c.kind === 'general' ? 'Everyone in the club' : c.kind === 'admins' ? 'Admins only' : 'Direct message'}</span></div></div>
+      <div class="tx"><b>${esc(title(c))}</b><span id="chsub">${subline(c)}</span></div><button class="tap chmore" data-ca="menu" aria-label="Chat options"><svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg></button></div>
+      <div class="mlist glass" id="mlist" hidden></div>
       <div class="cms" id="cms"><p class="sub" style="text-align:center">Loading…</p></div>
       <div class="cpanel" id="cpanel" hidden></div>
       <div class="cbar glass">
@@ -67,7 +80,8 @@ export function createChat(ctx) {
     document.body.append(wrap);
     if (!RM) wrap.animate([{ transform: 'translateX(100%)' }, { transform: 'none' }], { duration: 380, easing: 'cubic-bezier(.2,.8,.2,1)' });
     const ta = $('#ctext');
-    ta.addEventListener('input', () => { ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight, 120) + 'px'; });
+    ta.addEventListener('input', () => { ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight, 120) + 'px'; mentionPick(); });
+    ta.addEventListener('click', mentionPick);
     ta.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !('ontouchstart' in window)) { e.preventDefault(); send(); } });
     $('#gfile')?.addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; if (f) ctx.openCrop(f, { cid: c.id }); });
     $('#cfile').addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; if (f) sendFile(f); });
@@ -84,6 +98,7 @@ export function createChat(ctx) {
     const c = C.open; if (!c) return;
     let q = sb.from('messages').select('*').eq('conversation_id', c.id).order('created_at', { ascending: false }).limit(60);
     if (before) q = q.lt('created_at', before);
+    if (c.cleared_at) q = q.gt('created_at', c.cleared_at);
     const [{ data, error }, h] = await Promise.all([q, C.hides.size ? { data: null } : sb.from('message_hides').select('message_id')]);
     if (h.data) h.data.forEach(r => C.hides.add(r.message_id));
     if (error) { $('#cms').innerHTML = `<p class="sub">Couldn’t load messages.</p>`; return; }
@@ -99,13 +114,47 @@ export function createChat(ctx) {
     const { data } = await sb.storage.from('chat').createSignedUrls(need, 60 * 60 * 6);
     (data || []).forEach(r => { if (r.signedUrl) C.urls[r.path] = r.signedUrl; });
   }
+  const mentionsMe = m => m.sender !== D.user.id && (m.mention_all || (m.mentions || []).includes(D.user.id));
+  function hl(m) {
+    let h = esc(m.body || '');
+    const names = (m.mentions || []).map(u => [u, uidName(u)]).sort((a, b) => b[1].length - a[1].length);
+    names.forEach(([u, n]) => { h = h.split(esc('@' + n)).join(`<span class="men${u === D.user.id ? ' me' : ''}">@${esc(n)}</span>`); });
+    if (m.mention_all) h = h.replace(/@everyone\b/gi, '<span class="men me">@everyone</span>');
+    return h;
+  }
+  // ---------- @mentions ----------
+  function mentionCands() {
+    const c = C.open; if (!c || c.kind === 'dm') return [];
+    const ppl = D.players.filter(p => p.user_id && p.user_id !== D.user.id && (c.kind === 'general' || D.admins.includes(p.user_id)));
+    return ppl.map(p => ({ uid: p.user_id, name: p.name, pid: p.id }));
+  }
+  function mentionPick() {
+    const ta = $('#ctext'), box = $('#mlist'); if (!ta || !box) return;
+    const before = ta.value.slice(0, ta.selectionStart), mm = before.match(/(^|\s)@([^\s@]{0,24})$/);
+    if (!mm || !C.open || C.open.kind === 'dm') { box.hidden = true; return; }
+    const q = mm[2].toLowerCase();
+    const list = mentionCands().filter(p => p.name.toLowerCase().split(/\s+/).some(w => w.startsWith(q)) || p.name.toLowerCase().startsWith(q)).slice(0, 6);
+    const all = D.admin && 'everyone'.startsWith(q);
+    if (!list.length && !all) { box.hidden = true; return; }
+    box.innerHTML = (all ? `<button class="tap mrow" data-ca="ment" data-v="*"><span class="av chico sm">@</span><span class="tx"><b>everyone</b><span>Notify everyone in this chat</span></span></button>` : '')
+      + list.map(p => `<button class="tap mrow" data-ca="ment" data-v="${p.uid}">${av(p.pid, 32)}<span class="tx"><b>${esc(p.name)}</b></span></button>`).join('');
+    box.hidden = false;
+  }
+  function insertMention(uid) {
+    const ta = $('#ctext'), pos = ta.selectionStart, before = ta.value.slice(0, pos), after = ta.value.slice(pos);
+    const name = uid === '*' ? 'everyone' : uidName(uid);
+    const nb = before.replace(/@([^\s@]{0,24})$/, '@' + name + ' ');
+    ta.value = nb + after; ta.focus(); ta.setSelectionRange(nb.length, nb.length);
+    if (uid !== '*' && !C.ment.find(x => x.uid === uid)) C.ment.push({ uid, name });
+    $('#mlist').hidden = true;
+  }
   function bubble(m) {
     if (m.deleted_for_all) return `<div class="bub del"><i>This message was deleted</i></div>`;
     if (m.kind === 'sticker') return `<div class="stk">${STICKERS[m.body] || ''}</div>`;
     if (m.kind === 'gif') return `<div class="bub media"><img src="${esc(m.gif_url)}" alt="GIF" loading="lazy"></div>`;
     if (m.kind === 'image') return `<div class="bub media">${C.urls[m.media_path] ? `<img src="${esc(C.urls[m.media_path])}" alt="Photo" loading="lazy" data-ca="view" data-v="${m.id}">` : '<div class="mload">Photo</div>'}${m.body ? `<p>${esc(m.body)}</p>` : ''}</div>`;
     if (m.kind === 'video') return `<div class="bub media">${C.urls[m.media_path] ? `<video src="${esc(C.urls[m.media_path])}" controls playsinline preload="metadata"></video>` : '<div class="mload">Video</div>'}</div>`;
-    return `<div class="bub">${esc(m.body || '').replace(/\n/g, '<br>')}</div>`;
+    return `<div class="bub${mentionsMe(m) ? ' atme' : ''}">${hl(m).replace(/\n/g, '<br>')}</div>`;
   }
   function paint(toBottom) {
     const box = $('#cms'); if (!box) return;
@@ -156,11 +205,14 @@ export function createChat(ctx) {
   }
   async function send() {
     const ta = $('#ctext'), t = ta.value.trim(); if (!t || !C.open) return;
-    ta.value = ''; ta.style.height = 'auto';
-    if (await insert({ kind: 'text', body: t })) { paint(true); markRead(); }
+    const mentions = C.ment.filter(x => t.includes('@' + x.name)).map(x => x.uid);
+    const mention_all = D.admin && C.open.kind !== 'dm' && /(^|\s)@everyone\b/i.test(t);
+    ta.value = ''; ta.style.height = 'auto'; C.ment = []; $('#mlist').hidden = true;
+    play('send');
+    if (await insert({ kind: 'text', body: t, mentions, mention_all })) { paint(true); markRead(); }
   }
-  async function sendSticker(id) { togglePanel(null); if (await insert({ kind: 'sticker', body: id })) { paint(true); markRead(); } }
-  async function sendGif(url) { togglePanel(null); if (await insert({ kind: 'gif', gif_url: url })) { paint(true); markRead(); } }
+  async function sendSticker(id) { togglePanel(null); play('send'); if (await insert({ kind: 'sticker', body: id })) { paint(true); markRead(); } }
+  async function sendGif(url) { togglePanel(null); play('send'); if (await insert({ kind: 'gif', gif_url: url })) { paint(true); markRead(); } }
   async function sendFile(f) {
     const isVid = f.type.startsWith('video/'), isImg = f.type.startsWith('image/');
     if (!isVid && !isImg) return toast('Only photos and videos can be sent', true);
@@ -242,6 +294,46 @@ export function createChat(ctx) {
     v.addEventListener('click', () => v.remove()); document.body.append(v);
   }
 
+  // ---------- chat options: mute, delete, clear ----------
+  function menu() {
+    const c = C.open; if (!c) return;
+    const opts = [['mute', c.muted ? 'Unmute notifications' : 'Mute notifications']];
+    if (c.kind === 'dm') opts.push(['delchat', 'Delete chat', true]);
+    else if (D.owner) opts.push(['clear', 'Clear chat for everyone', true]);
+    const L = document.createElement('div'); L.className = 'scrim'; L.id = 'cact';
+    L.innerHTML = `<div class="sheet" role="dialog" aria-modal="true"><div class="grab"></div><h2>${esc(title(c))}</h2>
+      ${c.kind === 'dm' ? '<p>Deleting removes this chat and its messages for you only. The other person keeps their copy.</p>' : D.owner ? '<p>Clearing removes every message and file in this chat for all members. This can’t be undone.</p>' : ''}
+      ${opts.map(o => `<button class="btn wide ${o[2] ? 'danger' : 'ghost'} tap" data-ca="copt" data-v="${o[0]}">${o[1]}</button>`).join('')}<button class="btn wide ghost tap" data-ca="actx">Cancel</button></div>`;
+    L.addEventListener('click', e => { if (e.target === L) L.remove(); });
+    document.body.append(L);
+  }
+  async function chatOpt(v) {
+    $('#cact')?.remove(); const c = C.open; if (!c) return;
+    if (v === 'mute') {
+      const { error } = c.muted ? await sb.from('chat_mutes').delete().eq('conversation_id', c.id).eq('user_id', D.user.id)
+        : await sb.from('chat_mutes').insert({ conversation_id: c.id, user_id: D.user.id });
+      if (error) return toast(error.message, true);
+      c.muted = !c.muted; const l = C.list.find(x => x.id === c.id); if (l) l.muted = c.muted;
+      $('#chsub').textContent = subline(c); badge(); play('tick');
+      toast(c.muted ? 'Muted. You’ll still be notified when someone @mentions you.' : 'Notifications on for this chat', false);
+    }
+    if (v === 'delchat') {
+      if (!confirm('Delete this chat? Its messages will be removed for you only.')) return;
+      const { error } = await sb.from('chat_clears').upsert({ conversation_id: c.id, user_id: D.user.id, cleared_at: new Date().toISOString() });
+      if (error) return toast(error.message, true);
+      toast('Chat deleted', false); close();
+    }
+    if (v === 'clear') {
+      if (!confirm('Clear ' + title(c) + ' for everyone? All messages, photos and videos will be removed for every member. This can’t be undone.')) return;
+      const files = []; let off = 0;
+      for (; ;) { const { data } = await sb.storage.from('chat').list(c.id, { limit: 100, offset: off }); if (!data || !data.length) break; files.push(...data.map(f => `${c.id}/${f.name}`)); if (data.length < 100) break; off += 100; }
+      for (let i = 0; i < files.length; i += 100) await sb.storage.from('chat').remove(files.slice(i, i + 100));
+      const { error } = await sb.rpc('clear_group_chat', { cid: c.id });
+      if (error) return toast(error.message, true);
+      C.msgs = []; paint(true); toast('Chat cleared for everyone', false);
+    }
+  }
+
   // ---------- new DM ----------
   function newDm() {
     const L = document.createElement('div'); L.className = 'scrim'; L.id = 'cnew';
@@ -278,12 +370,26 @@ export function createChat(ctx) {
     else if (a === 'newDm') newDm();
     else if (a === 'newx') $('#cnew')?.remove();
     else if (a === 'dm') startDm(v);
+    else if (a === 'ment') insertMention(v);
+    else if (a === 'menu') menu();
+    else if (a === 'copt') chatOpt(v);
+    else if (a === 'nbx') { try { localStorage.setItem('iopc-nb', 'x'); } catch (e) { } b.closest('.nbn')?.remove(); }
+    else if (a === 'pushOn') {
+      b.disabled = true;
+      try { await enablePush(sb); toast('Notifications are on', false); play('success'); b.closest('.nbn')?.remove(); }
+      catch (err) { toast(err.message || 'Couldn’t turn on notifications', true); b.disabled = false; }
+    }
   });
 
   // ---------- realtime ----------
   let listT = null;
   function onChange(payload) {
+    if (payload.eventType === 'DELETE') { if (C.open) loadMsgs(); clearTimeout(listT); listT = setTimeout(() => loadList().then(() => { if (U.tab === 'chat' && !C.open) ctx.render(false); }), 400); return; }
     const m = payload.new; if (!m || !m.conversation_id) return;
+    if (payload.eventType === 'INSERT' && m.sender !== D.user.id) {
+      const l = C.list.find(x => x.id === m.conversation_id);
+      if ((C.open && C.open.id === m.conversation_id) || !(l && l.muted) || m.mention_all || (m.mentions || []).includes(D.user.id)) play('receive');
+    }
     if (C.open && m.conversation_id === C.open.id) {
       const i = C.msgs.findIndex(x => x.id === m.id);
       if (i >= 0) C.msgs[i] = m; else C.msgs.push(m);
@@ -301,5 +407,5 @@ export function createChat(ctx) {
     const c = C.list.find(x => x.id === cid); if (c) c.photo_url = url;
     const g = $('#gpic'); if (g && C.open && C.open.id === cid) { C.open.photo_url = url; const s = g.querySelector('.chico'); if (s) s.outerHTML = groupIcon(C.open, 36); }
   }
-  return { setGroupPhoto, listHTML, loadList, badge, subscribe, isOpen: () => !!C.open, close };
+  return { open, setGroupPhoto, listHTML, loadList, badge, subscribe, isOpen: () => !!C.open, close };
 }

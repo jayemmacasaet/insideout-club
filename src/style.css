@@ -427,3 +427,21 @@ nav.tabs button{position:relative}
 
 .gpic{position:relative;display:block;cursor:pointer;flex:none}
 .gcam{position:absolute;right:-3px;bottom:-3px;width:18px;height:18px;border-radius:50%;background:var(--acc);color:var(--on);display:grid;place-items:center;border:2px solid var(--bg)}
+
+/* mentions, menu, banner */
+.chmore{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;color:var(--mute);margin-left:auto}
+.chd .tx{min-width:0}.chd .tx b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mlist{position:absolute;left:10px;right:10px;bottom:calc(64px + env(safe-area-inset-bottom));z-index:3;border-radius:18px;padding:6px;max-height:280px;overflow:auto;background:var(--bg);box-shadow:0 12px 40px rgba(0,0,0,.18)}
+.mrow{display:flex;align-items:center;gap:10px;width:100%;text-align:left;padding:8px;border-radius:12px}
+.mrow:active,.mrow:hover{background:var(--glass2)}
+.mrow .tx span{display:block;font-size:12px;color:var(--mute)}
+.men{font-weight:700;color:var(--acc)}
+.cm.me .men{color:inherit;text-decoration:underline;text-underline-offset:2px}
+.men.me{background:rgba(200,230,43,.35);color:inherit;border-radius:6px;padding:0 3px}
+.bub.atme{box-shadow:inset 3px 0 0 var(--acc)}
+.mut{vertical-align:-2px;margin-left:6px;color:var(--mute)}
+.chmeta em.mu{background:var(--hair);color:var(--mute)}
+.nbn{position:relative;display:grid;gap:4px;padding:14px 44px 14px 16px;border-radius:20px;margin-bottom:14px}
+.nbn span{font-size:13px;color:var(--mute)}
+.nbn .btn{justify-self:start;margin-top:6px}
+.nbx{position:absolute;top:8px;right:8px;width:32px;height:32px;border-radius:50%;color:var(--mute)}

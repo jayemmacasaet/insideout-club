@@ -1,0 +1,72 @@
+// Sends push notifications for new chat messages.
+// Called by the database (notify_push trigger) with a shared secret; GET returns the public VAPID key.
+import webpush from 'npm:web-push@3.6.7';
+import { createClient } from 'npm:@supabase/supabase-js@2';
+
+const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } });
+const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': 'GET,POST,OPTIONS' };
+const json = (b: unknown, s = 200) => new Response(JSON.stringify(b), { status: s, headers: { ...cors, 'content-type': 'application/json' } });
+
+async function setting(key: string) {
+  const { data } = await db.from('app_private').select('value').eq('key', key).maybeSingle();
+  return data?.value as string | undefined;
+}
+async function vapid() {
+  let pub = await setting('vapid_public'), priv = await setting('vapid_private');
+  if (!pub || !priv) {
+    const k = webpush.generateVAPIDKeys();
+    await db.from('app_private').upsert([{ key: 'vapid_public', value: k.publicKey }, { key: 'vapid_private', value: k.privateKey }], { onConflict: 'key', ignoreDuplicates: true });
+    pub = await setting('vapid_public'); priv = await setting('vapid_private');
+  }
+  return { pub: pub!, priv: priv! };
+}
+
+Deno.serve(async req => {
+  if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
+  if (req.method === 'GET') return json({ publicKey: (await vapid()).pub });
+
+  const secret = await setting('push_hook_secret');
+  if (!secret || req.headers.get('x-hook-secret') !== secret) return json({ error: 'unauthorized' }, 401);
+  const { message_id } = await req.json();
+
+  const { data: m } = await db.from('messages').select('*').eq('id', message_id).maybeSingle();
+  if (!m || m.deleted_for_all) return json({ skipped: true });
+  const { data: c } = await db.from('conversations').select('*').eq('id', m.conversation_id).single();
+
+  let users: string[] = [];
+  if (c.kind === 'dm') users = ((await db.from('conversation_members').select('user_id').eq('conversation_id', c.id)).data || []).map(r => r.user_id);
+  else if (c.kind === 'admins') users = ((await db.from('admins').select('user_id')).data || []).map(r => r.user_id);
+  else users = ((await db.from('players').select('user_id').not('user_id', 'is', null)).data || []).map(r => r.user_id);
+  users = [...new Set(users)].filter(u => u && u !== m.sender);
+  if (!users.length) return json({ sent: 0 });
+
+  const muted = new Set(((await db.from('chat_mutes').select('user_id').eq('conversation_id', c.id)).data || []).map(r => r.user_id));
+  const mentioned = (u: string) => m.mention_all || (m.mentions || []).includes(u);
+  users = users.filter(u => !muted.has(u) || mentioned(u));
+  if (!users.length) return json({ sent: 0 });
+
+  const { data: sp } = await db.from('players').select('name').eq('user_id', m.sender).maybeSingle();
+  const who = sp?.name || 'A member';
+  const group = c.kind === 'general' ? 'General' : c.kind === 'admins' ? 'Admins' : '';
+  const what = m.kind === 'text' ? (m.body || '') : ({ sticker: 'Sent a sticker', gif: 'Sent a GIF', image: '📷 Sent a photo', video: '🎬 Sent a video' } as Record<string, string>)[m.kind] || 'New message';
+  const text = what.length > 140 ? what.slice(0, 137) + '…' : what;
+
+  const { data: subs } = await db.from('push_subscriptions').select('*').in('user_id', users);
+  const k = await vapid();
+  webpush.setVapidDetails('mailto:insideoutpickleclub@gmail.com', k.pub, k.priv);
+  let sent = 0;
+  await Promise.all((subs || []).map(async s => {
+    const men = mentioned(s.user_id);
+    const title = c.kind === 'dm' ? who : men ? `${who} mentioned ${m.mention_all ? 'everyone' : 'you'} in ${group}` : group;
+    const body = c.kind === 'dm' || men ? text : `${who}: ${text}`;
+    try {
+      await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } },
+        JSON.stringify({ title, body, tag: c.id, url: `/?chat=${c.id}` }), { TTL: 60 * 60 * 24, urgency: men ? 'high' : 'normal' });
+      sent++;
+    } catch (e) {
+      const code = (e as { statusCode?: number }).statusCode;
+      if (code === 404 || code === 410) await db.from('push_subscriptions').delete().eq('endpoint', s.endpoint);
+    }
+  }));
+  return json({ sent });
+});
