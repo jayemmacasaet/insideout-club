@@ -424,3 +424,6 @@ nav.tabs button{position:relative}
 .pview img{max-width:100%;max-height:90vh;border-radius:12px}
 .pview button{position:absolute;top:calc(14px + env(safe-area-inset-top));right:16px;width:40px;height:40px;border-radius:50%;background:rgba(255,255,255,.15);color:#fff;font-size:18px}
 #cact .sheet .btn,#cnew .sheet .btn{margin-top:8px}
+
+.gpic{position:relative;display:block;cursor:pointer;flex:none}
+.gcam{position:absolute;right:-3px;bottom:-3px;width:18px;height:18px;border-radius:50%;background:var(--acc);color:var(--on);display:grid;place-items:center;border:2px solid var(--bg)}

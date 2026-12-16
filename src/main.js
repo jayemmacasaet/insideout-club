@@ -419,14 +419,15 @@ async function mutate(fn) {
 }
 // ---------- photo crop ----------
 let CR = null;
-async function openCrop(file) {
+async function openCrop(file, target) {
   const u = URL.createObjectURL(file), im = new Image();
   const ok = await new Promise(r => { im.onload = () => r(true); im.onerror = () => r(false); im.src = u; });
   if (!ok || !im.width) { URL.revokeObjectURL(u); toast('That file couldn’t be read as an image'); return; }
   openSheet({ k: 'crop' });
   const box = $('#crop'), el = $('#cropImg'); el.src = u;
   const W = box.clientWidth, base = W / Math.min(im.width, im.height);
-  CR = { im, u, W, base, z: 1, x: 0, y: 0, pts: new Map() };
+  CR = { im, u, W, base, z: 1, x: 0, y: 0, pts: new Map(), target };
+  if (target) { const h = $('.sheet h2'); if (h) h.innerHTML = 'Adjust the group <span class="ser">photo</span>'; }
   const s = base; CR.x = (W - im.width * s) / 2; CR.y = (W - im.height * s) / 2; cropApply();
   box.addEventListener('pointerdown', cropDown); box.addEventListener('pointermove', cropMove);
   ['pointerup', 'pointercancel', 'pointerleave'].forEach(t => box.addEventListener(t, cropUp));
@@ -460,6 +461,17 @@ async function saveCrop() {
   const ctx = cv.getContext('2d'); ctx.imageSmoothingQuality = 'high';
   ctx.drawImage(c.im, -c.x / s, -c.y / s, c.W / s, c.W / s, 0, 0, Z, Z);
   const blob = await new Promise(r => cv.toBlob(r, 'image/jpeg', .88));
+  if (c.target) {
+    const gp = `${D.user.id}/group-${c.target.cid}-${Date.now()}.jpg`;
+    const { error: ge } = await sb.storage.from('avatars').upload(gp, blob, { contentType: 'image/jpeg' });
+    if (ge) return err('Upload failed: ' + ge.message);
+    const gurl = sb.storage.from('avatars').getPublicUrl(gp).data.publicUrl;
+    const { error: re } = await sb.rpc('set_group_photo', { cid: c.target.cid, url: gurl });
+    if (re) return err(re.message);
+    URL.revokeObjectURL(c.u); CR = null; closeSheet();
+    if (chat) chat.setGroupPhoto(c.target.cid, gurl);
+    return toast('Group photo updated');
+  }
   const path = `${D.user.id}/avatar.jpg`;
   const { error } = await sb.storage.from('avatars').upload(path, blob, { upsert: true, contentType: 'image/jpeg' });
   if (error) return err('Upload failed: ' + error.message);
@@ -691,7 +703,7 @@ async function boot(session) {
     const ch = sb.channel('club');
     ['sessions', 'games', 'announcements', 'events', 'players'].forEach(t => ch.on('postgres_changes', { event: '*', schema: 'public', table: t }, scheduleReload));
     ch.subscribe();
-    chat = createChat({ sb, D, U, P, av, esc, toast, $, RM, ic, I, render });
+    chat = createChat({ sb, D, U, P, av, esc, toast, $, RM, ic, I, render, openCrop });
     chat.subscribe(); chat.loadList().then(() => { if (U.tab === 'chat') render(false); });
   } else render(false);
 }
