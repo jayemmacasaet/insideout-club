@@ -484,7 +484,17 @@ const act = {
     const { error } = await sb.auth.signInWithOtp({ email: em, options: { emailRedirectTo: location.origin } });
     b.classList.remove('loading');
     if (error) return toast(error.message);
-    $('#loginMsg').textContent = `Check ${em} for your sign-in link.`;
+    U.email = em;
+    $('#codeBox').hidden = false; $('#code').focus();
+    $('#loginMsg').textContent = `We sent a 6-digit code to ${em}. Type it here, or open the link in the email.`;
+  },
+  verifyCode: async (v, b) => {
+    const t = ($('#code')?.value || '').replace(/\D/g, '');
+    if (t.length < 6) return toast('Enter the 6-digit code from the email');
+    b.classList.add('loading');
+    const { error } = await sb.auth.verifyOtp({ email: U.email, token: t, type: 'email' });
+    b.classList.remove('loading');
+    if (error) return toast(error.message.includes('expired') || error.message.includes('invalid') ? 'That code didn’t work. Check it or send a new one.' : error.message);
   }
 };
 
@@ -521,7 +531,8 @@ function loginScreen(msg) {
    <h1 class="title" style="margin:0">Welcome to the <span class="ser">club</span></h1>
    <p>New or returning, sign in with your email to join open play, see the courts and follow the standings.</p>
    <input id="email" type="email" inputmode="email" autocomplete="email" placeholder="you@email.com">
-   <button class="btn tap" data-a="emailLink">Email me a sign-in link</button>
+   <button class="btn tap" data-a="emailLink">Email me a sign-in code</button>
+   <div id="codeBox" hidden style="width:100%;display:grid;gap:10px"><input id="code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="8" placeholder="6-digit code" style="text-align:center;font-size:22px;letter-spacing:.3em"><button class="btn tap" data-a="verifyCode">Sign in</button></div>
    ${import.meta.env.VITE_GOOGLE === '1' ? '<span class="or">or</span><button class="btn ghost tap" data-a="google">Continue with Google</button>' : ''}
    <p id="loginMsg" style="min-height:20px">${esc(msg || '')}</p></div></div>`;
 }

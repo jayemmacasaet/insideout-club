@@ -349,3 +349,5 @@ html.vt-mode::view-transition-new(root){z-index:2}
 
 .pf .cam.tap{position:absolute}
 .pf .ph{display:inline-block;line-height:0}
+
+#codeBox[hidden]{display:none!important}
