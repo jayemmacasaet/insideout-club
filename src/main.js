@@ -300,6 +300,10 @@ function sheetHTML() {
      <div class="row2"><label>Fee (₱)<input id="fFee" type="number" min="0" value="${s ? s.fee : 150}"></label><label>Slots<input id="fCap" type="number" min="1" value="${s ? s.cap : 32}"></label></div></div>
     <p class="err" id="err"></p><button class="btn wide tap" data-a="saveSession">${s ? 'Save changes' : 'Create open play'}</button><button class="btn wide ghost tap" data-a="close">Cancel</button>`;
   }
+  if (k === 'crop') return `<h2>Adjust your <span class="ser">photo</span></h2><p>Drag to move. Pinch or use the slider to zoom.</p>
+    <div class="crop" id="crop"><img id="cropImg" alt="Your photo" draggable="false"><i class="cring"></i></div>
+    <input id="zoom" type="range" min="1" max="4" step="0.01" value="1" aria-label="Zoom">
+    <p class="err" id="err"></p><button class="btn wide tap" id="saveBtn" data-a="saveCrop">Use this photo</button><button class="btn wide ghost tap" data-a="close">Cancel</button>`;
   if (k === 'newAnn') return `<h2>Post an update</h2><p>Everyone sees it on Home.</p><div class="form"><label>Headline<input id="fT" type="text" maxlength="80"></label><label>Details<textarea id="fB" rows="3" maxlength="300"></textarea></label></div><p class="err" id="err"></p><button class="btn wide tap" data-a="saveAnn">Post</button><button class="btn wide ghost tap" data-a="close">Cancel</button>`;
   if (k === 'newEvent') return `<h2>Add an event</h2><p>Shows under Upcoming events.</p><div class="form"><label>Name<input id="fN" type="text" maxlength="60"></label><label>Details<input id="fI" type="text" maxlength="120"></label><div class="row2"><label>Date<input id="fD" type="date"></label><label>Fee (₱)<input id="fF" type="number" min="0" value="0"></label></div></div><p class="err" id="err"></p><button class="btn wide tap" data-a="saveEvent">Add event</button><button class="btn wide ghost tap" data-a="close">Cancel</button>`;
   return '';
@@ -385,19 +389,56 @@ async function mutate(fn) {
   }
   toast('Someone else is updating. Try again.'); return false;
 }
-async function photoUpload(file) {
-  const im = new Image(), u = URL.createObjectURL(file);
-  await new Promise((ok, no) => { im.onload = ok; im.onerror = no; im.src = u; }).catch(() => null);
-  if (!im.width) { toast('That file couldn’t be read as an image'); return; }
-  const z = 400, cv = document.createElement('canvas'); cv.width = cv.height = z; const m = Math.min(im.width, im.height);
-  cv.getContext('2d').drawImage(im, (im.width - m) / 2, (im.height - m) / 2, m, m, 0, 0, z, z); URL.revokeObjectURL(u);
-  const blob = await new Promise(r => cv.toBlob(r, 'image/jpeg', .86));
+// ---------- photo crop ----------
+let CR = null;
+async function openCrop(file) {
+  const u = URL.createObjectURL(file), im = new Image();
+  const ok = await new Promise(r => { im.onload = () => r(true); im.onerror = () => r(false); im.src = u; });
+  if (!ok || !im.width) { URL.revokeObjectURL(u); toast('That file couldn’t be read as an image'); return; }
+  openSheet({ k: 'crop' });
+  const box = $('#crop'), el = $('#cropImg'); el.src = u;
+  const W = box.clientWidth, base = W / Math.min(im.width, im.height);
+  CR = { im, u, W, base, z: 1, x: 0, y: 0, pts: new Map() };
+  const s = base; CR.x = (W - im.width * s) / 2; CR.y = (W - im.height * s) / 2; cropApply();
+  box.addEventListener('pointerdown', cropDown); box.addEventListener('pointermove', cropMove);
+  ['pointerup', 'pointercancel', 'pointerleave'].forEach(t => box.addEventListener(t, cropUp));
+  box.addEventListener('wheel', e => { e.preventDefault(); cropZoom(CR.z * (e.deltaY < 0 ? 1.08 : 1 / 1.08), e.offsetX, e.offsetY); }, { passive: false });
+  $('#zoom').addEventListener('input', e => cropZoom(+e.target.value, CR.W / 2, CR.W / 2));
+}
+function cropApply() {
+  const c = CR, s = c.base * c.z, w = c.im.width * s, h = c.im.height * s;
+  c.x = Math.min(0, Math.max(c.W - w, c.x)); c.y = Math.min(0, Math.max(c.W - h, c.y));
+  $('#cropImg').style.transform = `translate(${c.x}px,${c.y}px) scale(${s})`;
+  const zr = $('#zoom'); if (zr && +zr.value !== c.z) zr.value = c.z;
+}
+function cropZoom(nz, cx, cy) {
+  const c = CR; nz = Math.max(1, Math.min(4, nz)); const s0 = c.base * c.z, s1 = c.base * nz;
+  c.x = cx - (cx - c.x) * s1 / s0; c.y = cy - (cy - c.y) * s1 / s0; c.z = nz; cropApply();
+}
+function cropDown(e) { e.currentTarget.setPointerCapture(e.pointerId); CR.pts.set(e.pointerId, { x: e.offsetX, y: e.offsetY }); }
+function cropMove(e) {
+  const c = CR; if (!c || !c.pts.has(e.pointerId)) return;
+  const prev = c.pts.get(e.pointerId), cur = { x: e.offsetX, y: e.offsetY };
+  if (c.pts.size === 1) { c.x += cur.x - prev.x; c.y += cur.y - prev.y; c.pts.set(e.pointerId, cur); cropApply(); return; }
+  const [a, b] = [...c.pts.entries()].map(([id, p]) => id === e.pointerId ? cur : p);
+  const [pa, pb] = [...c.pts.values()];
+  const d0 = Math.hypot(pa.x - pb.x, pa.y - pb.y), d1 = Math.hypot(a.x - b.x, a.y - b.y);
+  c.pts.set(e.pointerId, cur);
+  if (d0 > 0) cropZoom(c.z * d1 / d0, (a.x + b.x) / 2, (a.y + b.y) / 2);
+}
+function cropUp(e) { if (CR) CR.pts.delete(e.pointerId); }
+async function saveCrop() {
+  const c = CR, s = c.base * c.z, Z = 1080, cv = document.createElement('canvas'); cv.width = cv.height = Z;
+  const ctx = cv.getContext('2d'); ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(c.im, -c.x / s, -c.y / s, c.W / s, c.W / s, 0, 0, Z, Z);
+  const blob = await new Promise(r => cv.toBlob(r, 'image/jpeg', .88));
   const path = `${D.user.id}/avatar.jpg`;
   const { error } = await sb.storage.from('avatars').upload(path, blob, { upsert: true, contentType: 'image/jpeg' });
-  if (error) { toast('Upload failed: ' + error.message); return; }
+  if (error) return err('Upload failed: ' + error.message);
   const url = sb.storage.from('avatars').getPublicUrl(path).data.publicUrl + '?v=' + Date.now();
   await sb.from('players').update({ photo_url: url }).eq('id', D.me.id);
-  await loadAll(); toast('Photo updated'); render(false);
+  URL.revokeObjectURL(c.u); CR = null;
+  await loadAll(); closeSheet(); toast('Photo updated');
 }
 function applyMode(m) { document.documentElement.dataset.mode = m; try { localStorage.setItem('iopc-mode', m); } catch (e) { } }
 
@@ -474,6 +515,7 @@ const act = {
   saveEvent: async () => { const n = $('#fN').value.trim(), d = $('#fD').value; if (!n || !d) return err('Add a name and date.'); const { error } = await sb.from('events').insert({ name: n, info: $('#fI').value.trim() || null, starts_on: d, fee: Math.max(0, parseInt($('#fF').value, 10) || 0) }); if (error) return err(error.message); await loadAll(); closeSheet(); toast('Event added'); },
   delEvent: async v => { const { error } = await sb.from('events').delete().eq('id', +v); if (error) return toast(error.message); await loadAll(); update(false); },
   // profile
+  saveCrop: async () => { $('#saveBtn').classList.add('loading'); try { await saveCrop(); } finally { const b = $('#saveBtn'); if (b) b.classList.remove('loading'); } },
   setlvl: async v => { const r0 = LEVELS.find(l => l[0] === v)[3]; const { error } = await sb.from('players').update({ rating0: r0 }).eq('id', D.me.id); if (error) return toast(error.message); await loadAll(); toast('Level updated'); render(false); },
   signOut: async () => { await sb.auth.signOut(); location.reload(); },
   // stories
@@ -532,7 +574,7 @@ document.addEventListener('change', async e => {
   const c = e.target.dataset.c;
   if (c === 'name') { const v = e.target.value.trim().slice(0, 24); if (!v) return; const { error } = await sb.from('players').update({ name: v }).eq('id', D.me.id); if (error) return toast(error.message); await loadAll(); toast('Name saved'); render(false); }
   if (c === 'dupr') { const { error } = await sb.from('players').update({ dupr_id: e.target.value.trim().slice(0, 12) || null }).eq('id', D.me.id); if (!error) toast('DUPR ID saved'); }
-  if (c === 'photo') { const f = e.target.files && e.target.files[0]; if (f) await photoUpload(f); }
+  if (c === 'photo') { const f = e.target.files && e.target.files[0]; e.target.value = ''; if (f) await openCrop(f); }
 });
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape') { if ($('#story').innerHTML) { $('#story').innerHTML = ''; return; } if (U.sheet) closeSheet(); }

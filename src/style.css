@@ -358,3 +358,8 @@ html.vt-mode::view-transition-new(root){z-index:2}
 .card .nm{overflow:hidden}
 
 .card .why{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+.crop{position:relative;width:min(78vw,300px);aspect-ratio:1;margin:6px auto 14px;overflow:hidden;border-radius:24px;background:#000;touch-action:none;cursor:grab}
+.crop img{position:absolute;left:0;top:0;transform-origin:0 0;max-width:none;user-select:none;-webkit-user-drag:none;pointer-events:none}
+.crop .cring{position:absolute;inset:0;border-radius:50%;box-shadow:0 0 0 999px rgba(0,0,0,.55);border:2px solid rgba(255,255,255,.9);pointer-events:none}
+#zoom{width:100%;accent-color:var(--acc);margin-bottom:4px}
