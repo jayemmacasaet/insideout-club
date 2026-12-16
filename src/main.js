@@ -636,19 +636,24 @@ async function refreshAll(showToast) {
   const ind = document.createElement('div'); ind.className = 'ptr'; ind.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5"/></svg>`;
   document.body.append(ind);
   let y0 = null, pull = 0, busy = false;
-  const set = p => { ind.style.transform = `translate(-50%, ${Math.min(p, 90) - 50}px) rotate(${p * 3}deg)`; ind.style.opacity = Math.min(1, p / 60); ind.classList.toggle('ready', p >= 70); };
+  const set = (p, anim) => {
+    const v = $('#view'), hd = document.querySelector('header'), off = p <= 0 ? 0 : 90 * (1 - Math.exp(-p / 90)) * 1.1; // rubber-band: resists more the further you pull
+    [v, hd].forEach(el => { if (!el) return; el.style.transition = anim ? 'transform .45s cubic-bezier(.2,.9,.25,1.1)' : 'none'; el.style.transform = off ? `translateY(${off}px)` : ''; });
+    ind.style.transition = anim ? 'transform .45s cubic-bezier(.2,.9,.25,1.1), opacity .3s' : 'none';
+    ind.style.transform = `translate(-50%, ${off - 50}px) rotate(${p * 3}deg)`; ind.style.opacity = Math.min(1, p / 50); ind.classList.toggle('ready', p >= 70);
+  };
   addEventListener('touchstart', e => { if (busy || scrollY > 0 || U.sheet || $('#story')?.innerHTML || !U.booted) { y0 = null; return; } y0 = e.touches[0].clientY; pull = 0; }, { passive: true });
   addEventListener('touchmove', e => {
     if (y0 == null) return; const dy = e.touches[0].clientY - y0;
     if (dy <= 0 || scrollY > 0) { pull = 0; set(0); return; }
-    pull = dy * 0.55; set(pull); if (STANDALONE && e.cancelable) e.preventDefault();
+    pull = dy * 0.6; set(pull); if (STANDALONE && e.cancelable) e.preventDefault();
   }, { passive: false });
   addEventListener('touchend', async () => {
     if (y0 == null) return; y0 = null;
-    if (pull < 70) { set(0); return; }
-    busy = true; ind.classList.add('spin'); set(70);
-    await refreshAll(true);
-    ind.classList.remove('spin'); set(0); busy = false;
+    if (pull < 70) { set(0, true); return; }
+    busy = true; ind.classList.add('spin'); set(70, true);
+    await Promise.all([refreshAll(true), new Promise(r => setTimeout(r, 600))]);
+    ind.classList.remove('spin'); set(0, true); busy = false;
   });
   let hiddenAt = 0;
   document.addEventListener('visibilitychange', () => {
