@@ -227,12 +227,12 @@ function nameSize(n, maxW, base) { return Math.max(30, Math.min(base, Math.floor
 function cardLight(a) {
   const parts = a.who.length > 14 ? a.who.split(' & ') : [a.who], longest = parts.reduce((m, x) => x.length > m.length ? x : m, '');
   const fs = Math.min(nameSize(longest, 300, 76), parts.length > 1 ? 44 : 76);
-  const when = new Date(a.date || Date.now()).toLocaleDateString('en-PH', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
+  const when = new Date(a.date || Date.now()).toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' });
   return `<div class="card cl"><i class="f1"></i><i class="f2"></i>
   <div class="top"><span class="mk m-badge bdg"></span><span class="mk m-word wm"></span></div>
   <div class="kick">${esc(a.kick || 'Open play awards')}</div><div class="aw">${esc(a.t)}</div><i class="rule"></i>
   <div class="ph">${a.ids.map(id => av(id, a.ids.length > 1 ? 84 : 100, 'box-shadow:0 0 0 4px #FEFEFE,0 0 0 5px #023020')).join('')}</div>
-  <div class="nm" style="font-size:${fs}px">${parts.map(esc).join('<br>&amp; ')}</div>
+  <div class="nm" style="font-size:${fs}px"><span class="fit">${parts.map(esc).join('<br>&amp; ')}</span></div>
   <div class="why">${esc(a.why)} · ${esc(when)}</div>
   <div class="tk">${a.stats.map(x => `<div><b>${esc(x[0])}</b><small>${esc(x[1])}</small></div>`).join('')}</div>
   <div class="ft"><span>Es<br>td</span><span>Compete &amp; Connect</span><span>20<br>26</span></div></div>`;
@@ -245,7 +245,7 @@ function cardDark(a) {
   <div class="hd"><span class="mk m-badge bdg"></span><span class="mk m-word wm"></span><em>Awards</em></div>
   <div class="kick">${esc(a.kick || 'Open play · ' + when)}</div><div class="aw">${esc(a.t)}</div>
   <div class="ph">${a.ids.map(id => av(id, a.ids.length > 1 ? 78 : 92, 'box-shadow:0 0 0 3px #050605,0 0 0 5px #C8E62B')).join('')}</div>
-  <div class="nm" style="font-size:${fs}px">${parts.map(esc).join('<br>&amp; ')}</div>
+  <div class="nm" style="font-size:${fs}px"><span class="fit">${parts.map(esc).join('<br>&amp; ')}</span></div>
   <div class="why">${esc(a.why)}</div>
   <div class="tk">${a.stats.map(x => `<div><small>${esc(x[1])}</small><b>${esc(x[0])}</b></div>`).join('')}</div>
   <div class="ft"><span>Inside Out Pickle Club<br>Est. 2026</span><i>Compete &amp; Connect</i></div></div>`;
@@ -261,7 +261,21 @@ function storyHTML(i) {
   ${A.length > 1 ? `<div class="sdots">${A.map((_, j) => `<i class="${j === i ? 'on' : ''}"></i>`).join('')}</div>` : ''}
   <div class="story-acts">${A.length > 1 ? nav(i - 1 < 0 ? A.length - 1 : i - 1, '‹', 'Previous award') : ''}<button class="btn tap" data-a="share" style="background:#FEFEFE;color:#023020">Share to story</button>${A.length > 1 ? nav((i + 1) % A.length, '›', 'Next award') : ''}</div></div>`;
 }
-function fitStory() { const bx = document.querySelector('.sbox'); if (!bx) return; const k = Math.min((innerWidth - 40) / 360, (innerHeight - 190) / 640, 1.2); bx.style.width = 360 * k + 'px'; bx.style.height = 640 * k + 'px'; bx.querySelector('.card').style.transform = `scale(${k})`; }
+// Shrink the player's name until it fits its box on the card (no overflow, no overlap)
+function fitNames(root) {
+  root.querySelectorAll('.card .nm').forEach(box => {
+    const t = box.querySelector('.fit'); if (!t) return;
+    let fs = parseFloat(box.style.fontSize) || 76;
+    while (fs > 14 && (t.offsetWidth > box.clientWidth + 1 || t.offsetHeight > box.clientHeight + 1)) { fs -= 2; box.style.fontSize = fs + 'px'; }
+  });
+}
+function fitStory() {
+  const bx = document.querySelector('.sbox'); if (!bx) return;
+  const k = Math.min((innerWidth - 40) / 360, (innerHeight - 190) / 640, 1.2);
+  bx.style.width = 360 * k + 'px'; bx.style.height = 640 * k + 'px'; bx.querySelector('.card').style.transform = `scale(${k})`;
+  fitNames(bx);
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => fitNames(bx));
+}
 addEventListener('resize', fitStory);
 function showStory(i, list) { if (list) CUR = list; $('#story').innerHTML = storyHTML(i); fitStory(); }
 

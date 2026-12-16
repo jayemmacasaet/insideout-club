@@ -353,3 +353,8 @@ html.vt-mode::view-transition-new(root){z-index:2}
 #codeBox[hidden]{display:none!important}
 
 .toast.bad i{background:#e5484d;color:#fff;font-style:normal;font-weight:800;font-size:14px}
+
+.card .nm .fit{display:inline-block;overflow-wrap:normal;word-break:keep-all}
+.card .nm{overflow:hidden}
+
+.card .why{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
