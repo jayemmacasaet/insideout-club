@@ -555,3 +555,7 @@ html.kb .cbar{padding-bottom:8px}
 .s-club .b{animation:s-swing 2.4s ease-in-out infinite;transform-origin:50% 10%}
 .s-club .shine{animation:s-shine 2.8s ease-in-out infinite;transform-box:view-box;transform-origin:0 0}
 @media (prefers-reduced-motion:reduce){.sa *{animation:none!important}}
+
+/* while a chat is open, the page behind it can't scroll or bounce */
+html.lock,html.lock body{overflow:hidden;overscroll-behavior:none;height:100%}
+.cms{overscroll-behavior:contain;touch-action:pan-y}

@@ -790,9 +790,12 @@ async function refreshAll(showToast) {
 (() => {
   const vv = window.visualViewport; if (!vv) return;
   const r = document.documentElement;
+  // Only follow the visible area while the keyboard is up; otherwise page bounce would drag the chat around
   const upd = () => {
-    r.style.setProperty('--vvh', vv.height + 'px'); r.style.setProperty('--vvt', vv.offsetTop + 'px');
-    r.classList.toggle('kb', innerHeight - vv.height > 120);
+    const kb = innerHeight - vv.height > 120;
+    r.classList.toggle('kb', kb);
+    if (kb) { r.style.setProperty('--vvh', vv.height + 'px'); r.style.setProperty('--vvt', vv.offsetTop + 'px'); }
+    else { r.style.removeProperty('--vvh'); r.style.removeProperty('--vvt'); }
   };
   vv.addEventListener('resize', upd); vv.addEventListener('scroll', upd); upd();
   document.addEventListener('focusin', e => {

@@ -77,7 +77,7 @@ export function createChat(ctx) {
         <textarea id="ctext" rows="1" maxlength="2000" placeholder="Message"></textarea>
         <button class="csend tap" data-ca="send" aria-label="Send"><svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path d="M3 20l18-8L3 4v6l12 2-12 2z"/></svg></button>
       </div>`;
-    document.body.append(wrap);
+    document.body.append(wrap); document.documentElement.classList.add('lock');
     if (!RM) wrap.animate([{ transform: 'translateX(100%)' }, { transform: 'none' }], { duration: 380, easing: 'cubic-bezier(.2,.8,.2,1)' });
     const ta = $('#ctext');
     ta.addEventListener('input', () => { ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight, 120) + 'px'; mentionPick(); });
@@ -89,7 +89,7 @@ export function createChat(ctx) {
     markRead();
   }
   function close() {
-    const w = $('#chatv'); C.open = null; if (!w) return;
+    const w = $('#chatv'); C.open = null; document.documentElement.classList.remove('lock'); if (!w) return;
     const done = () => { w.remove(); loadList().then(() => { if (U.tab === 'chat') ctx.render(false); }); };
     if (RM) return done();
     w.animate([{ transform: 'none' }, { transform: 'translateX(100%)' }], { duration: 300, easing: 'cubic-bezier(.4,0,1,1)', fill: 'forwards' }).onfinish = done;
