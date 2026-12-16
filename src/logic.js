@@ -132,3 +132,68 @@ export function awards(players, priorGames, tonightGames, nameOf) {
   if (rs.r - rs.r0 > 0) A.push({ ids: [rs.id], k: 'rise', t: 'Rising Star', who: nameOf(rs.id), why: 'Biggest rating jump', stats: [['+' + (rs.r - rs.r0).toFixed(2), 'Rating'], [rs.r.toFixed(2), 'Now'], [rs.w + '–' + rs.l, 'W–L']] });
   return A;
 }
+
+// ---------- Session awards (editorial cards) ----------
+// Rules agreed with the club. Each player can win one award; if nobody else qualifies, the card isn't made.
+// Returns { awards, podium, rows } where rows is the full standings (ranked on 4+ games first).
+export function sessionAwards(players, priorGames, tonightGames) {
+  const out = { awards: [], podium: null, rows: [] };
+  if (!tonightGames.length) return out;
+  const before = replay(players, priorGames);
+  const st = replay(players, tonightGames, before);
+  // per-player game log in order, and every upset of the night
+  const log = {}, upsets = [], big = [];
+  const rt = {}; for (const id in before) if (id !== '__upset') rt[id] = before[id].r;
+  const R = id => rt[id] ?? (players.find(p => p.id === id)?.rating0 != null ? +players.find(p => p.id === id).rating0 : DEFAULT_R);
+  for (const g of tonightGames) {
+    const aw = g.score_a > g.score_b, W = aw ? g.team_a : g.team_b, L = aw ? g.team_b : g.team_a;
+    const ws = Math.max(g.score_a, g.score_b), ls = Math.min(g.score_a, g.score_b);
+    const ra = (R(g.team_a[0]) + R(g.team_a[1])) / 2, rb = (R(g.team_b[0]) + R(g.team_b[1])) / 2;
+    const gap = aw ? rb - ra : ra - rb;
+    if (gap > 0) upsets.push({ w: W, l: L, gap, s: `${ws}–${ls}` });
+    big.push({ w: W, m: ws - ls, s: `${ws}–${ls}`, c: g.court });
+    W.forEach(id => (log[id] = log[id] || []).push({ won: true, m: ws - ls }));
+    L.forEach(id => (log[id] = log[id] || []).push({ won: false, m: ws - ls }));
+    const e = 1 / (1 + Math.exp(-(ra - rb) * 2.5)), d = 0.08 * ((aw ? 1 : 0) - e);
+    g.team_a.forEach(id => { rt[id] = R(id) + d; }); g.team_b.forEach(id => { rt[id] = R(id) - d; });
+  }
+  const pl = Object.entries(st).filter(([k, s]) => k !== '__upset' && s.g > 0)
+    .map(([id, s]) => ({ id, g: s.g, w: s.w, l: s.l, d: s.pf - s.pa, pct: s.w / s.g, r: s.r, r0: s.r0 ?? (before[id] ? before[id].r : DEFAULT_R) }));
+  const rank = (x, y) => y.w - x.w || y.pct - x.pct || y.d - x.d;
+  const ranked = pl.filter(x => x.g >= 4).sort(rank), rest = pl.filter(x => x.g < 4).sort(rank);
+  out.rows = [...ranked, ...rest];
+  if (ranked.length >= 3) out.podium = ranked.slice(0, 3);
+  const used = new Set(), pc = x => Math.round(x.pct * 100) + '%', sg = n => (n > 0 ? '+' : '') + n, rec = x => `${x.w}–${x.l}`;
+  const first = (list) => list.find(x => !used.has(x.id));
+  const give = (k, title, why, ids, stats) => { ids.forEach(i => used.add(i)); out.awards.push({ k, title, why, ids, stats }); };
+  // 1. Player of the night
+  let x = first(ranked.filter(p => p.w >= 3));
+  if (x) give('mvp', 'Player of the night', 'Most wins of the session', [x.id], [[rec(x), 'Record'], [pc(x), 'Win rate'], [sg(x.d), 'Point diff']]);
+  // 2. Flawless: every unbeaten player with 4+ games
+  pl.filter(p => p.g >= 4 && p.l === 0).sort(rank).forEach(p => { if (!used.has(p.id)) give('flawless', 'Flawless', 'Won every game played', [p.id], [[rec(p), 'Record'], [sg(p.d), 'Point diff']]); });
+  // 3. On fire: longest winning streak (4+)
+  const streak = id => { let b = 0, c = 0; for (const r of log[id] || []) { c = r.won ? c + 1 : 0; b = Math.max(b, c); } return b; };
+  x = first(pl.map(p => ({ ...p, s: streak(p.id) })).filter(p => p.s >= 4).sort((a, b) => b.s - a.s || rank(a, b)));
+  if (x) give('fire', 'On fire', 'Longest winning streak', [x.id], [[String(x.s), 'In a row'], [rec(x), 'Record']]);
+  // 4. Ice cold: most wins by 2 points or less (2+)
+  x = first(pl.map(p => ({ ...p, c: (log[p.id] || []).filter(r => r.won && r.m <= 2).length })).filter(p => p.c >= 2).sort((a, b) => b.c - a.c || rank(a, b)));
+  if (x) give('ice', 'Ice cold', 'Best in close games', [x.id], [[String(x.c), 'Close wins'], [rec(x), 'Record']]);
+  // 5. Comeback: 2+ straight wins right after 2+ straight losses; biggest turnaround
+  const turn = id => { const L = log[id] || []; let best = null; for (let i = 0; i < L.length; i++) { let l = 0; while (i + l < L.length && !L[i + l].won) l++; let w = 0; while (i + l + w < L.length && L[i + l + w].won) w++; if (l >= 2 && w >= 2 && (!best || l + w > best.l + best.w)) best = { l, w }; if (l) i += l - 1; } return best; };
+  x = first(pl.map(p => ({ ...p, t: turn(p.id) })).filter(p => p.t).sort((a, b) => (b.t.l + b.t.w) - (a.t.l + a.t.w) || rank(a, b)));
+  const NUM = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'];
+  if (x) give('comeback', 'Comeback', `${NUM[x.t.w] || x.t.w} straight wins after ${NUM[x.t.l] || x.t.l} losses`, [x.id], [[String(x.t.w), 'Straight wins'], [rec(x), 'Record']]);
+  // 6. Dynamic duo: biggest single-game margin (7+), both partners not yet awarded
+  const duo = big.filter(b => b.m >= 7 && b.w.every(i => !used.has(i))).sort((a, b) => b.m - a.m)[0];
+  if (duo) give('duo', 'Dynamic duo', 'Biggest win of the session', duo.w, [[duo.s, 'Score'], ['+' + duo.m, 'Margin'], [String(duo.c ?? '–'), 'Court']]);
+  // 7. Biggest upset: lower-rated pair wins, gap 0.30+
+  const up = upsets.filter(u => u.gap >= 0.3 && u.w.every(i => !used.has(i))).sort((a, b) => b.gap - a.gap)[0];
+  if (up) give('upset', 'Biggest upset', 'Beat a higher-rated pair', up.w, [[up.s, 'Score'], [up.gap.toFixed(2), 'Rating gap']]);
+  // 8. Iron man: most games (6+)
+  x = first(pl.filter(p => p.g >= 6).sort((a, b) => b.g - a.g || rank(a, b)));
+  if (x) give('iron', 'Iron man', 'Most games played', [x.id], [[String(x.g), 'Games'], [rec(x), 'Record']]);
+  // 9. Rising star: biggest rating gain (+0.10, 4+ games)
+  x = first(pl.filter(p => p.g >= 4 && p.r - p.r0 >= 0.1).sort((a, b) => (b.r - b.r0) - (a.r - a.r0)));
+  if (x) give('rise', 'Rising star', 'Biggest rating jump', [x.id], [['+' + (x.r - x.r0).toFixed(2), 'Rating'], [x.r.toFixed(2), 'New rating'], [rec(x), 'Record']]);
+  return out;
+}

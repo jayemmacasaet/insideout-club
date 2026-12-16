@@ -1,9 +1,12 @@
 import { createClient } from '@supabase/supabase-js';
 import './style.css';
 import { createChat } from './chat.js';
+import { awardCard, podiumCard, boardCard, coverCard, fitLines, prepPhoto, setAssetBase } from './cards.js';
+import './cards.css';
+setAssetBase('/');
 import { play, sfxOn, setSfx } from './sfx.js';
 import { registerSW, syncPush, enablePush, disablePush, pushState, pushIsOn } from './push.js';
-import { MODES, LEVELS, lvlOf, replay, fill, validScore, afterGame, awards as calcAwards } from './logic.js';
+import { MODES, LEVELS, lvlOf, replay, fill, validScore, afterGame, sessionAwards } from './logic.js';
 
 const SB_URL = import.meta.env.VITE_SUPABASE_URL, SB_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY;
 const sb = SB_URL && SB_KEY ? createClient(SB_URL, SB_KEY) : null;
@@ -38,10 +41,9 @@ const I = {
   out: '<path d="M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10"/>'
 };
 const MODE_IC = { fcfs: I.queue, skill: I.target, balanced: I.scale, wvl: I.swap, king: I.crown };
-const ICONS = { mvp: I.crown, sharp: I.target, iron: I.bolt, upset: I.swap, rise: I.arrow };
 
 // ---------- data ----------
-const D = { owner: false, admins: [], emails: {}, user: null, me: null, admin: false, players: [], pm: {}, session: null, games: [], ann: [], events: [] };
+const D = { owner: false, admins: [], emails: {}, user: null, me: null, admin: false, players: [], pm: {}, session: null, games: [], ann: [], events: [], club: {} };
 const U = { tab: 'home', stab: 'night', sheet: null, flash: null, busy: false, booted: false };
 const P = id => D.pm[id] || { id, name: 'Player', rating0: null };
 const sessGames = () => D.session ? D.games.filter(g => g.session_id === D.session.id) : [];
@@ -49,19 +51,21 @@ const live = () => D.session && D.session.status === 'open';
 
 async function loadAll() {
   const today = new Date(); const ymd = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
-  const [pl, se, ga, an, ev, ad] = await Promise.all([
+  const [pl, se, ga, an, ev, ad, cs] = await Promise.all([
     sb.from('players').select('*').order('name'),
     sb.from('sessions').select('*').order('starts_at', { ascending: false }).limit(1),
     sb.from('games').select('*').order('created_at'),
     sb.from('announcements').select('*').order('created_at', { ascending: false }).limit(8),
     sb.from('events').select('*').gte('starts_on', ymd).order('starts_on').limit(8),
-    sb.rpc('is_admin')
+    sb.rpc('is_admin'),
+    sb.from('club_settings').select('*')
   ]);
   const err = [pl, se, ga, an, ev].find(x => x.error);
   if (err) throw err.error;
   D.players = pl.data; D.pm = Object.fromEntries(pl.data.map(p => [p.id, p]));
   D.session = se.data[0] || null; D.games = ga.data; D.ann = an.data; D.events = ev.data; D.admin = !!ad.data;
   D.me = D.players.find(p => p.user_id === D.user.id) || null;
+  D.club = Object.fromEntries((cs.data || []).map(r => [r.key, r.value]));
   if (D.admin) {
     const [a, m, o] = await Promise.all([sb.from('admins').select('user_id'), sb.rpc('member_emails'), sb.rpc('is_owner')]);
     D.owner = !!o.data;
@@ -196,18 +200,28 @@ function stand() {
   <p class="sub" style="margin-top:14px;font-size:12px">Ratings start from each player’s self-rated level and adjust after every game.</p>`;
 }
 
-function awardsData() {
+const fmtDay = d => new Date(d || Date.now()).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+// Everything the Awards tab can show for the latest session: cover, awards, podium, standings
+function deck() {
   if (!D.session) return [];
   const sg = sessGames(), first = sg[0];
-  const prior = first ? D.games.filter(g => g.session_id !== D.session.id && g.created_at < first.created_at) : [];
-  return calcAwards(D.players, prior, sg, id => P(id).name).map(a => ({ ...a, ic: ICONS[a.k], kick: null, date: D.session.starts_at }));
+  if (!sg.length) return [];
+  const prior = D.games.filter(g => g.session_id !== D.session.id && g.created_at < first.created_at);
+  const res = sessionAwards(D.players, prior, sg), out = [];
+  const nm = ids => ids.map(id => P(id).name).join(' & ');
+  if (res.awards.length) out.push({ k: 'cover', label: 'Session cover', who: D.session.title || 'Open play', why: 'First slide: every winner of the night', ids: [], res });
+  res.awards.forEach(a => out.push({ k: 'award', label: a.title, who: nm(a.ids), why: a.why, ids: a.ids, a }));
+  if (res.podium) out.push({ k: 'podium', label: 'The podium', who: nm(res.podium.map(p => p.id)), why: 'Top three, ranked on 4+ games', ids: res.podium.map(p => p.id), res });
+  if (res.rows.length) out.push({ k: 'board', label: 'Standings', who: `${res.rows.length} players`, why: 'Full results for the session', ids: [], res });
+  return out;
 }
 function awards() {
-  const A = awardsData();
+  const A = deck();
+  const icon = it => it.k === 'cover' ? I.cal : it.k === 'board' ? (I.chart || I.list || I.trophy) : it.k === 'podium' ? (I.crown || I.trophy) : I.trophy;
   return `<h1 class="title">${live() ? 'Tonight’s' : 'Latest'} <span class="ser">Awards</span></h1>
-  <p class="sub">Tap an award to see its story card</p>
-  ${D.admin && live() ? `<button class="btn wide tap" data-a="closeSession" style="margin-bottom:14px">Close session and announce awards</button>` : ''}
-  <div class="aw">${A.length ? A.map((a, i) => `<button class="awc glass tap" data-a="story" data-v="${i}"><span class="medal">${ic(a.ic)}</span><span class="tx"><small>${a.t}</small><b style="display:flex;align-items:center;gap:8px">${a.ids.map(id => av(id, 24)).join('')}${esc(a.who)}</b><span>${esc(a.why)}</span></span><span class="go">${ic(I.arrow).replace('<svg', '<svg width="18" height="18"')}</span></button>`).join('') : '<div class="empty glass">Awards appear once games are scored.</div>'}</div>`;
+  <p class="sub">Tap a card to see it and save it for your story or feed</p>
+  ${D.admin && live() ? `<button class="btn wide tap" data-a="sheet" data-v="closeSess" style="margin-bottom:14px">Close session and announce awards</button>` : ''}
+  <div class="aw">${A.length ? A.map((it, i) => `<button class="awc glass tap" data-a="story" data-v="${i}"><span class="medal">${ic(icon(it))}</span><span class="tx"><small>${esc(it.label)}</small><b style="display:flex;align-items:center;gap:8px">${it.ids.slice(0, 3).map(id => av(id, 24)).join('')}${esc(it.who)}</b><span>${esc(it.why)}</span></span><span class="go">${ic(I.arrow).replace('<svg', '<svg width="18" height="18"')}</span></button>`).join('') : '<div class="empty glass">Awards appear once games are scored.</div>'}</div>`;
 }
 
 function me() {
@@ -216,11 +230,13 @@ function me() {
   return `<h1 class="title">Your <span class="ser">Profile</span></h1><p class="sub">${D.owner ? 'Club owner' : D.admin ? 'Club admin' : 'Inside Out member'}</p>
   <section class="pf glass"><div class="ph">${av(p.id, 104)}<label class="cam tap" aria-label="Change profile photo">${ic(I.cam)}<input type="file" accept="image/*" hidden data-c="photo"></label></div>
    <h2>${esc(p.name)}</h2><p>${lv ? lv + ' · rating ' + (+s0.r).toFixed(2) : 'Pick your level below'}</p>
-   <button class="btn sm tap" data-a="myCard">Preview my story card</button></section>
+   <p class="ptip">Your photo is used on award cards. Best: chest-up, facing the camera, good light.</p>
+   <button class="btn sm tap" data-a="myCard">Preview my member card</button></section>
   <div class="grid3"><div class="tile glass"><b>${cnt(s0.g)}</b><span>Games</span></div><div class="tile glass"><b>${cnt(s0.w)}</b><span>Wins</span></div><div class="tile glass"><b>${(+s0.r).toFixed(2)}</b><span>Rating</span></div></div>
   <div class="shead"><h2>Personal info</h2></div><div class="settings glass">
    <div class="set"><span class="ic">${ic(I.person)}</span><label for="pname">Display name<small>Shown on courts and awards</small></label><input id="pname" type="text" maxlength="24" value="${esc(p.name)}" data-c="name"></div>
    <div class="set"><span class="ic">${ic(I.target)}</span><label>Skill level<small>Adjusts after every game</small></label><div class="chips">${LEVELS.map(l => `<button aria-pressed="${lv === l[1]}" data-a="setlvl" data-v="${l[0]}">${l[1].slice(0, 3)}</button>`).join('')}</div></div>
+   <div class="set"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1" fill="currentColor"/></svg></span><label for="ig">Instagram<small>Shown on your award cards so people can tag you</small></label><input id="ig" type="text" maxlength="31" placeholder="@yourhandle" autocapitalize="off" autocorrect="off" value="${esc(p.instagram ? '@' + p.instagram : '')}" data-c="ig"></div>
    <div class="set"><span class="ic">${ic(I.trophy)}</span><label for="dupr">DUPR ID<small>Optional, for rated play later</small></label><input id="dupr" type="text" maxlength="12" placeholder="e.g. 4KX92M" value="${esc(p.dupr_id || '')}" data-c="dupr"></div>
   </div>
   <div class="shead"><h2>Preferences</h2></div><div class="settings glass">
@@ -229,6 +245,7 @@ function me() {
    <div class="set"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10 21a2 2 0 0 0 4 0"/></svg></span><label>Notifications<small id="nsub">${notifSub()}</small></label><div class="chips" id="nchips">${notifChips()}</div></div>
   </div>
   ${D.admin ? `<div class="shead"><h2>Club admin</h2><span>${D.admins.length} admin${D.admins.length === 1 ? '' : 's'}</span></div><div class="settings glass">
+   ${D.owner ? `<div class="set"><span class="ic">${ic(I.cam)}</span><label>Club court photo<small>${D.club.court_photo ? 'Set. Used faintly on every award card' : 'Not set yet. Used faintly on every award card'}</small></label><label class="btn sm tap" style="cursor:pointer">${D.club.court_photo ? 'Change' : 'Upload'}<input type="file" accept="image/*" hidden data-c="courtPhoto"></label></div>` : ''}
    <div class="set"><span class="ic">${ic(I.users)}</span><label>Members and admins<small>${D.players.filter(p => p.user_id).length} members · ${D.players.filter(p => !p.user_id).length} guests</small></label><button class="btn sm tap" data-a="sheet" data-v="members">Manage</button></div>
   </div>` : ''}
   <div class="shead"><h2>Account</h2></div><div class="settings glass">
@@ -236,83 +253,74 @@ function me() {
   </div>`;
 }
 
-// ---------- story cards ----------
-function nameSize(n, maxW, base) { return Math.max(30, Math.min(base, Math.floor(maxW / (n.length * .55)))); }
-// Avatar with a ring made of real borders (box-shadow rings get cut off in saved images on iPhone)
-const ringAv = (id, sz, b, bc, g, gc) => `<span class="rv" style="--k:${b + g}px;border:${b}px solid ${bc};padding:${g}px;background:${gc}">${av(id, sz)}</span>`;
-function cardLight(a) {
-  const parts = a.who.length > 14 ? a.who.split(' & ') : [a.who], longest = parts.reduce((m, x) => x.length > m.length ? x : m, '');
-  const fs = Math.min(nameSize(longest, 300, 76), parts.length > 1 ? 44 : 76);
-  const when = new Date(a.date || Date.now()).toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' });
-  return `<div class="card cl"><i class="f1"></i><i class="f2"></i>
-  <div class="top"><span class="mk m-badge bdg"></span><span class="mk m-word wm"></span></div>
-  <div class="kick">${esc(a.kick || 'Open play awards')}</div><div class="aw">${esc(a.t)}</div><i class="rule"></i>
-  <div class="ph">${a.ids.map(id => ringAv(id, a.ids.length > 1 ? 84 : 100, 1, '#023020', 4, '#FEFEFE')).join('')}</div>
-  <div class="nm" style="font-size:${fs}px"><span class="fit">${parts.map(esc).join('<br>&amp; ')}</span></div>
-  <div class="why">${esc(a.why)} · ${esc(when)}</div>
-  <div class="tk">${a.stats.map(x => `<div><b>${esc(x[0])}</b><small>${esc(x[1])}</small></div>`).join('')}</div>
-  <div class="ft"><span>Es<br>td</span><span>Compete &amp; Connect</span><span>20<br>26</span></div></div>`;
+// ---------- award cards (editorial) ----------
+let CUR = [], SV = null, SR = '916';
+const photoOf = id => prepPhoto(P(id).photo_url);
+const person = async id => ({ name: P(id).name, ig: P(id).instagram, photo: await photoOf(id) });
+async function cardHTML(it, opt) {
+  const s = it.session || D.session;
+  const meta = { session: s ? (s.title || 'Open play') : 'Open play', venue: (s && s.venue) || D.club.venue || '', date: fmtDay(s && s.starts_at), court: await prepPhoto(D.club.court_photo) };
+  if (it.k === 'member') return awardCard({ ...it.a, meta: { ...meta, session: 'Season 2026' }, people: [await person(it.ids[0])] }, opt);
+  if (it.k === 'award') return awardCard({ ...it.a, meta, people: await Promise.all(it.a.ids.map(person)) }, opt);
+  const group = await prepPhoto(s && s.group_photo);
+  const row = async x => ({ name: P(x.id).name, w: x.w, l: x.l, pd: x.d, gp: x.g, photo: await photoOf(x.id) });
+  if (it.k === 'podium') return podiumCard({ top: await Promise.all(it.res.podium.map(row)), meta }, opt);
+  if (it.k === 'board') return boardCard({ rows: it.res.rows.map(x => ({ name: P(x.id).name, w: x.w, l: x.l, pd: x.d, gp: x.g })), group, meta }, opt);
+  if (it.k === 'cover') return coverCard({ winners: it.res.awards.map(a => ({ award: a.title, name: a.ids.map(id => P(id).name).join(' & ') })), group, meta }, opt);
+  return '';
 }
-function cardDark(a) {
-  const parts = a.who.length > 14 ? a.who.split(' & ') : [a.who], longest = parts.reduce((m, x) => x.length > m.length ? x : m, '');
-  const fs = Math.min(nameSize(longest, 310, 80), parts.length > 1 ? 44 : 80);
-  const when = new Date(a.date || Date.now()).toLocaleDateString('en-PH', { month: 'short', day: 'numeric' });
-  return `<div class="card nt"><svg class="court" viewBox="0 0 200 140" fill="none" stroke="currentColor" stroke-width="1.2"><rect x="20" y="15" width="160" height="110" rx="2"/><path d="M100 15v110M20 70h160M75 15v110M125 15v110"/><path d="M100 8v124" stroke-width="3"/></svg>
-  <div class="hd"><span class="mk m-badge bdg"></span><span class="mk m-word wm"></span><em>Awards</em></div>
-  <div class="kick">${esc(a.kick || 'Open play · ' + when)}</div><div class="aw">${esc(a.t)}</div>
-  <div class="ph">${a.ids.map(id => ringAv(id, a.ids.length > 1 ? 78 : 92, 2, '#C8E62B', 3, '#050605')).join('')}</div>
-  <div class="nm" style="font-size:${fs}px"><span class="fit">${parts.map(esc).join('<br>&amp; ')}</span></div>
-  <div class="why">${esc(a.why)}</div>
-  <div class="tk">${a.stats.map(x => `<div><small>${esc(x[1])}</small><b>${esc(x[0])}</b></div>`).join('')}</div>
-  <div class="ft"><span>Inside Out Pickle Club<br>Est. 2026</span><i>Compete &amp; Connect</i></div></div>`;
-}
-let CUR = [], SV = null;
 function storyHTML(i) {
   const A = CUR, a = A[i]; if (!a) return '';
   const v = SV || (document.documentElement.dataset.mode === 'dark' ? 'dark' : 'light');
   const nav = (j, l, t) => `<button class="btn ghost tap" data-a="storyNav" data-v="${j}" style="background:rgba(255,255,255,.15);color:#fff;flex:0 0 52px;padding:0" aria-label="${t}">${l}</button>`;
+  const seg = (act, cur, opts) => `<div class="svar" data-v="${cur === opts[0][0] ? 'light' : 'dark'}"><span class="th"></span>${opts.map(o => `<button aria-pressed="${cur === o[0]}" data-a="${act}" data-v="${o[0]}">${o[1]}</button>`).join('')}</div>`;
   return `<div class="story-wrap" data-a="storyClose" data-i="${i}">
-  <div class="svar" data-v="${v}"><span class="th"></span><button aria-pressed="${v === 'light'}" data-a="storyVar" data-v="light">Light</button><button aria-pressed="${v === 'dark'}" data-a="storyVar" data-v="dark">Dark</button></div>
-  <div class="sbox" role="img" aria-label="${esc(a.t)} story card for ${esc(a.who)}">${v === 'dark' ? cardDark(a) : cardLight(a)}</div>
+  <div class="stog">${seg('storyVar', v, [['light', 'Light'], ['dark', 'Dark']])}${seg('storySize', SR, [['916', 'Story 9:16'], ['45', 'Post 4:5']])}</div>
+  <div class="sbox" role="img" aria-label="${esc(a.label)} card for ${esc(a.who)}"><div class="sload">Loading…</div></div>
   ${A.length > 1 ? `<div class="sdots">${A.map((_, j) => `<i class="${j === i ? 'on' : ''}"></i>`).join('')}</div>` : ''}
-  <div class="story-acts">${A.length > 1 ? nav(i - 1 < 0 ? A.length - 1 : i - 1, '‹', 'Previous award') : ''}<button class="btn tap" data-a="share" style="background:#FEFEFE;color:#023020"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg> Save image</button>${A.length > 1 ? nav((i + 1) % A.length, '›', 'Next award') : ''}</div></div>`;
+  <div class="story-acts">${A.length > 1 ? nav(i - 1 < 0 ? A.length - 1 : i - 1, '‹', 'Previous card') : ''}<button class="btn tap" data-a="share" style="background:#FEFEFE;color:#023020"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg> Save image</button>${A.length > 1 ? nav((i + 1) % A.length, '›', 'Next card') : ''}</div></div>`;
 }
-// Shrink the player's name until it fits its box on the card (no overflow, no overlap)
-function fitNames(root) {
-  root.querySelectorAll('.card .nm').forEach(box => {
-    const t = box.querySelector('.fit'); if (!t) return;
-    let fs = parseFloat(box.style.fontSize) || 76;
-    while (fs > 14 && (t.offsetWidth > box.clientWidth + 1 || t.offsetHeight > box.clientHeight + 1)) { fs -= 2; box.style.fontSize = fs + 'px'; }
-  });
-}
+const cardH = () => SR === '45' ? 450 : 640;
 function fitStory() {
   const bx = document.querySelector('.sbox'); if (!bx) return;
-  const k = Math.min((innerWidth - 40) / 360, (innerHeight - 190) / 640, 1.2);
-  bx.style.width = 360 * k + 'px'; bx.style.height = 640 * k + 'px'; bx.querySelector('.card').style.transform = `scale(${k})`;
-  fitNames(bx);
-  if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => fitNames(bx));
+  const H = cardH(), k = Math.min((innerWidth - 40) / 360, (innerHeight - 230) / H, 1.2);
+  bx.style.width = 360 * k + 'px'; bx.style.height = H * k + 'px';
+  const c = bx.querySelector('.ed'); if (c) { c.style.transform = `scale(${k})`; c.style.transformOrigin = '0 0'; }
 }
 addEventListener('resize', fitStory);
-function showStory(i, list) { if (list) CUR = list; $('#story').innerHTML = storyHTML(i); fitStory(); }
+let drawSeq = 0;
+async function drawStory() {
+  const w = $('.story-wrap'); if (!w) return;
+  const it = CUR[+w.dataset.i], bx = w.querySelector('.sbox'), seq = ++drawSeq;
+  fitStory();
+  const v = SV || (document.documentElement.dataset.mode === 'dark' ? 'dark' : 'light');
+  const html = await cardHTML(it, { r: SR, dark: v === 'dark' });
+  if (seq !== drawSeq || !bx.isConnected) return;
+  bx.innerHTML = html; fitStory();
+  if (document.fonts && document.fonts.ready) await document.fonts.ready;
+  fitLines(bx);
+}
+function showStory(i, list) { if (list) CUR = list; $('#story').innerHTML = storyHTML(i); drawStory(); }
 
-// Save the story card as a clean 1080x1920 PNG (just the card, nothing else on screen)
+// Save the card as a clean PNG: 1080x1920 (story) or 1080x1350 (post), nothing else from the screen
 const IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 async function saveCard(btn) {
-  const src = document.querySelector('.sbox .card'); if (!src || btn.disabled) return;
+  const src = document.querySelector('.sbox .ed'); if (!src || btn.disabled) return;
   const label = btn.innerHTML; btn.disabled = true; btn.textContent = 'Making image…';
-  const host = document.createElement('div');
-  host.style.cssText = 'position:fixed;left:-10000px;top:0;width:360px;height:640px;overflow:hidden;pointer-events:none';
-  const card = src.cloneNode(true); card.style.transform = 'none'; card.style.borderRadius = '0';
+  const H = cardH(), host = document.createElement('div');
+  host.style.cssText = `position:fixed;left:-10000px;top:0;width:360px;height:${H}px;overflow:hidden;pointer-events:none`;
+  const card = src.cloneNode(true); card.style.transform = 'none';
   host.append(card); document.body.append(host);
   try {
     if (document.fonts && document.fonts.ready) await document.fonts.ready;
-    fitNames(host);
+    fitLines(host);
     const { domToBlob } = await import('modern-screenshot');
-    const opts = { width: 360, height: 640, scale: 3, type: 'image/png', font: { preferredFormat: 'woff2' } };
+    const opts = { width: 360, height: H, scale: 3, type: 'image/png', font: { preferredFormat: 'woff2' } };
     if (IOS) await domToBlob(card, opts); // first pass warms up fonts and photos in Safari
     const blob = await domToBlob(card, opts);
     const w = $('.story-wrap'), a = CUR[+(w?.dataset.i || 0)] || {};
-    const name = `insideout-${String(a.t || 'card').toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${String(a.who || '').toLowerCase().replace(/[^a-z0-9]+/g, '-')}.png`.replace(/-+\./, '.');
+    const slug = x => String(x || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+    const name = `insideout-${slug(a.label)}-${slug(a.who)}-${SR === '45' ? '4x5' : '9x16'}.png`;
     const file = new File([blob], name, { type: 'image/png' });
     if (IOS && navigator.canShare && navigator.canShare({ files: [file] })) {
       try { await navigator.share({ files: [file] }); toast('Tap “Save Image” to add it to Photos'); }
@@ -325,6 +333,18 @@ async function saveCard(btn) {
     }
   } catch (e) { console.error(e); toast('Couldn’t make the image. Try again.', true); }
   finally { host.remove(); btn.disabled = false; btn.innerHTML = label; }
+}
+// Resize a picked photo and upload it to storage; returns its public URL
+async function uploadPhoto(file, path, max = 1600) {
+  const u = URL.createObjectURL(file), im = new Image();
+  await new Promise((ok, no) => { im.onload = ok; im.onerror = no; im.src = u; });
+  const k = Math.min(1, max / Math.max(im.width, im.height)), cv = document.createElement('canvas');
+  cv.width = Math.round(im.width * k); cv.height = Math.round(im.height * k);
+  cv.getContext('2d').drawImage(im, 0, 0, cv.width, cv.height); URL.revokeObjectURL(u);
+  const blob = await new Promise(r => cv.toBlob(r, 'image/jpeg', .86));
+  const { error } = await sb.storage.from('avatars').upload(path, blob, { upsert: true, contentType: 'image/jpeg' });
+  if (error) throw error;
+  return sb.storage.from('avatars').getPublicUrl(path).data.publicUrl + '?v=' + Date.now();
 }
 // Fallback: show the finished image so it can be saved with a long-press
 function showSaved(blob) {
@@ -350,11 +370,16 @@ function sheetHTML() {
     const e = s && s.ends_at ? new Date(s.ends_at) : null, t1 = e ? `${pad(e.getHours())}:${pad(e.getMinutes())}` : '22:00';
     return `<h2>${s ? 'Edit open play' : 'New open play'}</h2><p>${s ? 'Changes show on everyone’s phone right away.' : 'Players see it on Home as soon as you save.'}</p>
     <div class="form"><label>Title<input id="fTitle" type="text" maxlength="40" value="${esc(s ? s.title : 'Open play')}"></label>
+     <label>Venue<input id="fVenue" type="text" maxlength="40" placeholder="e.g. Court One" value="${esc(s ? (s.venue || '') : (D.club.venue || ''))}"></label>
      <div class="row2"><label>Date<input id="fDay" type="date" value="${day}"></label><label>Courts<input id="fCourts" type="number" min="1" max="6" value="${s ? s.state.nc : 4}"></label></div>
      <div class="row2"><label>Starts<input id="fT0" type="time" value="${t0}"></label><label>Ends<input id="fT1" type="time" value="${t1}"></label></div>
      <div class="row2"><label>Fee (₱)<input id="fFee" type="number" min="0" value="${s ? s.fee : 150}"></label><label>Slots<input id="fCap" type="number" min="1" value="${s ? s.cap : 32}"></label></div></div>
     <p class="err" id="err"></p><button class="btn wide tap" data-a="saveSession">${s ? 'Save changes' : 'Create open play'}</button><button class="btn wide ghost tap" data-a="close">Cancel</button>`;
   }
+  if (k === 'closeSess') return `<h2>Close <span class="ser">session</span></h2><p>Awards are worked out from tonight’s games and shown to everyone.</p>
+    <div class="gphoto"><label class="gpick tap" id="gPick">${U.groupFile ? `<img src="${URL.createObjectURL(U.groupFile)}" alt="Group photo">` : `${ic(I.cam)}<b>Add a group or court photo</b><span>Used on the session cover and standings cards</span>`}<input type="file" accept="image/*" hidden data-c="groupPhoto"></label></div>
+    <p class="err" id="err"></p><button class="btn wide tap" data-a="closeSession">${'Close session and announce awards'}</button><button class="btn wide ghost tap" data-a="close">Cancel</button>
+    <p class="sub" style="text-align:center;font-size:12px;margin-top:8px">The photo is optional. Without one, the club court photo is used.</p>`;
   if (k === 'crop') return `<h2>Adjust your <span class="ser">photo</span></h2><p>Drag to move. Pinch or use the slider to zoom.</p>
     <div class="crop" id="crop"><img id="cropImg" alt="Your photo" draggable="false"><i class="cring"></i></div>
     <input id="zoom" type="range" min="1" max="4" step="0.01" value="1" aria-label="Zoom">
@@ -594,25 +619,31 @@ const act = {
   },
   // admin: club
   saveSession: async () => {
+    const venue = ($('#fVenue')?.value || '').trim() || null;
     const title = $('#fTitle').value.trim() || 'Open play', day = $('#fDay').value, t0 = $('#fT0').value, t1 = $('#fT1').value;
     const nc = Math.max(1, Math.min(6, parseInt($('#fCourts').value, 10) || 4)), fee = Math.max(0, parseInt($('#fFee').value, 10) || 0), cap = Math.max(1, parseInt($('#fCap').value, 10) || 32);
     if (!day || !t0) return err('Pick a date and start time.');
     const starts = new Date(`${day}T${t0}`), ends = t1 ? new Date(`${day}T${t1}`) : null;
     if (live()) {
-      const { error } = await sb.from('sessions').update({ title, starts_at: starts.toISOString(), ends_at: ends && ends.toISOString(), fee, cap }).eq('id', D.session.id);
+      const { error } = await sb.from('sessions').update({ title, venue, starts_at: starts.toISOString(), ends_at: ends && ends.toISOString(), fee, cap }).eq('id', D.session.id);
       if (error) return err(error.message);
       await loadAll(); if (D.session.state.nc !== nc) await mutate(s => { s.nc = nc; fill(s, ratings()); });
     } else {
-      const { error } = await sb.from('sessions').insert({ title, starts_at: starts.toISOString(), ends_at: ends && ends.toISOString(), fee, cap, state: { nc, mode: 'balanced', T: 11, wb2: true, checked: [], q: [], courts: [] } });
+      const { error } = await sb.from('sessions').insert({ title, venue, starts_at: starts.toISOString(), ends_at: ends && ends.toISOString(), fee, cap, state: { nc, mode: 'balanced', T: 11, wb2: true, checked: [], q: [], courts: [] } });
       if (error) return err(error.message);
       await loadAll();
     }
     closeSheet(); toast('Open play saved');
   },
-  closeSession: async () => {
-    const { error } = await sb.from('sessions').update({ status: 'closed' }).eq('id', D.session.id);
-    if (error) return toast(error.message);
-    await loadAll(); confetti(); toast('Session closed. Awards announced!'); render(true);
+  closeSession: async (v, b) => {
+    b.classList.add('loading');
+    try {
+      const f = U.groupFile, upd = { status: 'closed' };
+      if (f) { try { upd.group_photo = await uploadPhoto(f, `${D.user.id}/session-${D.session.id}.jpg`); } catch (e) { return err('Photo upload failed: ' + (e.message || e)); } }
+      const { error } = await sb.from('sessions').update(upd).eq('id', D.session.id);
+      if (error) return err(error.message);
+      U.groupFile = null; await loadAll(); closeSheet(); confetti(); toast('Session closed. Awards announced!'); U.tab = 'awards'; render(true);
+    } finally { b.classList.remove('loading'); }
   },
   saveAnn: async () => { const t = $('#fT').value.trim(); if (!t) return err('Add a headline.'); const { error } = await sb.from('announcements').insert({ title: t, body: $('#fB').value.trim() || null }); if (error) return err(error.message); await loadAll(); closeSheet(); toast('Update posted'); },
   delAnn: async v => { const { error } = await sb.from('announcements').delete().eq('id', +v); if (error) return toast(error.message); await loadAll(); update(false); },
@@ -634,18 +665,15 @@ const act = {
     if (D.me.rating0 != null && !confirm(`Change your level to ${L[1]}?\n\nYour starting rating becomes ${r0.toFixed(2)} and your current rating is recalculated from there.`)) return; const { error } = await sb.from('players').update({ rating0: r0 }).eq('id', D.me.id); if (error) return toast(error.message); await loadAll(); toast('Level updated'); render(false); },
   signOut: async () => { await sb.auth.signOut(); location.reload(); },
   // stories
-  story: v => showStory(+v, awardsData()),
+  story: v => showStory(+v, deck()),
   myCard: () => {
     const all = ratings(), s0 = all[D.me.id] || { g: 0, w: 0, r: D.me.rating0 ?? 3.2 };
-    showStory(0, [{ ids: [D.me.id], t: 'Season 2026', kick: 'Member card', who: D.me.name, why: D.me.rating0 == null ? 'Inside Out member' : lvlOf(s0.r) + ' player', date: new Date().toISOString(), stats: [[String(s0.g), 'Games'], [String(s0.w), 'Wins'], [(+s0.r).toFixed(2), 'Rating']] }]);
+    const why = D.me.rating0 == null ? 'Inside Out member' : lvlOf(s0.r) + ' player';
+    showStory(0, [{ k: 'member', label: 'Member card', who: D.me.name, ids: [D.me.id], session: null, a: { title: 'Member card', why, stats: [[String(s0.g), 'Games'], [String(s0.w), 'Wins'], [(+s0.r).toFixed(2), 'Rating']] } }]);
   },
   storyNav: v => showStory(+v),
-  storyVar: v => {
-    SV = v; const w = $('.story-wrap'), x = CUR[+w.dataset.i], sv = w.querySelector('.svar'), bx = w.querySelector('.sbox');
-    sv.dataset.v = v; sv.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === v));
-    bx.innerHTML = v === 'dark' ? cardDark(x) : cardLight(x); fitStory();
-    if (!RM) bx.animate([{ opacity: 0, transform: 'scale(.97)' }, { opacity: 1, transform: 'scale(1)' }], { duration: 350, easing: 'cubic-bezier(.2,.8,.2,1)' });
-  },
+  storyVar: (v, b) => { SV = v; const sv = b.closest('.svar'); sv.dataset.v = v === 'light' ? 'light' : 'dark'; sv.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x.dataset.v === v)); drawStory(); },
+  storySize: (v, b) => { SR = v; const sv = b.closest('.svar'); sv.dataset.v = v === '916' ? 'light' : 'dark'; sv.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x.dataset.v === v)); drawStory(); },
   storyClose: (v, b, e) => { if (e.target === b) $('#story').innerHTML = ''; },
   share: (v, b) => saveCard(b),
   // login
@@ -691,6 +719,23 @@ document.addEventListener('change', async e => {
   if (c === 'name') { const v = e.target.value.trim().slice(0, 24); if (!v) return; const { error } = await sb.from('players').update({ name: v }).eq('id', D.me.id); if (error) return toast(error.message); await loadAll(); toast('Name saved'); render(false); }
   if (c === 'dupr') { const { error } = await sb.from('players').update({ dupr_id: e.target.value.trim().slice(0, 12) || null }).eq('id', D.me.id); if (!error) toast('DUPR ID saved'); }
   if (c === 'photo') { const f = e.target.files && e.target.files[0]; e.target.value = ''; if (f) await openCrop(f); }
+  if (c === 'ig') {
+    const v = e.target.value.trim().replace(/^@+/, '').replace(/[^A-Za-z0-9._]/g, '').slice(0, 30);
+    const { error } = await sb.from('players').update({ instagram: v || null }).eq('id', D.me.id);
+    if (error) return toast(error.message, true);
+    e.target.value = v ? '@' + v : ''; await loadAll(); toast(v ? 'Instagram saved' : 'Instagram removed');
+  }
+  if (c === 'groupPhoto') { const f = e.target.files && e.target.files[0]; if (!f) return; U.groupFile = f; const g = $('#gPick'); if (g) { g.querySelectorAll(':scope > :not(input)').forEach(x => x.remove()); const im = document.createElement('img'); im.alt = 'Group photo'; im.src = URL.createObjectURL(f); g.prepend(im); } }
+  if (c === 'courtPhoto') {
+    const f = e.target.files && e.target.files[0]; e.target.value = ''; if (!f) return;
+    toast('Uploading court photo…');
+    try {
+      const url = await uploadPhoto(f, `${D.user.id}/club-court.jpg`);
+      const { error } = await sb.from('club_settings').upsert({ key: 'court_photo', value: url });
+      if (error) throw error;
+      await loadAll(); toast('Court photo saved'); render(false);
+    } catch (x) { toast('Couldn’t save the photo: ' + (x.message || x), true); }
+  }
 });
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape') { if ($('#story').innerHTML) { $('#story').innerHTML = ''; return; } if (U.sheet) closeSheet(); }

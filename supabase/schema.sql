@@ -169,3 +169,14 @@ create policy "owner adds admins" on public.admins for insert to authenticated w
 create policy "owner removes admins" on public.admins for delete to authenticated using (public.is_owner() and user_id <> auth.uid());
 -- Set the owner once (with the owner's email):
 -- insert into public.owners (user_id) select id from auth.users where email = 'owner@example.com';
+
+-- Award cards: session venue + group photo, member Instagram handle, club settings (court photo)
+alter table public.sessions add column if not exists venue text;
+alter table public.sessions add column if not exists group_photo text;
+alter table public.players add column if not exists instagram text check (instagram is null or length(instagram) <= 40);
+create table if not exists public.club_settings (key text primary key, value text);
+alter table public.club_settings enable row level security;
+create policy "members read club settings" on public.club_settings for select to authenticated using (true);
+create policy "owner writes club settings" on public.club_settings for insert to authenticated with check (public.is_owner());
+create policy "owner updates club settings" on public.club_settings for update to authenticated using (public.is_owner()) with check (public.is_owner());
+create policy "owner deletes club settings" on public.club_settings for delete to authenticated using (public.is_owner());
