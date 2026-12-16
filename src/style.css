@@ -23,8 +23,7 @@
 :root[data-mode=dark] .bgfx i:nth-child(2){opacity:.32}
 :root[data-mode=dark] .bars i[style*="#000"]{background:#fff!important}
 .av{border-radius:50%;object-fit:cover;display:inline-grid;place-items:center;font-weight:700;color:#fff;flex:none;letter-spacing:-.02em;vertical-align:middle}
-.hav{position:relative;width:44px;height:44px;border-radius:50%;display:grid;place-items:center;flex:none;padding:0;box-shadow:0 0 0 2px var(--bg),0 0 0 3.5px var(--acc)}
-.hav em{position:absolute;bottom:-8px;left:50%;transform:translateX(-50%);font-style:normal;font-size:9px;font-weight:700;background:var(--acc);color:var(--on);border-radius:99px;padding:1px 6px}
+.hav{position:relative;width:44px;height:44px;border-radius:50%;display:grid;place-items:center;flex:none;padding:0;overflow:hidden}
 .pf{border-radius:28px;padding:22px 18px;display:flex;flex-direction:column;align-items:center;text-align:center;margin-bottom:12px}
 .pf .ph{position:relative;margin-bottom:12px}
 .pf .ph .av{box-shadow:0 0 0 4px var(--bg),0 0 0 6px var(--acc)}

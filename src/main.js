@@ -447,7 +447,7 @@ function render(enter) {
   document.querySelectorAll('nav.tabs button').forEach(b => b.setAttribute('aria-current', b.dataset.v === U.tab));
   const ti = TABS.indexOf(U.tab); $('#ind').style.transform = `translateX(${Math.max(0, ti) * 100}%)`; $('#ind').style.opacity = ti < 0 ? 0 : 1;
   if (chat) chat.badge();
-  $('#hav').innerHTML = (D.me ? av(D.me.id, 40) : '') + (D.admin ? '<em>Admin</em>' : '');
+  $('#hav').innerHTML = D.me ? av(D.me.id, 44) : '';
   U.flash = null;
 }
 function update(enter) {
