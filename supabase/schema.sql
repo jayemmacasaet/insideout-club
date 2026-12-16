@@ -140,3 +140,17 @@ create policy "read own avatar" on storage.objects for select to authenticated
 
 -- AFTER YOU LOG IN THE FIRST TIME, make yourself admin by running (with your email):
 -- insert into public.admins (user_id) select id from auth.users where email = 'you@example.com';
+
+-- Admins can see and manage the admin list (members still see only their own row)
+create policy "admins read admins" on public.admins for select to authenticated using (public.is_admin());
+create policy "admins add admins" on public.admins for insert to authenticated with check (public.is_admin());
+create policy "admins remove admins" on public.admins for delete to authenticated using (public.is_admin() and user_id <> auth.uid());
+
+-- Member emails, visible to admins only
+create or replace function public.member_emails()
+returns table (user_id uuid, email text, last_sign_in_at timestamptz)
+language sql stable security definer set search_path = public as $$
+  select u.id, u.email::text, u.last_sign_in_at from auth.users u where public.is_admin()
+$$;
+revoke all on function public.member_emails() from public, anon;
+grant execute on function public.member_emails() to authenticated;

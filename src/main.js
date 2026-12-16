@@ -38,7 +38,7 @@ const MODE_IC = { fcfs: I.queue, skill: I.target, balanced: I.scale, wvl: I.swap
 const ICONS = { mvp: I.crown, sharp: I.target, iron: I.bolt, upset: I.swap, rise: I.arrow };
 
 // ---------- data ----------
-const D = { user: null, me: null, admin: false, players: [], pm: {}, session: null, games: [], ann: [], events: [] };
+const D = { admins: [], emails: {}, user: null, me: null, admin: false, players: [], pm: {}, session: null, games: [], ann: [], events: [] };
 const U = { tab: 'home', stab: 'night', sheet: null, flash: null, busy: false, booted: false };
 const P = id => D.pm[id] || { id, name: 'Player', rating0: null };
 const sessGames = () => D.session ? D.games.filter(g => g.session_id === D.session.id) : [];
@@ -59,6 +59,11 @@ async function loadAll() {
   D.players = pl.data; D.pm = Object.fromEntries(pl.data.map(p => [p.id, p]));
   D.session = se.data[0] || null; D.games = ga.data; D.ann = an.data; D.events = ev.data; D.admin = !!ad.data;
   D.me = D.players.find(p => p.user_id === D.user.id) || null;
+  if (D.admin) {
+    const [a, m] = await Promise.all([sb.from('admins').select('user_id'), sb.rpc('member_emails')]);
+    D.admins = (a.data || []).map(r => r.user_id);
+    D.emails = Object.fromEntries((m.data || []).map(r => [r.user_id, r]));
+  }
 }
 let reloadT = null;
 function scheduleReload() { clearTimeout(reloadT); reloadT = setTimeout(async () => { try { await loadAll(); if (!U.sheet) update(false); } catch (e) { console.error(e); } }, 150); }
@@ -217,6 +222,9 @@ function me() {
   <div class="shead"><h2>Preferences</h2></div><div class="settings glass">
    <div class="set"><span class="ic">${ic(I.moon)}</span><label>Appearance</label><div class="chips"><button aria-pressed="${!dark}" data-a="themeSet" data-v="light">Light</button><button aria-pressed="${dark}" data-a="themeSet" data-v="dark">Dark</button></div></div>
   </div>
+  ${D.admin ? `<div class="shead"><h2>Club admin</h2><span>${D.admins.length} admin${D.admins.length === 1 ? '' : 's'}</span></div><div class="settings glass">
+   <div class="set"><span class="ic">${ic(I.users)}</span><label>Members and admins<small>${D.players.filter(p => p.user_id).length} members · ${D.players.filter(p => !p.user_id).length} guests</small></label><button class="btn sm tap" data-a="sheet" data-v="members">Manage</button></div>
+  </div>` : ''}
   <div class="shead"><h2>Account</h2></div><div class="settings glass">
    <div class="set"><span class="ic">${ic(I.out)}</span><label>Sign out<small>${esc(D.user.email || '')}</small></label><button class="btn sm ghost tap" data-a="signOut">Sign out</button></div>
   </div>`;
@@ -304,9 +312,25 @@ function sheetHTML() {
     <div class="crop" id="crop"><img id="cropImg" alt="Your photo" draggable="false"><i class="cring"></i></div>
     <input id="zoom" type="range" min="1" max="4" step="0.01" value="1" aria-label="Zoom">
     <p class="err" id="err"></p><button class="btn wide tap" id="saveBtn" data-a="saveCrop">Use this photo</button><button class="btn wide ghost tap" data-a="close">Cancel</button>`;
+  if (k === 'members') return `<h2>Members and <span class="ser">admins</span></h2><p>Admins can run sessions, check players in, enter scores and post updates.</p>
+    <input class="search" type="search" placeholder="Search by name or email" data-c="msearch" value="${esc(U.mq || '')}">
+    <div class="list" id="mList">${memberRows()}</div>
+    <button class="btn wide ghost tap" data-a="close">Done</button>`;
   if (k === 'newAnn') return `<h2>Post an update</h2><p>Everyone sees it on Home.</p><div class="form"><label>Headline<input id="fT" type="text" maxlength="80"></label><label>Details<textarea id="fB" rows="3" maxlength="300"></textarea></label></div><p class="err" id="err"></p><button class="btn wide tap" data-a="saveAnn">Post</button><button class="btn wide ghost tap" data-a="close">Cancel</button>`;
   if (k === 'newEvent') return `<h2>Add an event</h2><p>Shows under Upcoming events.</p><div class="form"><label>Name<input id="fN" type="text" maxlength="60"></label><label>Details<input id="fI" type="text" maxlength="120"></label><div class="row2"><label>Date<input id="fD" type="date"></label><label>Fee (₱)<input id="fF" type="number" min="0" value="0"></label></div></div><p class="err" id="err"></p><button class="btn wide tap" data-a="saveEvent">Add event</button><button class="btn wide ghost tap" data-a="close">Cancel</button>`;
   return '';
+}
+function memberRows() {
+  const q = (U.mq || '').toLowerCase();
+  const rows = D.players.filter(p => p.user_id).map(p => ({ p, e: D.emails[p.user_id] || {}, a: D.admins.includes(p.user_id) }))
+    .filter(x => !q || x.p.name.toLowerCase().includes(q) || (x.e.email || '').toLowerCase().includes(q))
+    .sort((x, y) => (y.a - x.a) || x.p.name.localeCompare(y.p.name));
+  if (!rows.length) return '<p class="sub">No members found.</p>';
+  return rows.map(x => {
+    const self = x.p.user_id === D.user.id;
+    return `<div class="qrow" style="padding:8px 0;border-bottom:1px solid var(--hair);border-radius:0">${av(x.p.id, 38)}<div class="tx"><b>${esc(x.p.name)}${self ? ' (you)' : ''}</b><span>${esc(x.e.email || '')}${x.a ? ' · Admin' : ''}</span></div>
+     <button class="sw" role="switch" aria-checked="${x.a}" aria-label="Admin access for ${esc(x.p.name)}" ${self ? 'disabled style="opacity:.45"' : `data-a="toggleAdmin" data-v="${x.p.user_id}"`}></button></div>`;
+  }).join('');
 }
 function openSheet(o) {
   U.sheet = o;
@@ -515,6 +539,14 @@ const act = {
   saveEvent: async () => { const n = $('#fN').value.trim(), d = $('#fD').value; if (!n || !d) return err('Add a name and date.'); const { error } = await sb.from('events').insert({ name: n, info: $('#fI').value.trim() || null, starts_on: d, fee: Math.max(0, parseInt($('#fF').value, 10) || 0) }); if (error) return err(error.message); await loadAll(); closeSheet(); toast('Event added'); },
   delEvent: async v => { const { error } = await sb.from('events').delete().eq('id', +v); if (error) return toast(error.message); await loadAll(); update(false); },
   // profile
+  toggleAdmin: async v => {
+    const p = D.players.find(x => x.user_id === v), on = D.admins.includes(v);
+    if (!confirm(on ? `Remove admin access from ${p.name}?` : `Make ${p.name} an admin? They’ll be able to run sessions, enter scores and manage members.`)) return;
+    const { error } = on ? await sb.from('admins').delete().eq('user_id', v) : await sb.from('admins').insert({ user_id: v });
+    if (error) return toast(error.message, true);
+    await loadAll(); const l = $('#mList'); if (l) l.innerHTML = memberRows();
+    toast(on ? `${p.name} is no longer an admin` : `${p.name} is now an admin`, false);
+  },
   saveCrop: async () => { $('#saveBtn').classList.add('loading'); try { await saveCrop(); } finally { const b = $('#saveBtn'); if (b) b.classList.remove('loading'); } },
   setlvl: async v => { const r0 = LEVELS.find(l => l[0] === v)[3]; const { error } = await sb.from('players').update({ rating0: r0 }).eq('id', D.me.id); if (error) return toast(error.message); await loadAll(); toast('Level updated'); render(false); },
   signOut: async () => { await sb.auth.signOut(); location.reload(); },
@@ -568,6 +600,7 @@ document.addEventListener('click', async e => {
   U.busy = true; try { await fn(b.dataset.v, b, e); } catch (x) { console.error(x); toast('Something went wrong'); } finally { U.busy = false; }
 });
 document.addEventListener('input', e => {
+  if (e.target.dataset.c === 'msearch') { U.mq = e.target.value; const l = $('#mList'); if (l) l.innerHTML = memberRows(); }
   if (e.target.dataset.c === 'search') { U.q = e.target.value; const l = $('#ciList'); if (l && live()) l.innerHTML = checkinList(D.players.filter(p => !D.session.state.checked.includes(p.id))); }
 });
 document.addEventListener('change', async e => {
