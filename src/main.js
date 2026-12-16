@@ -518,12 +518,11 @@ document.addEventListener('keydown', e => {
 function loginScreen(msg) {
   $('#root').innerHTML = `<div class="login"><div class="box">
    <span class="mk m-badge bdg" role="img" aria-label="Inside Out badge"></span><span class="mk m-word wm" role="img" aria-label="Inside Out Pickle Club"></span>
-   <h1 class="title" style="margin:0">Welcome <span class="ser">back</span></h1>
-   <p>Sign in to join open play, see the courts and follow the standings.</p>
-   <button class="btn tap" data-a="google">Continue with Google</button>
-   <span class="or">or get a sign-in link by email</span>
+   <h1 class="title" style="margin:0">Welcome to the <span class="ser">club</span></h1>
+   <p>New or returning, sign in with your email to join open play, see the courts and follow the standings.</p>
    <input id="email" type="email" inputmode="email" autocomplete="email" placeholder="you@email.com">
-   <button class="btn ghost tap" data-a="emailLink">Email me a link</button>
+   <button class="btn tap" data-a="emailLink">Email me a sign-in link</button>
+   ${import.meta.env.VITE_GOOGLE === '1' ? '<span class="or">or</span><button class="btn ghost tap" data-a="google">Continue with Google</button>' : ''}
    <p id="loginMsg" style="min-height:20px">${esc(msg || '')}</p></div></div>`;
 }
 async function boot(session) {
