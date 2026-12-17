@@ -77,6 +77,7 @@ async function loadAll() {
   D.session = D.open[0] || D.lastClosed; D.upcoming = D.open.slice(1); D.games = ga.data; D.ann = an.data; D.events = (ev.data || []).map(e => ({ ...e, divisions: e.divisions || [], reg_type: e.reg_type || 'none', fee_per: e.fee_per || 'player' })); D.admin = !!ad.data;
   D.me = D.players.find(p => p.user_id === D.user.id) || null;
   D.club = Object.fromEntries((cs.data || []).map(r => [r.key, r.value]));
+  { const { data: lc } = await sb.from('locations').select('*').order('name'); D.locs = lc || []; }
   {
     const { data: pos } = await sb.from('preorders').select('*').order('created_at', { ascending: false }).limit(12);
     D.preorders = pos || [];
@@ -146,6 +147,8 @@ function ratings() { const st = replay(D.players, D.games); st.__hist = history(
 function fmtDate(iso, opt) { return new Date(iso).toLocaleString('en-PH', opt); }
 const mapUrl = v => 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(v);
 const PIN = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>';
+const locOf = n => n ? (D.locs || []).find(l => l.name.trim().toLowerCase() === String(n).trim().toLowerCase()) : null;
+const locPhoto = n => locOf(n)?.photo || null;
 const locLink = v => v ? `<a class="loc tap" href="${mapUrl(v)}" target="_blank" rel="noopener" onclick="event.stopPropagation()">${PIN}<span>${esc(v)}</span></a>` : '';
 function sessWhen(s) {
   const d = fmtDate(s.starts_at, { weekday: 'short', month: 'short', day: 'numeric' });
@@ -170,7 +173,7 @@ function home() {
   let hero;
   if (live()) {
     const S = s.state, n = S.checked.length;
-    const ph = D.club.court_photo;
+    const ph = locPhoto(s.venue) || D.club.court_photo;
     hero = `<section class="hero glass ${ph ? 'photo' : ''}">${ph ? `<div class="hbg" style="background-image:url('${esc(ph)}')"></div>` : courtArt}${isToday(s.starts_at) ? '<span class="mk m-ton script" role="img" aria-label="Tonight"></span>' : `<span class="hnext">Next · ${fmtDate(s.starts_at, { weekday: 'long', month: 'short', day: 'numeric' })}</span>`}<h2>${esc(s.title)}</h2><div class="hloc"><span class="htime"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>${fmtDate(s.starts_at, { hour: 'numeric', minute: '2-digit' })}${s.ends_at ? ' – ' + fmtDate(s.ends_at, { hour: 'numeric', minute: '2-digit' }) : ''}</span>${s.venue ? locLink(s.venue) : ''}</div><div class="meta">${S.nc} court${S.nc === 1 ? '' : 's'} · ${MODES[S.mode][0]} games</div>
     <button class="play tap" aria-label="See courts" data-a="tab" data-v="courts">${ic(I.arrow).replace('<svg', '<svg width="24" height="24"')}</button></section>
     <div class="grid2">
@@ -347,7 +350,8 @@ function me() {
   </div>
   ${D.admin ? `<div class="shead"><h2>Club admin</h2><span>${D.admins.length} admin${D.admins.length === 1 ? '' : 's'}</span></div><div class="settings glass">
    ${D.owner ? PAYM.map(([k, l]) => `<div class="set"><span class="ic">${ic(I.qr)}</span><label>Club ${l} QR<small>${D.club['qr_' + k] ? 'Set. Members pay here to join' : 'Not set. Upload the QR from the ' + l + ' app'}</small></label><div class="sbtns">${D.club['qr_' + k] ? `<button class="btn sm ghost tap" data-a="qrDel" data-v="${k}" aria-label="Remove ${l} QR">×</button>` : ''}<label class="btn sm tap" style="cursor:pointer">${D.club['qr_' + k] ? 'Change' : 'Upload'}<input type="file" accept="image/*" hidden data-c="qrUp" data-m="${k}"></label></div></div>`).join('') : ''}
-   ${D.owner ? `<div class="set"><span class="ic">${ic(I.cam)}</span><label>Club court photo<small>${D.club.court_photo ? 'Set. Used faintly on every award card' : 'Not set yet. Used faintly on every award card'}</small></label><label class="btn sm tap" style="cursor:pointer">${D.club.court_photo ? 'Change' : 'Upload'}<input type="file" accept="image/*" hidden data-c="courtPhoto"></label></div>` : ''}
+   ${D.owner ? `<div class="set"><span class="ic">${ic(I.cam)}</span><label>Club court photo<small>${D.club.court_photo ? 'Set. Award cards, and Home when a location has no photo' : 'Not set. Used on award cards, and on Home when a location has no photo'}</small></label><label class="btn sm tap" style="cursor:pointer">${D.club.court_photo ? 'Change' : 'Upload'}<input type="file" accept="image/*" hidden data-c="courtPhoto"></label></div>` : ''}
+   <div class="set"><span class="ic">${PIN.replace(/14/g, '22')}</span><label>Court locations<small>${(D.locs || []).length} saved · ${(D.locs || []).filter(l => l.photo).length} with photos</small></label><button class="btn sm tap" data-a="sheet" data-v="locs">Manage</button></div>
    <div class="set"><span class="ic">${ic(I.users)}</span><label>Members and admins<small>${D.players.filter(p => p.user_id).length} members · ${D.players.filter(p => !p.user_id).length} guests</small></label><button class="btn sm tap" data-a="sheet" data-v="members">Manage</button></div>
   </div>` : ''}
   <div class="shead"><h2>Account</h2></div><div class="settings glass">
@@ -589,7 +593,8 @@ function evHTML() {
   }
   const groups = e.divisions.length ? e.divisions : [{ name: null, cap: null }];
   const pendN = D.admin ? (D.regs || []).filter(r => r.event_id === e.id && r.status === 'pending').length : 0;
-  return `<div class="evhead"><div class="evdate"><small>${d.toLocaleString('en-PH', { month: 'short' })}</small><b>${d.getDate()}</b><small>${d.toLocaleString('en-PH', { weekday: 'short' })}</small></div><div><h2>${esc(e.name)}</h2><p>${d.toLocaleDateString('en-PH', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}</p></div></div>
+  const eph = locPhoto(e.location);
+  return `${eph ? `<div class="evban" style="background-image:url('${esc(eph)}')"></div>` : ''}<div class="evhead"><div class="evdate"><small>${d.toLocaleString('en-PH', { month: 'short' })}</small><b>${d.getDate()}</b><small>${d.toLocaleString('en-PH', { weekday: 'short' })}</small></div><div><h2>${esc(e.name)}</h2><p>${d.toLocaleDateString('en-PH', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}</p></div></div>
   <div class="evd glass">${e.location ? `<div class="r">${locLink(e.location)}</div>` : ''}<div class="r"><span>Fee</span><b>${feeTxt}</b></div>${e.reg_type !== 'none' ? `<div class="r"><span>Registration</span><b>${e.reg_type === 'pairs' ? 'Pairs' : 'Solo'}${open ? '' : ' · closed'}</b></div>` : ''}</div>
   ${e.info ? `<p class="podesc">${esc(e.info)}</p>` : ''}
   ${mine ? `<div class="goal ${mine.status === 'confirmed' ? '' : 'held'}" style="margin:12px 0"><div style="flex:1"><b>${mine.status === 'confirmed' ? 'You’re registered' : 'Registration pending'}</b><span>${mine.division ? esc(mine.division) + ' · ' : ''}${esc(entryName(mine))}${mine.status === 'pending' ? ' · waiting for payment check' : ''}</span></div>${mine.status === 'pending' || /^FREE-/.test(mine.ref) ? `<button class="btn sm ghost tap" data-a="evCancel" data-v="${mine.id}">Cancel</button>` : ''}</div>`
@@ -613,15 +618,15 @@ function evAdminHTML() {
 }
 function evDraft() {
   if (U.sheet?.k !== 'newEvent' || !$('#fN')) return;
-  U.sheet.d = { ...(U.sheet.d || {}), name: $('#fN').value, info: $('#fI').value, loc: $('#fL').value, date: $('#fD').value, fee: $('#fF').value, divs: $('#fDv')?.value ?? U.sheet.d?.divs ?? '' };
+  locKeep(); U.sheet.d = { ...(U.sheet.d || {}), name: $('#fN').value, info: $('#fI').value, date: $('#fD').value, fee: $('#fF').value, divs: $('#fDv')?.value ?? U.sheet.d?.divs ?? '' };
 }
 function evFormHTML() {
   const o = U.sheet, e = o.id ? D.events.find(x => x.id === o.id) : null;
   if (!o.d) o.d = { name: e?.name || '', info: e?.info || '', loc: e?.location || '', date: e?.starts_on || '', fee: String(e?.fee ?? 0), reg: e?.reg_type || 'none', per: e?.fee_per || 'player', divs: (e?.divisions || []).map(x => x.name + (x.cap ? ', ' + x.cap : '')).join('\n') };
-  const f = o.d;
+  const f = o.d; locInit(f.loc, true);
   return `<h2>${e ? 'Edit event' : 'Add an event'}</h2><p>Shows under Upcoming events.</p><div class="form">
   <label>Name<input id="fN" type="text" maxlength="60" value="${esc(f.name)}"></label>
-  <label>Location (optional)<input id="fL" type="text" maxlength="80" placeholder="e.g. Court One, Digos City" value="${esc(f.loc)}"></label>
+  <div class="fld" style="margin-top:0">Location (optional)<div id="locPick">${locPickHTML()}</div></div>
   <label>Details (optional)<textarea id="fI" maxlength="600" rows="3">${esc(f.info)}</textarea></label>
   <div class="row2"><label>Date<input id="fD" type="date" value="${f.date}"></label><label>Fee (₱)<input id="fF" type="number" min="0" value="${esc(f.fee)}"></label></div>
   <div class="fld">Registration<div class="chips kinds">${[['none', 'None'], ['solo', 'Solo'], ['pairs', 'Pairs']].map(([k, l]) => `<button aria-pressed="${f.reg === k}" data-a="evReg" data-v="${k}">${l}</button>`).join('')}</div>
@@ -738,7 +743,7 @@ function sheetHTML() {
     const e = s && s.ends_at ? new Date(s.ends_at) : null, t1 = e ? `${pad(e.getHours())}:${pad(e.getMinutes())}` : '22:00';
     return `<h2>${s ? 'Edit open play' : 'New open play'}</h2><p>${s ? 'Changes show on everyone’s phone right away.' : 'Players see it on Home as soon as you save.'}</p>
     <div class="form"><label>Title<input id="fTitle" type="text" maxlength="40" value="${esc(s ? s.title : 'Open play')}"></label>
-     <label>Location<input id="fVenue" type="text" maxlength="80" placeholder="e.g. Court One, Digos City" value="${esc(s ? (s.venue || '') : (D.club.venue || ''))}"></label>
+     ${(locInit(s ? s.venue : D.club.venue, false), '')}<div class="fld">Location<div id="locPick">${locPickHTML()}</div></div>
      <div class="row2"><label>Date<input id="fDay" type="date" value="${day}"></label><label>Courts<input id="fCourts" type="number" min="1" max="6" value="${s ? s.state.nc : 4}"></label></div>
      <div class="row2"><label>Starts<input id="fT0" type="time" value="${t0}"></label><label>Ends<input id="fT1" type="time" value="${t1}"></label></div>
      <div class="row2"><label>Fee (₱)<input id="fFee" type="number" min="0" value="${s ? s.fee : 150}"></label><label>Slots<input id="fCap" type="number" min="1" value="${s ? s.cap : 32}"></label></div></div>
@@ -761,6 +766,7 @@ function sheetHTML() {
   if (k === 'ev') return evHTML();
   if (k === 'evAdmin') return evAdminHTML();
   if (k === 'newEvent') return evFormHTML();
+  if (k === 'locs') return locsHTML();
   return '';
 }
 function memberRows() {
@@ -875,6 +881,70 @@ async function mutate(fn, sid) {
   }
   toast('Someone else is updating. Try again.'); return false;
 }
+// ---------- court locations ----------
+function locInit(cur, opt) {
+  const o = U.sheet; if (o.loc) return o.loc;
+  const L = locOf(cur);
+  o.loc = cur ? (L ? { pick: L.name } : { pick: '__o', other: cur }) : { pick: opt ? '' : ((D.locs || [])[0]?.name || '__o'), other: '' };
+  o.loc.opt = opt; return o.loc;
+}
+function locKeep() { const s = U.sheet?.loc, i = $('#locOther'); if (s && i) s.other = i.value; }
+function locPickHTML() {
+  const s = U.sheet.loc, L = D.locs || [], cur = s.pick !== '__o' ? locOf(s.pick) : null;
+  const tile = (v, label, img) => `<button type="button" class="lpk tap" aria-pressed="${s.pick === v}" data-a="locPick" data-v="${esc(v)}">${img ? `<i style="background-image:url('${esc(img)}')"></i>` : `<i class="np">${v === '__o' ? '+' : v === '' ? '–' : PIN}</i>`}<span>${esc(label)}</span></button>`;
+  return `<div class="lpks">${s.opt ? tile('', 'None') : ''}${L.map(l => tile(l.name, l.name, l.photo)).join('')}${tile('__o', 'Other')}</div>
+  ${s.pick === '__o' ? `<div class="lother"><input id="locOther" type="text" maxlength="80" autocomplete="off" placeholder="Type the place, e.g. Court One, Digos City" value="${esc(s.other || '')}">
+   <label class="gpick lphoto tap">${s.prev ? `<img src="${s.prev}" alt="Location photo"><span class="lchg">Change photo</span>` : `${ic(I.cam)}<b>Add location photo</b><span>Optional. You’ll crop it to fit the card.</span>`}<input type="file" accept="image/*" hidden data-c="locPhoto"></label>
+   <small>It’s saved to your locations, so next time you can just tap it.</small></div>`
+  : cur && !cur.photo && D.admin ? `<label class="lnk tap lnoph">+ Add a photo for ${esc(cur.name)}<input type="file" accept="image/*" hidden data-c="locSetPhoto" data-m="${cur.id}"></label>` : ''}`;
+}
+function locRefresh() { const el = $('#locPick'); if (el && U.sheet?.loc) { locKeep(); el.innerHTML = locPickHTML(); } if (U.sheet?.k === 'locs') sheetRerender(); }
+async function locResolve() {
+  const s = U.sheet?.loc; if (!s) return null; locKeep();
+  if (s.pick !== '__o') return s.pick || null;
+  const name = (s.other || '').trim(); if (!name) return null;
+  const L = locOf(name); let photo = null;
+  if (s.blob) photo = await uploadPhoto(s.blob, `${D.user.id}/loc-${Date.now()}.jpg`, 1600);
+  if (L) { if (photo) { const { error } = await sb.from('locations').update({ photo }).eq('id', L.id); if (error) throw error; } return L.name; }
+  const { error } = await sb.from('locations').insert({ name, photo });
+  if (error && !/duplicate|unique/i.test(error.message)) throw error;
+  return name;
+}
+function locsHTML() {
+  const L = D.locs || [];
+  return `<h2>Court <span class="ser">locations</span></h2><p>Pick these when you create an open play or event. A location’s photo shows behind the open play card on Home.</p>
+  <div class="list">${L.map(l => `<div class="qrow glass lrow"><span class="lth"${l.photo ? ` style="background-image:url('${esc(l.photo)}')"` : ''}>${l.photo ? '' : PIN}</span><div class="tx"><b>${esc(l.name)}</b><span>${l.photo ? 'Photo set' : 'No photo yet'}</span></div><label class="btn sm tap" style="cursor:pointer">${l.photo ? 'Change' : 'Photo'}<input type="file" accept="image/*" hidden data-c="locSetPhoto" data-m="${l.id}"></label><button class="btn sm ghost tap" data-a="locDel" data-v="${l.id}" aria-label="Remove ${esc(l.name)}">×</button></div>`).join('') || '<p class="sub">No locations yet.</p>'}</div>
+  <div class="form" style="margin-top:14px"><label>Add a location<input id="locNew" type="text" maxlength="80" autocomplete="off" placeholder="e.g. Court One, Digos City"></label></div>
+  <p class="err" id="err"></p><button class="btn wide tap" data-a="locAdd">Add location</button><button class="btn wide ghost tap" data-a="close">Done</button>`;
+}
+async function openLocCrop(file, cb) {
+  const u = URL.createObjectURL(file), im = new Image();
+  const ok = await new Promise(r => { im.onload = () => r(true); im.onerror = () => r(false); im.src = u; });
+  if (!ok || !im.width) { URL.revokeObjectURL(u); toast('That file couldn’t be read as an image'); return; }
+  $('#cropov')?.remove();
+  const el = document.createElement('div'); el.className = 'cropov'; el.id = 'cropov'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Crop location photo');
+  el.innerHTML = `<div class="cpanel"><button class="shx tap" data-a="cropCancel" aria-label="Close"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+   <h2>Fit the <span class="ser">photo</span></h2><p>Drag to move. Pinch or use the slider to zoom. The frame is what shows on the card.</p>
+   <div class="chips kinds casp">${[['16/9', '16:9 Wide'], ['5/4', '5:4']].map(([v, l], i) => `<button aria-pressed="${!i}" data-a="cropAsp" data-v="${v}">${l}</button>`).join('')}</div>
+   <div class="crop wide" id="crop" style="aspect-ratio:16/9"><img id="cropImg" alt="" draggable="false"><i class="cframe"></i></div>
+   <input id="zoom" type="range" min="1" max="4" step="0.01" value="1" aria-label="Zoom">
+   <button class="btn wide tap" id="saveBtn" data-a="saveCrop">Use this photo</button><button class="btn wide ghost tap" data-a="cropCancel">Cancel</button></div>`;
+  document.body.append(el); document.documentElement.classList.add('lock');
+  $('#cropImg').src = u;
+  CR = { im, u, pts: new Map(), target: { loc: true, cb } };
+  cropFit();
+  const box = $('#crop');
+  box.addEventListener('pointerdown', cropDown); box.addEventListener('pointermove', cropMove);
+  ['pointerup', 'pointercancel', 'pointerleave'].forEach(t => box.addEventListener(t, cropUp));
+  box.addEventListener('wheel', e => { e.preventDefault(); cropZoom(CR.z * (e.deltaY < 0 ? 1.08 : 1 / 1.08), e.offsetX, e.offsetY); }, { passive: false });
+  $('#zoom').addEventListener('input', e => cropZoom(+e.target.value, CR.W / 2, CR.H / 2));
+}
+function cropFit() {
+  const box = $('#crop'), c = CR; c.W = box.clientWidth; c.H = box.clientHeight;
+  c.base = Math.max(c.W / c.im.width, c.H / c.im.height); c.z = 1;
+  c.x = (c.W - c.im.width * c.base) / 2; c.y = (c.H - c.im.height * c.base) / 2; cropApply();
+}
+function cropClose() { const el = $('#cropov'); if (CR?.u) URL.revokeObjectURL(CR.u); CR = null; el?.remove(); if (!U.sheet && !$('#chatv')) document.documentElement.classList.remove('lock'); }
 // ---------- photo crop ----------
 let CR = null;
 async function openCrop(file, target) {
@@ -884,17 +954,17 @@ async function openCrop(file, target) {
   openSheet({ k: 'crop' });
   const box = $('#crop'), el = $('#cropImg'); el.src = u;
   const W = box.clientWidth, base = W / Math.min(im.width, im.height);
-  CR = { im, u, W, base, z: 1, x: 0, y: 0, pts: new Map(), target };
+  CR = { im, u, W, H: W, base, z: 1, x: 0, y: 0, pts: new Map(), target };
   if (target) { const h = $('.sheet h2'); if (h) h.innerHTML = 'Adjust the group <span class="ser">photo</span>'; }
   const s = base; CR.x = (W - im.width * s) / 2; CR.y = (W - im.height * s) / 2; cropApply();
   box.addEventListener('pointerdown', cropDown); box.addEventListener('pointermove', cropMove);
   ['pointerup', 'pointercancel', 'pointerleave'].forEach(t => box.addEventListener(t, cropUp));
   box.addEventListener('wheel', e => { e.preventDefault(); cropZoom(CR.z * (e.deltaY < 0 ? 1.08 : 1 / 1.08), e.offsetX, e.offsetY); }, { passive: false });
-  $('#zoom').addEventListener('input', e => cropZoom(+e.target.value, CR.W / 2, CR.W / 2));
+  $('#zoom').addEventListener('input', e => cropZoom(+e.target.value, CR.W / 2, CR.H / 2));
 }
 function cropApply() {
   const c = CR, s = c.base * c.z, w = c.im.width * s, h = c.im.height * s;
-  c.x = Math.min(0, Math.max(c.W - w, c.x)); c.y = Math.min(0, Math.max(c.W - h, c.y));
+  c.x = Math.min(0, Math.max(c.W - w, c.x)); c.y = Math.min(0, Math.max((c.H || c.W) - h, c.y));
   $('#cropImg').style.transform = `translate(${c.x}px,${c.y}px) scale(${s})`;
   const zr = $('#zoom'); if (zr && +zr.value !== c.z) zr.value = c.z;
 }
@@ -915,6 +985,13 @@ function cropMove(e) {
 }
 function cropUp(e) { if (CR) CR.pts.delete(e.pointerId); }
 async function saveCrop() {
+  if (CR?.target?.loc) {
+    const c = CR, s = c.base * c.z, Wz = 1600, Hz = Math.round(Wz * c.H / c.W), cv = document.createElement('canvas'); cv.width = Wz; cv.height = Hz;
+    const ctx = cv.getContext('2d'); ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(c.im, -c.x / s, -c.y / s, c.W / s, c.H / s, 0, 0, Wz, Hz);
+    const blob = await new Promise(r => cv.toBlob(r, 'image/jpeg', .86)), cb = c.target.cb;
+    cropClose(); await cb(blob); return;
+  }
   const c = CR, s = c.base * c.z, Z = 1080, cv = document.createElement('canvas'); cv.width = cv.height = Z;
   const ctx = cv.getContext('2d'); ctx.imageSmoothingQuality = 'high';
   ctx.drawImage(c.im, -c.x / s, -c.y / s, c.W / s, c.W / s, 0, 0, Z, Z);
@@ -1314,10 +1391,25 @@ const act = {
     if (error) return toast(error.message, true);
     await loadAll(); update(false); toast('Open play deleted', false);
   },
+  locPick: v => { locKeep(); U.sheet.loc.pick = v; locRefresh(); if (v === '__o') setTimeout(() => { if (!matchMedia('(pointer: coarse)').matches) $('#locOther')?.focus(); }, 0); },
+  cropAsp: (v, b) => { document.querySelectorAll('.casp button').forEach(x => x.setAttribute('aria-pressed', x === b)); $('#crop').style.aspectRatio = v; cropFit(); },
+  cropCancel: () => cropClose(),
+  locAdd: async () => {
+    const n = ($('#locNew')?.value || '').trim(); if (!n) return err('Type the location name.');
+    if (locOf(n)) return err('That location is already saved.');
+    const { error } = await sb.from('locations').insert({ name: n }); if (error) return err(error.message);
+    await loadAll(); sheetRerender(); toast('Location added. Add a photo next', false);
+  },
+  locDel: async v => {
+    const l = (D.locs || []).find(x => x.id === +v); if (!l) return;
+    if (!confirm(`Remove “${l.name}” from your locations?\n\nOpen plays and events already set there keep the location name, but its photo won’t show anymore.`)) return;
+    const { error } = await sb.from('locations').delete().eq('id', l.id); if (error) return toast(error.message, true);
+    await loadAll(); sheetRerender(); update(false); toast('Location removed', false);
+  },
   samePl: (v, b) => { U.samePl = !U.samePl; b.setAttribute('aria-checked', U.samePl); },
   saveSession: async () => {
-    const venue = ($('#fVenue')?.value || '').trim() || null;
-    if (!venue) return err('Add the location so players know where to go.');
+    let venue; try { venue = await locResolve(); } catch (x) { return err('Couldn’t save the location: ' + (x.message || x)); }
+    if (!venue) return err('Pick or type the location so players know where to go.');
     const title = $('#fTitle').value.trim() || 'Open play', day = $('#fDay').value, t0 = $('#fT0').value, t1 = $('#fT1').value;
     const nc = Math.max(1, Math.min(6, parseInt($('#fCourts').value, 10) || 4)), fee = Math.max(0, parseInt($('#fFee').value, 10) || 0), cap = Math.max(1, parseInt($('#fCap').value, 10) || 32);
     if (!day || !t0) return err('Pick a date and start time.');
@@ -1358,6 +1450,7 @@ const act = {
   delAnn: async v => { if (!confirm('Delete this update?')) return; const { error } = await sb.from('announcements').delete().eq('id', +v); if (error) return toast(error.message); await loadAll(); update(false); },
   saveEvent: async () => {
     evDraft(); const f = U.sheet.d, n = f.name.trim(), d = f.date; if (!n || !d) return err('Add a name and date.');
+    try { f.loc = (await locResolve()) || ''; } catch (x) { return err('Couldn’t save the location: ' + (x.message || x)); }
     const divisions = f.reg === 'none' ? [] : f.divs.split('\n').map(l => l.trim()).filter(Boolean).map(l => { const m = l.match(/^(.*?)(?:\s*[,|]\s*(\d+))?$/); return { name: m[1].trim().slice(0, 40), cap: m[2] ? +m[2] : null }; }).filter(x => x.name);
     const row = { name: n, info: f.info.trim() || null, location: f.loc.trim() || null, starts_on: d, fee: Math.max(0, parseInt(f.fee, 10) || 0), reg_type: f.reg, fee_per: f.per, divisions };
     const { error } = U.sheet.id ? await sb.from('events').update(row).eq('id', U.sheet.id) : await sb.from('events').insert(row);
@@ -1510,6 +1603,21 @@ document.addEventListener('change', async e => {
       await loadAll(); render(false); toast(payName(m) + ' QR saved', false);
     } catch (x) { toast('Couldn’t save the QR: ' + (x.message || x), true); }
   }
+  if (c === 'locPhoto') {
+    const f = e.target.files && e.target.files[0]; e.target.value = ''; if (!f) return;
+    await openLocCrop(f, blob => { const s = U.sheet?.loc; if (!s) return; locKeep(); if (s.prev) URL.revokeObjectURL(s.prev); s.blob = blob; s.prev = URL.createObjectURL(blob); locRefresh(); });
+  }
+  if (c === 'locSetPhoto') {
+    const f = e.target.files && e.target.files[0], id = +e.target.dataset.m; e.target.value = ''; if (!f) return;
+    await openLocCrop(f, async blob => {
+      toast('Uploading location photo…', false);
+      try {
+        const url = await uploadPhoto(blob, `${D.user.id}/loc-${id}-${Date.now()}.jpg`, 1600);
+        const { error } = await sb.from('locations').update({ photo: url }).eq('id', id); if (error) throw error;
+        await loadAll(); locRefresh(); update(false); toast('Location photo saved', false);
+      } catch (x) { toast('Couldn’t save the photo: ' + (x.message || x), true); }
+    });
+  }
   if (c === 'courtPhoto') {
     const f = e.target.files && e.target.files[0]; e.target.value = ''; if (!f) return;
     toast('Uploading court photo…');
@@ -1522,7 +1630,7 @@ document.addEventListener('change', async e => {
   }
 });
 document.addEventListener('keydown', e => {
-  if (e.key === 'Escape') { if ($('#story').innerHTML) { $('#story').innerHTML = ''; return; } if (U.sheet) closeSheet(); }
+  if (e.key === 'Escape') { if ($('#cropov')) { cropClose(); return; } if ($('#story').innerHTML) { $('#story').innerHTML = ''; return; } if (U.sheet) closeSheet(); }
   if (e.key === 'Enter' && U.sheet?.k === 'win') act.saveScore();
 });
 
