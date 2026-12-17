@@ -21,13 +21,53 @@ async function vapid() {
   return { pub: pub!, priv: priv! };
 }
 
+// Send one notification to a list of users
+async function pushTo(users: string[], title: string, body: string, tag: string, url: string, urgent = false) {
+  if (!users.length) return 0;
+  const { data: subs } = await db.from('push_subscriptions').select('*').in('user_id', users);
+  const k = await vapid();
+  webpush.setVapidDetails('mailto:insideoutpickleclub@gmail.com', k.pub, k.priv);
+  let sent = 0;
+  await Promise.all((subs || []).map(async s => {
+    try {
+      await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } },
+        JSON.stringify({ title, body, tag, url }), { TTL: 60 * 60 * 24, urgency: urgent ? 'high' : 'normal' });
+      sent++;
+    } catch (e) {
+      const code = (e as { statusCode?: number }).statusCode;
+      if (code === 404 || code === 410) await db.from('push_subscriptions').delete().eq('endpoint', s.endpoint);
+    }
+  }));
+  return sent;
+}
+
+// Payment proofs: new one -> all admins; confirmed/rejected -> the member
+async function claimPush(id: string, event: string) {
+  const { data: c } = await db.from('pay_claims').select('*').eq('id', id).maybeSingle();
+  if (!c) return json({ skipped: true });
+  const { data: p } = await db.from('players').select('name').eq('id', c.player_id).maybeSingle();
+  const who = p?.name || 'A member', how = c.method === 'maya' ? 'Maya' : 'GCash';
+  let sent = 0;
+  if (event === 'new') {
+    const admins = ((await db.from('admins').select('user_id')).data || []).map(r => r.user_id).filter(u => u !== c.user_id);
+    sent = await pushTo(admins, 'Payment to confirm', `${who} paid ₱${c.amount} via ${how} · Ref ${c.ref}`, 'claim-' + c.id, '/?pay=review', true);
+  } else if (event === 'confirmed') {
+    sent = await pushTo([c.user_id], 'You’re in! 🎉', 'Your payment was confirmed. You’re in the queue.', 'claim-' + c.id, '/');
+  } else if (event === 'rejected') {
+    sent = await pushTo([c.user_id], 'Payment not confirmed', c.reason ? `Reason: ${c.reason}. Tap to try again.` : 'Tap to see why and try again.', 'claim-' + c.id, '/');
+  }
+  return json({ sent });
+}
+
 Deno.serve(async req => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
   if (req.method === 'GET') return json({ publicKey: (await vapid()).pub });
 
   const secret = await setting('push_hook_secret');
   if (!secret || req.headers.get('x-hook-secret') !== secret) return json({ error: 'unauthorized' }, 401);
-  const { message_id } = await req.json();
+  const payload = await req.json();
+  if (payload.claim_id) return claimPush(payload.claim_id, payload.event);
+  const { message_id } = payload;
 
   const { data: m } = await db.from('messages').select('*').eq('id', message_id).maybeSingle();
   if (!m || m.deleted_for_all) return json({ skipped: true });

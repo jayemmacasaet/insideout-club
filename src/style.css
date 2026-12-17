@@ -655,3 +655,27 @@ html.lock,html.lock body{overflow:hidden;overscroll-behavior:none;height:100%}
 .spin{width:30px;height:30px;border-radius:50%;border:3px solid var(--line,rgba(0,0,0,.12));border-top-color:var(--acc);animation:spin .8s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
 .sheet .row2 .btn{width:100%;justify-content:center}
+
+/* Manual GCash/Maya payments */
+.goal.held{background:var(--glass2);color:var(--ink)}
+.goal.held span{color:var(--mute)}
+.mtog{display:flex;justify-content:center;margin:4px 0 0}
+.fld{display:block;font-size:13px;font-weight:600;color:var(--mute);margin-top:12px}
+.fld input{display:block;width:100%;margin-top:6px}
+.proofpick{display:grid;place-items:center;margin-top:6px;min-height:84px;border-radius:16px;border:1.5px dashed var(--faint);cursor:pointer;overflow:hidden;color:var(--ink)}
+.proofpick img{display:block;max-height:220px;width:auto;max-width:100%}
+.claim{display:flex;align-items:center;gap:12px;padding:12px;border-radius:20px}
+.claim .tx{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.claim .tx b{font-size:15px}.claim .tx span{font-size:12.5px;color:var(--mute)}
+.claim .ref{font-family:ui-monospace,Menlo,monospace;letter-spacing:.02em;color:var(--ink)!important;overflow-wrap:anywhere}
+.claim .cbtns{display:flex;flex-direction:column;gap:6px}
+.pthumb{width:48px;height:64px;border-radius:10px;overflow:hidden;flex:none;padding:0;border:0;background:var(--glass2)}
+.pthumb img{width:100%;height:100%;object-fit:cover;display:block}
+.proofbig img{display:block;width:100%;height:auto;border-radius:14px}
+.rchips{flex-wrap:wrap;margin-top:6px}
+.fld input{font-size:16px;padding:12px 14px;border-radius:14px;border:1px solid var(--hair);background:var(--field);color:var(--ink);font-weight:500}
+
+.fld input[type=file]{display:none}
+.sbtns{display:flex;gap:6px;flex:none;align-items:center}
+.rchips{background:none;gap:8px;padding:0}
+.rchips button{background:var(--glass2)}
