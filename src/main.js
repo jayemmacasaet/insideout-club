@@ -51,6 +51,7 @@ const MODE_IC = { fcfs: I.queue, skill: I.target, balanced: I.scale, wvl: I.swap
 
 // ---------- data ----------
 const D = { owner: false, admins: [], emails: {}, user: null, me: null, admin: false, players: [], pm: {}, session: null, games: [], ann: [], events: [], club: {} };
+const START_URL = location.href; // remember the link the app was opened with (notifications)
 const U = { more: {}, tab: 'home', stab: 'night', sheet: null, flash: null, busy: false, booted: false, asMember: (() => { try { return !!sessionStorage.getItem('asMember'); } catch (x) { return false; } })() };
 // Opened from a notification: jump to the right tab
 try { const t = new URLSearchParams(location.search).get('tab'); if (['home', 'courts', 'stand', 'awards'].includes(t)) U.tab = t; } catch (_) {}
@@ -738,6 +739,16 @@ function openLink(link) {
   if (!link) return;
   if (link.startsWith('tab:')) { const t = link.slice(4); if (U.sheet) closeSheet(); if (TABS.includes(t) || t === 'me') { U.tab = t; render(true); window.scrollTo(0, 0); } return; }
   if (link.startsWith('ann:') && !D.ann.some(a => a.id === +link.slice(4))) return toast('That update was removed', false);
+  if (link.startsWith('claim:')) {
+    const id = link.slice(6), c = (D.allClaims || []).find(x => x.id === id);
+    if (U.sheet) { U.sheet = null; $('#layer').innerHTML = ''; }
+    U.tab = 'home';
+    if (!c || c.status !== 'pending') { render(false); return toast(c ? (c.status === 'confirmed' ? 'Already confirmed' : 'Already rejected') : 'That payment was already handled', false); }
+    if (c.session_id !== D.session?.id) { U.sched = 'all'; U.more.sched = true; }
+    render(false);
+    setTimeout(() => { const el = document.querySelector(`[data-pid="${id}"]`); if (!el) return; el.scrollIntoView({ behavior: RM ? 'auto' : 'smooth', block: 'center' }); el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash'); }, 120);
+    return;
+  }
   if (U.tab !== 'home') { U.tab = 'home'; render(false); }
   act.sheet(link);
 }
@@ -765,7 +776,7 @@ function annHTML() {
 const claimsFor = sid => D.admin ? (D.allClaims || []).filter(c => c.session_id === sid && c.status === 'pending') : [];
 const pthumb = id => D.proofUrl[id] ? `<button class="pthumb tap" data-a="proof" data-v="${id}" aria-label="View screenshot"><img src="${D.proofUrl[id]}" alt=""></button>` : '<span class="pthumb"></span>';
 function payRow({ id, name, amount, method, at, ref, ok, no, sub }) {
-  return `<div class="prow">${pthumb(id)}<div class="tx"><b>${esc(name)}</b><span>${peso(amount)} · ${payName(method)} · ${ago(at)}${sub ? ' · ' + esc(sub) : ''}</span><span class="ref">Ref ${esc(ref)}</span></div>
+  return `<div class="prow" data-pid="${id}">${pthumb(id)}<div class="tx"><b>${esc(name)}</b><span>${peso(amount)} · ${payName(method)} · ${ago(at)}${sub ? ' · ' + esc(sub) : ''}</span><span class="ref">Ref ${esc(ref)}</span></div>
     <div class="cbtns">${ok}${no}</div></div>`;
 }
 function pendBox(L, big) {
@@ -1995,9 +2006,9 @@ function loginScreen(msg) {
 function openFromUrl(u) {
   try {
     const op = new URL(u, location.origin).searchParams.get('open');
-    if (op) { history.replaceState(null, '', '/'); (D.notifs || []).filter(n => n.link === op && !n.read_at).forEach(n => { n.read_at = new Date().toISOString(); sb.from('notifications').update({ read_at: n.read_at }).eq('id', n.id).then(() => {}); }); nBadge(); return openLink(op); }
+    if (op) { window.history.replaceState(null, '', '/'); (D.notifs || []).filter(n => n.link === op && !n.read_at).forEach(n => { n.read_at = new Date().toISOString(); sb.from('notifications').update({ read_at: n.read_at }).eq('id', n.id).then(() => {}); }); nBadge(); return openLink(op); }
     const cid = new URL(u, location.origin).searchParams.get('chat'); if (!cid || !chat) return;
-    history.replaceState(null, '', '/');
+    window.history.replaceState(null, '', '/');
     if (chat.isOpen()) chat.close();
     setTimeout(() => { if (U.tab !== 'chat') { U.tab = 'chat'; render(false); } chat.open(cid); }, chat.isOpen() ? 350 : 0);
   } catch (e) { }
@@ -2027,7 +2038,7 @@ async function boot(session) {
     });
     ch.subscribe();
     chat = createChat({ sb, D, U, P, av, esc, toast, $, RM, ic, I, render, openCrop });
-    chat.subscribe(); chat.loadList().then(() => { if (U.tab === 'chat') render(false); openFromUrl(location.href); });
+    chat.subscribe(); chat.loadList().then(() => { if (U.tab === 'chat') render(false); openFromUrl(START_URL); }).catch(() => openFromUrl(START_URL));
     registerSW().then(() => syncPush(sb)); pushIsOn().then(on => { U.pushOn = on; });
     navigator.serviceWorker?.addEventListener('message', e => { if (e.data && e.data.type === 'open') openFromUrl(e.data.url); });
   } else render(false);

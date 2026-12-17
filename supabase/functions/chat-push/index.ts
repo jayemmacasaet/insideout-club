@@ -53,7 +53,7 @@ async function claimPush(id: string, event: string) {
   let sent = 0;
   if (event === 'new') {
     const admins = ((await db.from('admins').select('user_id')).data || []).map(r => r.user_id).filter(u => u !== c.user_id);
-    sent = await pushTo(admins, 'Payment to confirm', `${who} paid ₱${c.amount} via ${how} · Ref ${c.ref}`, 'claim-' + c.id, '/?pay=review', true, 'tab:home', 'pay');
+    sent = await pushTo(admins, 'Payment to confirm', `${who} paid ₱${c.amount} via ${how} · Ref ${c.ref}`, 'claim-' + c.id, '/?pay=review', true, 'claim:' + c.id, 'pay');
   } else if (event === 'confirmed') {
     sent = await pushTo([c.user_id], 'You’re in! 🎉', 'Your payment was confirmed. You’re in the queue.', 'claim-' + c.id, '/', false, 'tab:home', 'pay');
   } else if (event === 'rejected') {
