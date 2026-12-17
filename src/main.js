@@ -643,8 +643,10 @@ function upcomingHTML() {
     const pend = (D.allClaims || []).filter(k => k.session_id === x.id && k.status === 'pending').length;
     const mine = joined ? '<span class="pill ok">You’re in</span>' : c && c.status === 'pending' ? '<span class="pill">Spot held</span>'
       : x.fee > 0 && can && n + pend < x.cap ? `<button class="btn sm tap" data-a="sheet" data-v="mpay:${x.id}">Pay ${peso(x.fee)}</button>` : n + pend >= x.cap ? '<span class="pill">Full</span>' : '';
-    return `<div class="up glass"><div class="ic"><b>${d.getDate()}</b><small>${d.toLocaleString('en-PH', { month: 'short' })}</small></div>
-      <div class="tx"><b>${esc(x.title)}</b><span>${fmtDate(x.starts_at, { weekday: 'short', hour: 'numeric', minute: '2-digit' })}</span>${x.venue ? `<span>${locLink(x.venue)}</span>` : ''}<button class="lnk tap" data-a="sheet" data-v="roster:${x.id}">${n}/${x.cap} joined · see players ›</button><span>${x.fee ? peso(x.fee) : 'Free'}</span></div>
+    const tm = o => fmtDate(o, { hour: 'numeric', minute: '2-digit' });
+    return `<div class="item glass evc upc"><div class="ic evday"><small>${d.toLocaleString('en-PH', { month: 'short' })}</small><b>${d.getDate()}</b><small>${d.toLocaleString('en-PH', { weekday: 'short' })}</small></div>
+      <div class="tx"><b>${esc(x.title)}</b><span class="utm"><svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>${tm(x.starts_at)}${x.ends_at ? ' – ' + tm(x.ends_at) : ''}</span>${x.venue ? `<span>${locLink(x.venue)}</span>` : ''}<span><button class="lnk tap" data-a="sheet" data-v="roster:${x.id}">${n}/${x.cap} joined · see players ›</button></span></div>
+      <span class="pill ok">${x.fee ? peso(x.fee) : 'Free'}</span>
       <div class="ua">${mine}${D.admin ? `<button class="btn sm ghost tap" data-a="sheet" data-v="newSession:${x.id}">Edit</button><button class="x tap" data-a="delSess" data-v="${x.id}" aria-label="Delete this open play">×</button>` : ''}</div></div>`; }).join('')}</div>`;
 }
 function manualPayCard(s) {

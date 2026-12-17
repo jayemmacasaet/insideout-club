@@ -902,3 +902,11 @@ button.mlog{cursor:pointer}
 .btn.ghost.loading::before,.btn.sm.loading::before{border-color:color-mix(in srgb,var(--ink) 22%,transparent);border-top-color:var(--ink)}
 .btn.sm.loading::before{width:16px;height:16px;border-width:2px}
 .btn:not(.ghost).loading::before{border-color:color-mix(in srgb,var(--on) 25%,transparent);border-top-color:var(--on)}
+/* Coming up open plays: same look as event cards */
+.upc{flex-wrap:wrap;cursor:default}
+.upc .tx{flex:1}
+.upc .tx .utm{display:inline-flex!important;align-items:center;gap:4px;font-size:12.5px;font-weight:500;color:var(--mute)}
+.upc .tx .lnk{font-size:11.5px;margin-top:1px}
+.upc .pill{flex:none}
+.upc .ua{flex-basis:100%;display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding-left:70px}
+.upc .ua:empty{display:none}
