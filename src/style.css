@@ -843,3 +843,9 @@ button.mlog{cursor:pointer}
 .evdate{flex:none;width:70px;height:80px;border-radius:18px;background:var(--acc);color:var(--on);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px}
 .evdate b{font-size:32px;font-weight:800;line-height:1}.evdate small{font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;opacity:.85}
 .evhead h2{font-size:21px;line-height:1.15}
+/* Tighter lines on event cards */
+.evc .tx{gap:2px}
+.evc .tx b{line-height:1.2;margin-bottom:2px}
+.evc .tx > span{line-height:1.3}
+.item .ic.evday{gap:0}
+.item .ic.evday b{margin:1px 0}
