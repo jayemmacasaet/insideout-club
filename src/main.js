@@ -1066,7 +1066,7 @@ const act = {
     if (error) return toast(error.message);
     await loadAll(); await act.checkin(data.id);
   },
-  delg: async v => { const { error } = await sb.from('games').delete().eq('id', +v); if (error) return toast(error.message); await loadAll(); toast('Game deleted, standings updated'); update(false); },
+  delg: async v => { if (!confirm('Delete this game? Standings and ratings update right away.')) return; const { error } = await sb.from('games').delete().eq('id', +v); if (error) return toast(error.message); await loadAll(); toast('Game deleted, standings updated'); update(false); },
   scoreOpen: v => openSheet({ k: 'score', ci: +v }),
   winOpen: v => { const [ci, w] = v.split(':'); openSheet({ k: 'win', ci: +ci, w }); },
   saveScore: async () => {
@@ -1275,7 +1275,7 @@ const act = {
     } finally { b.classList.remove('loading'); }
   },
   saveAnn: async () => { const t = $('#fT').value.trim(); if (!t) return err('Add a headline.'); const { error } = await sb.from('announcements').insert({ title: t, body: $('#fB').value.trim() || null }); if (error) return err(error.message); await loadAll(); closeSheet(); toast('Update posted'); },
-  delAnn: async v => { const { error } = await sb.from('announcements').delete().eq('id', +v); if (error) return toast(error.message); await loadAll(); update(false); },
+  delAnn: async v => { if (!confirm('Delete this update?')) return; const { error } = await sb.from('announcements').delete().eq('id', +v); if (error) return toast(error.message); await loadAll(); update(false); },
   saveEvent: async () => { const n = $('#fN').value.trim(), d = $('#fD').value; if (!n || !d) return err('Add a name and date.'); const row = { name: n, info: $('#fI').value.trim() || null, location: ($('#fL')?.value || '').trim() || null, starts_on: d, fee: Math.max(0, parseInt($('#fF').value, 10) || 0) }; const { error } = U.sheet.id ? await sb.from('events').update(row).eq('id', U.sheet.id) : await sb.from('events').insert(row); if (error) return err(error.message); await loadAll(); closeSheet(); toast('Event added'); },
   delEvent: async v => { const e = D.events.find(x => x.id === +v); if (!confirm(`Delete “${e ? e.name : 'this event'}”?`)) return; if (U.sheet) closeSheet(); const { error } = await sb.from('events').delete().eq('id', +v); if (error) return toast(error.message); await loadAll(); update(false); },
   // profile
