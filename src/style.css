@@ -630,3 +630,8 @@ html.lock,html.lock body{overflow:hidden;overscroll-behavior:none;height:100%}
   .chatv{top:calc(77px + env(safe-area-inset-top));bottom:calc(108px + env(safe-area-inset-bottom));border-radius:0 0 0 24px}
   html.kb .chatv{top:var(--vvt,77px);bottom:auto;height:var(--vvh,auto)}
 }
+
+/* skill level: four options on their own row */
+.set.lvls{flex-wrap:wrap}
+.set.lvls .chips{flex-basis:100%;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin:2px 0 6px}
+.set.lvls .chips button{padding:8px 4px;font-size:13px;white-space:nowrap}

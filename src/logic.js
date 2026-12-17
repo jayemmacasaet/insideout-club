@@ -9,12 +9,13 @@ export const MODES = {
 };
 
 export const LEVELS = [
-  ['B', 'Beginner', 'New to the game or still learning the rules', 2.8],
-  ['I', 'Intermediate', 'Consistent rallies, dinks and third shots', 3.4],
-  ['A', 'Advanced', 'Strong resets, tournament experience', 4.1]
+  ['R', 'Rookie', 'Brand new, still learning the rules and scoring', 2.5],
+  ['N', 'Novice', 'Knows the rules, rallies are getting longer', 3.0],
+  ['I', 'Intermediate', 'Consistent rallies, dinks and third shots', 3.5],
+  ['A', 'Advanced', 'Strong resets and placement, tournament experience', 4.2]
 ];
 
-export const lvlOf = r => (r < 3.1 ? 'Beginner' : r < 3.75 ? 'Intermediate' : 'Advanced');
+export const lvlOf = r => (r < 2.75 ? 'Rookie' : r < 3.25 ? 'Novice' : r < 3.85 ? 'Intermediate' : 'Advanced');
 const DEFAULT_R = 3.2;
 
 function blank(r0) { return { w: 0, l: 0, pf: 0, pa: 0, g: 0, r: r0, r0 }; }
