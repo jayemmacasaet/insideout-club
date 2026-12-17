@@ -928,3 +928,8 @@ button.mlog{cursor:pointer}
 .hero.photo .hloc{margin-top:5px}
 :root:not([data-mode=dark]) .hero.photo::after{background:linear-gradient(180deg,rgba(255,255,255,0) 0%,rgba(255,255,255,.2) 40%,rgba(255,255,255,.82) 70%,#fff 100%)}
 .hero.photo::after{background:linear-gradient(180deg,rgba(0,0,0,0) 0%,rgba(0,0,0,.2) 45%,rgba(0,0,0,.8) 100%)}
+.lhelp{font-size:12.5px;margin:10px 0 4px}
+.lhelp b{color:var(--ink);font-weight:600}
+/* photo card: text block hugs the bottom-left, more photo above */
+.hero.photo{min-height:240px;justify-content:flex-end;padding:18px 88px 16px 18px}
+.hero.photo .play{right:16px;bottom:16px}

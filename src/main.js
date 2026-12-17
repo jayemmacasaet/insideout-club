@@ -148,8 +148,9 @@ function fmtDate(iso, opt) { return new Date(iso).toLocaleString('en-PH', opt); 
 const mapUrl = v => 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(v);
 const PIN = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>';
 const locOf = n => n ? (D.locs || []).find(l => l.name.trim().toLowerCase() === String(n).trim().toLowerCase()) : null;
+const MAPRX = /^https:\/\/(maps\.app\.goo\.gl\/|goo\.gl\/maps\/|(www\.)?google\.[a-z.]+\/maps|maps\.google\.[a-z.]+\/)/i;
 const locPhoto = n => locOf(n)?.photo || null;
-const locLink = v => v ? `<a class="loc tap" href="${mapUrl(v)}" target="_blank" rel="noopener" onclick="event.stopPropagation()">${PIN}<span>${esc(v)}</span></a>` : '';
+const locLink = v => v ? `<a class="loc tap" href="${esc(locOf(v)?.map_url || mapUrl(v))}" target="_blank" rel="noopener" onclick="event.stopPropagation()">${PIN}<span>${esc(v)}</span></a>` : '';
 function sessWhen(s) {
   const d = fmtDate(s.starts_at, { weekday: 'short', month: 'short', day: 'numeric' });
   const t = fmtDate(s.starts_at, { hour: 'numeric', minute: '2-digit' });
@@ -769,6 +770,7 @@ function sheetHTML() {
   if (k === 'evAdmin') return evAdminHTML();
   if (k === 'newEvent') return evFormHTML();
   if (k === 'locs') return locsHTML();
+  if (k === 'locEdit') return locEditHTML();
   return '';
 }
 function memberRows() {
@@ -890,14 +892,15 @@ function locInit(cur, opt) {
   o.loc = cur ? (L ? { pick: L.name } : { pick: '__o', other: cur }) : { pick: opt ? '' : ((D.locs || [])[0]?.name || '__o'), other: '' };
   o.loc.opt = opt; return o.loc;
 }
-function locKeep() { const s = U.sheet?.loc, i = $('#locOther'); if (s && i) s.other = i.value; }
+function locKeep() { const s = U.sheet?.loc, i = $('#locOther'), m = $('#locMap'); if (s && i) s.other = i.value; if (s && m) s.map = m.value; }
 function locPickHTML() {
   const s = U.sheet.loc, L = D.locs || [], cur = s.pick !== '__o' ? locOf(s.pick) : null;
   const tile = (v, label, img) => `<button type="button" class="lpk tap" aria-pressed="${s.pick === v}" data-a="locPick" data-v="${esc(v)}">${img ? `<i style="background-image:url('${esc(img)}')"></i>` : `<i class="np">${v === '__o' ? '+' : v === '' ? '–' : PIN}</i>`}<span>${esc(label)}</span></button>`;
   return `<div class="lpks">${s.opt ? tile('', 'None') : ''}${L.map(l => tile(l.name, l.name, l.photo)).join('')}${tile('__o', 'Other')}</div>
   ${s.pick === '__o' ? `<div class="lother"><input id="locOther" type="text" maxlength="80" autocomplete="off" placeholder="Type the place, e.g. Court One, Digos City" value="${esc(s.other || '')}">
    <label class="gpick lphoto tap">${s.prev ? `<img src="${s.prev}" alt="Location photo"><span class="lchg">Change photo</span>` : `${ic(I.cam)}<b>Add location photo</b><span>Optional. You’ll crop it to fit the card.</span>`}<input type="file" accept="image/*" hidden data-c="locPhoto"></label>
-   <small>It’s saved to your locations, so next time you can just tap it.</small></div>`
+   <input id="locMap" type="url" inputmode="url" autocomplete="off" placeholder="Google Maps link (optional)" value="${esc(s.map || '')}">
+   <small>Get the link in Google Maps: find the place, tap Share, then Copy link. It’s saved to your locations, so next time you can just tap it.</small></div>`
   : cur && !cur.photo && D.admin ? `<label class="lnk tap lnoph">+ Add a photo for ${esc(cur.name)}<input type="file" accept="image/*" hidden data-c="locSetPhoto" data-m="${cur.id}"></label>` : ''}`;
 }
 function locRefresh() { const el = $('#locPick'); if (el && U.sheet?.loc) { locKeep(); el.innerHTML = locPickHTML(); } if (U.sheet?.k === 'locs') sheetRerender(); }
@@ -905,20 +908,38 @@ async function locResolve() {
   const s = U.sheet?.loc; if (!s) return null; locKeep();
   if (s.pick !== '__o') return s.pick || null;
   const name = (s.other || '').trim(); if (!name) return null;
+  const map_url = (s.map || '').trim() || null;
+  if (map_url && !MAPRX.test(map_url)) throw new Error('That doesn’t look like a Google Maps link. In Maps, tap Share, then Copy link.');
   const L = locOf(name); let photo = null;
   if (s.blob) photo = await uploadPhoto(s.blob, `${D.user.id}/loc-${Date.now()}.jpg`, 1600);
-  if (L) { if (photo) { const { error } = await sb.from('locations').update({ photo }).eq('id', L.id); if (error) throw error; } return L.name; }
-  const { error } = await sb.from('locations').insert({ name, photo });
+  if (L) { const up = {}; if (photo) up.photo = photo; if (map_url) up.map_url = map_url; if (Object.keys(up).length) { const { error } = await sb.from('locations').update(up).eq('id', L.id); if (error) throw error; } return L.name; }
+  const { error } = await sb.from('locations').insert({ name, photo, map_url });
   if (error && !/duplicate|unique/i.test(error.message)) throw error;
   return name;
 }
 function locsHTML() {
   const L = D.locs || [];
-  return `<h2>Court <span class="ser">locations</span></h2><p>Pick these when you create an open play or event. A location’s photo shows behind the open play card on Home.</p>
-  <div class="list">${L.map(l => `<div class="qrow glass lrow"><span class="lth"${l.photo ? ` style="background-image:url('${esc(l.photo)}')"` : ''}>${l.photo ? '' : PIN}</span><div class="tx"><b>${esc(l.name)}</b><span>${l.photo ? 'Photo set' : 'No photo yet'}</span></div><label class="btn sm tap" style="cursor:pointer">${l.photo ? 'Change' : 'Photo'}<input type="file" accept="image/*" hidden data-c="locSetPhoto" data-m="${l.id}"></label><button class="btn sm ghost tap" data-a="locDel" data-v="${l.id}" aria-label="Remove ${esc(l.name)}">×</button></div>`).join('') || '<p class="sub">No locations yet.</p>'}</div>
-  <div class="form" style="margin-top:14px"><label>Add a location<input id="locNew" type="text" maxlength="80" autocomplete="off" placeholder="e.g. Court One, Digos City"></label></div>
-  <p class="err" id="err"></p><button class="btn wide tap" data-a="locAdd">Add location</button><button class="btn wide ghost tap" data-a="close">Done</button>`;
+  return `<h2>Court <span class="ser">locations</span></h2><p>Pick these when you create an open play or event. Tapping a location opens it in Google Maps, and its photo shows behind the open play card on Home.</p>
+  <div class="list">${L.map(l => `<div class="qrow glass lrow"><span class="lth"${l.photo ? ` style="background-image:url('${esc(l.photo)}')"` : ''}>${l.photo ? '' : PIN}</span><div class="tx"><b>${esc(l.name)}</b><span>${[l.photo ? 'Photo' : 'No photo', l.map_url ? 'Map pinned' : 'No map link'].join(' · ')}</span></div><button class="btn sm ghost tap" data-a="sheet" data-v="locEdit:${l.id}">Edit</button></div>`).join('') || '<p class="sub">No locations yet.</p>'}</div>
+  <button class="btn wide tap" data-a="sheet" data-v="locEdit:new" style="margin-top:14px">Add location</button><button class="btn wide ghost tap" data-a="close">Done</button>`;
 }
+function locEditHTML() {
+  const o = U.sheet, l = o.id ? (D.locs || []).find(x => x.id === o.id) : null;
+  if (!o.d) o.d = { name: l?.name || '', map: l?.map_url || '' };
+  return `<h2>${l ? 'Edit location' : 'Add a location'}</h2><p>${l ? 'Renaming updates the open plays and events already set here.' : 'Players see this when they join an open play or event.'}</p>
+  <div class="form"><label>Name<input id="leN" type="text" maxlength="80" autocomplete="off" placeholder="e.g. Court One, Digos City" value="${esc(o.d.name)}"></label>
+  <label>Google Maps link (optional)<input id="leM" type="url" inputmode="url" autocomplete="off" placeholder="https://maps.app.goo.gl/…" value="${esc(o.d.map)}"></label></div>
+  <p class="sub lhelp">In Google Maps, find the place, tap <b>Share</b>, then <b>Copy link</b> and paste it here. Without a link, tapping the location searches Maps for its name.</p>
+  ${o.d.map ? `<a class="lnk tap" href="${esc(o.d.map)}" target="_blank" rel="noopener">Test the link ›</a>` : ''}
+  <div class="fld">Photo<div id="lePh">${locEditPh()}</div></div>
+  <p class="err" id="err"></p><button class="btn wide tap" data-a="locSave">${l ? 'Save changes' : 'Add location'}</button>
+  ${l ? `<button class="btn wide ghost danger tap" data-a="locDel" data-v="${l.id}">Remove location</button>` : ''}<button class="btn wide ghost tap" data-a="sheet" data-v="locs">Back</button>`;
+}
+function locEditPh() {
+  const o = U.sheet, l = o.id ? (D.locs || []).find(x => x.id === o.id) : null, src = o.prev || l?.photo;
+  return `<label class="gpick lphoto tap" style="margin-top:6px">${src ? `<img src="${esc(src)}" alt="Location photo"><span class="lchg">Change photo</span>` : `${ic(I.cam)}<b>Add location photo</b><span>You’ll crop it to fit the card.</span>`}<input type="file" accept="image/*" hidden data-c="locEditPhoto"></label>`;
+}
+function locEditKeep() { const o = U.sheet; if (o?.k !== 'locEdit' || !$('#leN')) return; o.d = { name: $('#leN').value, map: $('#leM').value }; }
 async function openLocCrop(file, cb) {
   const u = URL.createObjectURL(file), im = new Image();
   const ok = await new Promise(r => { im.onload = () => r(true); im.onerror = () => r(false); im.src = u; });
@@ -1171,6 +1192,7 @@ const act = {
     if (v.startsWith('evAdmin:')) return openSheet({ k: 'evAdmin', id: +v.slice(8) });
     if (v.startsWith('evEdit:')) return openSheet({ k: 'newEvent', id: +v.slice(7) });
     if (v === 'newEvent') return openSheet({ k: 'newEvent' });
+    if (v.startsWith('locEdit:')) return openSheet({ k: 'locEdit', id: v === 'locEdit:new' ? null : +v.slice(8) });
     if (v.startsWith('roster:')) { U.rq = ''; return openSheet({ k: 'roster', sid: v.slice(7) }); }
     if (v.startsWith('mpay:')) return openSheet({ k: 'mpay', sid: v.slice(5) });
     if (v.startsWith('newSession:')) return openSheet({ k: 'newSession', sid: v.slice(11) });
@@ -1396,17 +1418,24 @@ const act = {
   locPick: v => { locKeep(); U.sheet.loc.pick = v; locRefresh(); if (v === '__o') setTimeout(() => { if (!matchMedia('(pointer: coarse)').matches) $('#locOther')?.focus(); }, 0); },
   cropAsp: (v, b) => { document.querySelectorAll('.casp button').forEach(x => x.setAttribute('aria-pressed', x === b)); $('#crop').style.aspectRatio = v; cropFit(); },
   cropCancel: () => cropClose(),
-  locAdd: async () => {
-    const n = ($('#locNew')?.value || '').trim(); if (!n) return err('Type the location name.');
-    if (locOf(n)) return err('That location is already saved.');
-    const { error } = await sb.from('locations').insert({ name: n }); if (error) return err(error.message);
-    await loadAll(); sheetRerender(); toast('Location added. Add a photo next', false);
+  locSave: async () => {
+    locEditKeep(); const o = U.sheet, name = o.d.name.trim(), map_url = o.d.map.trim() || null;
+    if (!name) return err('Type the location name.');
+    if (map_url && !MAPRX.test(map_url)) return err('That doesn’t look like a Google Maps link. In Maps, tap Share, then Copy link.');
+    const dup = (D.locs || []).find(x => x.id !== o.id && x.name.trim().toLowerCase() === name.toLowerCase());
+    if (dup) return err('There’s already a location with that name.');
+    const row = { name, map_url };
+    if (o.blob) { try { row.photo = await uploadPhoto(o.blob, `${D.user.id}/loc-${o.id || 'n'}-${Date.now()}.jpg`, 1600); } catch (x) { return err('Photo upload failed: ' + (x.message || x)); } }
+    const { error } = o.id ? await sb.from('locations').update(row).eq('id', o.id) : await sb.from('locations').insert(row);
+    if (error) return err(error.message);
+    if (o.prev) URL.revokeObjectURL(o.prev);
+    await loadAll(); update(false); toast(o.id ? 'Location saved' : 'Location added', false); act.sheet('locs');
   },
   locDel: async v => {
     const l = (D.locs || []).find(x => x.id === +v); if (!l) return;
-    if (!confirm(`Remove “${l.name}” from your locations?\n\nOpen plays and events already set there keep the location name, but its photo won’t show anymore.`)) return;
+    if (!confirm(`Remove “${l.name}” from your locations?\n\nOpen plays and events already set there keep the location name, but its photo and map link won’t show anymore.`)) return;
     const { error } = await sb.from('locations').delete().eq('id', l.id); if (error) return toast(error.message, true);
-    await loadAll(); sheetRerender(); update(false); toast('Location removed', false);
+    await loadAll(); update(false); toast('Location removed', false); act.sheet('locs');
   },
   samePl: (v, b) => { U.samePl = !U.samePl; b.setAttribute('aria-checked', U.samePl); },
   saveSession: async () => {
@@ -1610,6 +1639,10 @@ document.addEventListener('change', async e => {
   if (c === 'locPhoto') {
     const f = e.target.files && e.target.files[0]; e.target.value = ''; if (!f) return;
     await openLocCrop(f, blob => { const s = U.sheet?.loc; if (!s) return; locKeep(); if (s.prev) URL.revokeObjectURL(s.prev); s.blob = blob; s.prev = URL.createObjectURL(blob); locRefresh(); });
+  }
+  if (c === 'locEditPhoto') {
+    const f = e.target.files && e.target.files[0]; e.target.value = ''; if (!f) return;
+    await openLocCrop(f, blob => { const o = U.sheet; if (o?.k !== 'locEdit') return; if (o.prev) URL.revokeObjectURL(o.prev); o.blob = blob; o.prev = URL.createObjectURL(blob); const el = $('#lePh'); if (el) el.innerHTML = locEditPh(); });
   }
   if (c === 'locSetPhoto') {
     const f = e.target.files && e.target.files[0], id = +e.target.dataset.m; e.target.value = ''; if (!f) return;
