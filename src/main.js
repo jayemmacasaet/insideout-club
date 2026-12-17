@@ -154,7 +154,7 @@ function home() {
     hero = `<section class="hero glass">${courtArt}${isToday(s.starts_at) ? '<span class="mk m-ton script" role="img" aria-label="Tonight"></span>' : `<span class="hnext">Next · ${fmtDate(s.starts_at, { weekday: 'long', month: 'short', day: 'numeric' })}</span>`}<h2>${esc(s.title)}</h2><div class="meta">${S.nc} court${S.nc === 1 ? '' : 's'} · ${MODES[S.mode][0]} games</div>
     <button class="play tap" aria-label="See courts" data-a="tab" data-v="courts">${ic(I.arrow).replace('<svg', '<svg width="24" height="24"')}</button></section>
     <div class="grid2">
-     <div class="tile glass"><div class="lab">${ic(I.users)}Slots filled</div><b>${cnt(n)}<small> / ${s.cap}</small></b><div class="pbar"><i style="width:${Math.min(100, n / s.cap * 100)}%"></i></div></div>
+     <div class="tile glass tap" data-a="sheet" data-v="roster:${s.id}" role="button" aria-label="See who joined"><div class="lab">${ic(I.users)}Slots filled<span class="see">See all ›</span></div><b>${cnt(n)}<small> / ${s.cap}</small></b><div class="pbar"><i style="width:${Math.min(100, n / s.cap * 100)}%"></i></div></div>
      <div class="tile glass"><div class="lab">${ic(I.cash)}Fee</div><b>₱${cnt(s.fee)}</b><span class="s">per player</span></div>
      <div class="tile glass"><div class="lab">${ic(I.court)}Courts</div><b>${cnt(S.nc)}<small> live</small></b></div>
      <div class="tile glass"><div class="lab">${ic(I.spot)}Your spot</div><b>${me ? esc(me.n) : '—'}</b><span class="s">${me ? 'checked in' : 'not joined yet'}</span></div>
@@ -215,13 +215,15 @@ function courts() {
   return `<h1 class="title">Live <span class="ser">Courts</span></h1>
   <p class="sub">${S.courts.filter(Boolean).length} games on · ${S.q.length} waiting · ${G.length} played</p>
   ${banner}
+  <button class="btn ghost wide tap" data-a="sheet" data-v="roster:${D.session.id}" style="margin-bottom:12px">${ic(I.users).replace('<svg', '<svg width="18" height="18"')} Players · ${S.checked.length}/${D.session.cap}${(S.checked.length - S.q.length - S.courts.filter(Boolean).length * 4) > 0 ? ` · ${S.checked.length - S.q.length - S.courts.filter(Boolean).length * 4} sitting out` : ''}</button>
   <div class="cols"><div class="c1"><div class="modes" role="group" aria-label="Queue mode">${Object.entries(MODES).map(([k, m]) => `<button class="glass tap" aria-pressed="${S.mode === k}" ${A ? `data-a="mode" data-v="${k}"` : 'disabled'}>${ic(MODE_IC[k])}${m[0]}</button>`).join('')}</div>
   <p class="mdesc">${MODES[S.mode][1]}${A ? '' : ' Only admins can change the mode.'}</p>
   <div class="shead"><h2>Courts</h2>${A && S.nc < 6 ? `<button class="btn sm ghost tap" data-a="nc" data-v="1">+ Add court</button>` : `<span>${S.nc} in use</span>`}</div>
   <div class="courts">${S.courts.map(courtCard).join('')}</div>
   ${next.length || A ? `<div class="shead"><h2>Up next</h2>${A ? `<button class="btn sm ghost tap" data-a="rebuild" data-v="all">${REB} Refresh</button>` : `<span>Next on court</span>`}</div>
   <div class="courts">${next.length ? next.map(nextCard).join('') : '<p class="sub">Needs 4 more players waiting.</p>'}</div>` : ''}
-  </div><div class="c2"><div class="shead"><h2>Queue</h2><span>${S.q.length} waiting</span></div>
+  </div><div class="c2">${(() => { const w = (D.allClaims || []).filter(c => c.session_id === D.session.id && c.status === 'pending'); return w.length ? `<div class="shead"><h2>Waitlist</h2><span>${w.length} paid · ${A ? 'check proof' : 'being checked'}</span></div><div class="list">${w.map(waitRow).join('')}</div>` : ''; })()}
+  <div class="shead"><h2>Queue</h2><span>${S.q.length} waiting</span></div>
   <div class="list">${S.q.length ? S.q.map((e, i) => `<div class="qrow glass ${isMe(e.id) ? 'mine' : ''}"><span class="n">${i + 1}</span>${av(e.id, 34)}<div class="tx"><b>${nm(e.id)}</b><span>${lv(e.id)} · ${gp[e.id] || 0} game${gp[e.id] === 1 ? '' : 's'}${e.since ? (() => { const w = Date.parse(D.session.starts_at) > Date.parse(e.since) ? D.session.starts_at : e.since; return Date.parse(w) < Date.now() ? ` · waiting <i class="wt" data-since="${w}">${since(w)}</i>` : ''; })() : ''}</span></div>${inNext.has(e.id) ? '<span class="pill">Up next</span>' : ''}${A && D.paid?.has(e.id) ? '<span class="pill ok">Paid QR</span>' : ''}${A ? `<button class="x tap" aria-label="Remove from queue" data-a="rm" data-v="${e.id}">×</button>` : ''}</div>`).join('') : '<p class="sub">Nobody is waiting.</p>'}</div>
   ${A ? `<div class="shead"><h2>Check in players</h2><span>Paid at the desk</span></div>
    <div class="settings glass" style="padding:12px 14px">
@@ -451,7 +453,7 @@ function upcomingHTML() {
     const mine = joined ? '<span class="pill ok">You’re in</span>' : c && c.status === 'pending' ? '<span class="pill">Spot held</span>'
       : x.fee > 0 && can && n + pend < x.cap ? `<button class="btn sm tap" data-a="sheet" data-v="mpay:${x.id}">Pay ${peso(x.fee)}</button>` : n + pend >= x.cap ? '<span class="pill">Full</span>' : '';
     return `<div class="up glass"><div class="ic"><b>${d.getDate()}</b><small>${d.toLocaleString('en-PH', { month: 'short' })}</small></div>
-      <div class="tx"><b>${esc(x.title)}</b><span>${fmtDate(x.starts_at, { weekday: 'short', hour: 'numeric', minute: '2-digit' })}${x.venue ? ' · ' + esc(x.venue) : ''}</span><span>${n}/${x.cap} joined${x.fee ? ' · ' + peso(x.fee) : ' · Free'}</span></div>
+      <div class="tx"><b>${esc(x.title)}</b><span>${fmtDate(x.starts_at, { weekday: 'short', hour: 'numeric', minute: '2-digit' })}${x.venue ? ' · ' + esc(x.venue) : ''}</span><button class="lnk tap" data-a="sheet" data-v="roster:${x.id}">${n}/${x.cap} joined · see players ›</button><span>${x.fee ? peso(x.fee) : 'Free'}</span></div>
       <div class="ua">${mine}${D.admin ? `<button class="btn sm ghost tap" data-a="sheet" data-v="newSession:${x.id}">Edit</button><button class="x tap" data-a="delSess" data-v="${x.id}" aria-label="Delete this open play">×</button>` : ''}</div></div>`; }).join('')}</div>`;
 }
 function manualPayCard(s) {
@@ -525,6 +527,7 @@ function sheetHTML() {
     <p class="err" id="err"></p><button class="btn wide tap" id="saveBtn" data-a="saveScore">Save and call next group</button>`;
   }
   if (k === 'pmove') return pmoveHTML();
+  if (k === 'roster') return rosterHTML();
   if (k === 'gedit') return geditHTML();
   if (k === 'score') {
     const c = D.session.state.courts[U.sheet.ci]; if (!c) return '';
@@ -579,7 +582,7 @@ function openSheet(o) {
   $('#layer').innerHTML = `<div class="scrim" data-a="scrim"><div class="sheet" role="dialog" aria-modal="true"><div class="grab"></div><button class="shx tap" data-a="close" aria-label="Close"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>${sheetHTML()}</div></div>`;
   document.documentElement.classList.add('lock');
   // On phones and tablets, don't pop the keyboard up straight away
-  if (!matchMedia('(pointer: coarse)').matches) $('#layer input')?.focus();
+  if (!matchMedia('(pointer: coarse)').matches && !['roster', 'pmove', 'mpay'].includes(o.k)) $('#layer input')?.focus();
 }
 function closeSheet() {
   const sh = $('.sheet'), sc = $('.scrim');
@@ -662,12 +665,13 @@ function update(enter) {
 }
 
 // ---------- writes ----------
-async function mutate(fn) {
+async function mutate(fn, sid) {
+  sid = sid || D.session.id;
   for (let i = 0; i < 4; i++) {
-    const { data: row, error } = await sb.from('sessions').select('state,version').eq('id', D.session.id).single();
+    const { data: row, error } = await sb.from('sessions').select('state,version').eq('id', sid).single();
     if (error) { toast('Couldn’t reach the server'); return false; }
     const st = structuredClone(row.state); fn(st);
-    const { data, error: e2 } = await sb.from('sessions').update({ state: st, version: row.version + 1 }).eq('id', D.session.id).eq('version', row.version).select('id');
+    const { data, error: e2 } = await sb.from('sessions').update({ state: st, version: row.version + 1 }).eq('id', sid).eq('version', row.version).select('id');
     if (e2) { toast(e2.message); return false; }
     if (data && data.length) { await loadAll(); return true; }
   }
@@ -739,6 +743,49 @@ async function saveCrop() {
 function applyMode(m) { document.documentElement.dataset.mode = m; try { localStorage.setItem('iopc-mode', m); } catch (e) { } }
 
 function payLeft() { const ms = Math.max(0, new Date(U.sheet?.exp || 0) - Date.now()); return `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}`; }
+// Take a player fully out of a session's state (court spot gets the next person waiting)
+function removeFromState(s, id) {
+  const ci = (s.courts || []).findIndex(c => c && [...c.a, ...c.b].includes(id));
+  if (ci >= 0) {
+    const m = s.courts[ci], inNext = new Set((s.next || []).flatMap(n => [...n.a, ...n.b]));
+    const e = s.q.find(x => x.id !== id && !inNext.has(x.id)) || s.q.find(x => x.id !== id);
+    if (e) { const rep = arr => arr.map(x => (x === id ? e.id : x)); s.courts[ci] = { ...m, a: rep(m.a), b: rep(m.b) }; s.q = s.q.filter(x => x.id !== e.id); }
+    else { s.q.unshift(...[...m.a, ...m.b].filter(x => x !== id).map(x => ({ id: x, tag: '', since: new Date().toISOString() }))); s.courts[ci] = null; }
+  }
+  s.q = (s.q || []).filter(x => x.id !== id); s.checked = (s.checked || []).filter(x => x !== id);
+  s.next = (s.next || []).filter(n => ![...n.a, ...n.b].includes(id));
+}
+function waitRow(c) {
+  const mine = c.user_id === D.user.id;
+  return `<div class="claim glass">${D.admin ? (D.proofUrl[c.id] ? `<button class="pthumb tap" data-a="proof" data-v="${c.id}" aria-label="View screenshot"><img src="${D.proofUrl[c.id]}" alt=""></button>` : '<span class="pthumb"></span>') : av(c.player_id, 32)}
+    <div class="tx"><b>${esc(P(c.player_id).name)}</b><span>${peso(c.amount)} · ${payName(c.method)} · sent ${fmtDate(c.created_at, { hour: 'numeric', minute: '2-digit' })}</span>${D.admin || mine ? `<span class="ref">Ref ${esc(c.ref)}</span>` : ''}</div>
+    ${D.admin ? `<div class="cbtns"><button class="btn sm tap" data-a="claimOk" data-v="${c.id}">Confirm</button><button class="btn sm ghost tap" data-a="sheet" data-v="reject:${c.id}">Reject</button></div>`
+      : mine ? `<button class="btn sm ghost danger tap" data-a="leave" data-v="${c.session_id}">Cancel</button>` : ''}</div>`;
+}
+function rosterHTML() {
+  const x = sessById(U.sheet.sid); if (!x) return '<h2>Open play not found</h2>';
+  const S = x.state || {}, ids = S.checked || [], cur = D.session && x.id === D.session.id, A = D.admin;
+  const where = id => {
+    const ci = (S.courts || []).findIndex(c => c && [...c.a, ...c.b].includes(id)); if (ci >= 0) return `On Court ${ci + 1}`;
+    if ((S.next || []).some(m => [...m.a, ...m.b].includes(id))) return 'Up next';
+    const qi = (S.q || []).findIndex(e => e.id === id); if (qi >= 0) return cur ? `In queue · #${qi + 1}` : 'Joined';
+    return 'Sitting out';
+  };
+  const cl = (D.allClaims || []).filter(c => c.session_id === x.id), held = cl.filter(c => c.status === 'pending');
+  const paidBy = id => cl.find(c => c.player_id === id && c.status === 'confirmed') ? `<span class="pill ok">Paid ${payName(cl.find(c => c.player_id === id && c.status === 'confirmed').method)}</span>` : '';
+  const meIn = D.me && ids.includes(D.me.id), myC = D.me && cl.filter(c => c.player_id === D.me.id).pop();
+  const q = (U.rq || '').toLowerCase(), addable = A ? D.players.filter(p => !ids.includes(p.id) && p.name.toLowerCase().includes(q)).slice(0, 6) : [];
+  return `<h2>Players <span class="ser">${ids.length}/${x.cap}</span></h2><p>${esc(x.title)} · ${sessWhen(x)}</p>
+  ${D.me && !meIn && myC && myC.status === 'confirmed' ? `<button class="btn wide tap" data-a="rejoin" data-v="${x.id}" style="margin-bottom:12px">You paid. Rejoin this open play</button>` : ''}
+  ${held.length ? `<div class="shead"><h2 style="font-size:15px">Waitlist · ${held.length}</h2><span>${A ? 'check proof, then confirm' : 'payment being checked'}</span></div><div class="list">${held.map(waitRow).join('')}</div>` : ''}
+  ${held.length ? '<div class="shead"><h2 style="font-size:15px">Joined</h2></div>' : ''}<div class="list ros">${ids.length ? ids.map(id => { const w = where(id), out = w === 'Sitting out';
+    return `<div class="qrow glass ${isMe(id) ? 'mine' : ''}">${av(id, 32)}<div class="tx"><b>${nm(id)}</b><span>${w}</span></div>${A ? paidBy(id) : ''}
+      ${A && out && cur ? `<button class="btn sm tap" data-a="rosBack" data-v="${id}">Back to queue</button>` : ''}
+      ${A ? `<button class="btn sm ghost danger tap" data-a="rosRemove" data-v="${id}">Remove</button>` : isMe(id) && !w.startsWith('On Court') ? `<button class="btn sm ghost danger tap" data-a="leave" data-v="${x.id}">Leave</button>` : ''}</div>`; }).join('') : '<p class="sub">Nobody has joined yet.</p>'}</div>
+  ${A ? `<div class="shead"><h2 style="font-size:15px">Add a player</h2><span>Admin</span></div>
+   <input class="search" type="search" placeholder="Search members" data-c="rsearch" value="${esc(U.rq || '')}">
+   <div class="list" id="rAdd">${addable.map(p => `<div class="qrow" style="padding:6px 0">${av(p.id, 30)}<div class="tx"><b>${esc(p.name)}</b><span>${p.user_id ? 'Member' : 'Guest'}</span></div><button class="btn sm tap" data-a="rosAdd" data-v="${p.id}">Add</button></div>`).join('') || '<p class="sub" style="margin:4px 0">No one to add.</p>'}</div>` : ''}`;
+}
 async function sendCall(ids, title, body, quiet) {
   const { error } = await sb.from('calls').insert({ session_id: D.session.id, player_ids: ids, title, body });
   if (error) return toast('Couldn’t notify players: ' + error.message, true);
@@ -832,6 +879,7 @@ const act = {
   themeSet: (v, b) => { if ((document.documentElement.dataset.mode || 'light') === v) return; act.theme(v, b); setTimeout(() => render(false), 700); },
   stab: v => { if (U.stab === v) return; U.stab = v; render(true); },
   sheet: v => {
+    if (v.startsWith('roster:')) { U.rq = ''; return openSheet({ k: 'roster', sid: v.slice(7) }); }
     if (v.startsWith('mpay:')) return openSheet({ k: 'mpay', sid: v.slice(5) });
     if (v.startsWith('newSession:')) return openSheet({ k: 'newSession', sid: v.slice(11) });
     if (v.startsWith('pmove:')) { const [, where, id] = v.split(':'); return openSheet({ k: 'pmove', where, id }); }
@@ -856,7 +904,7 @@ const act = {
     b.disabled = true; b.classList.add('loading');
     const { error } = await sb.rpc('confirm_claim', { cid: v });
     if (error) { b.disabled = false; b.classList.remove('loading'); return toast(error.message, true); }
-    const c = (D.allClaims || []).find(x => x.id === v); await loadAll(); await autoFill(); update(false); play('success'); toast((c ? P(c.player_id).name : 'Player') + ' added to the queue', false);
+    const c = (D.allClaims || []).find(x => x.id === v); await loadAll(); await autoFill(); update(false); if (U.sheet?.k === 'roster') sheetRerender(); play('success'); toast((c ? P(c.player_id).name : 'Player') + ' added to the queue', false);
   },
   rjPick: v => { const i = $('#rjWhy'); if (i) i.value = v; },
   rjSend: async (v, b) => {
@@ -874,7 +922,10 @@ const act = {
   nc: async v => { if (await mutate(s => { s.nc = Math.max(1, Math.min(6, s.nc + +v)); fill(s, ratings()); })) update(false); },
   T: async v => { if (await mutate(s => { s.T = +v; })) update(false); },
   wb2: async () => { if (await mutate(s => { s.wb2 = !s.wb2; })) update(false); },
-  rm: async v => { if (await mutate(s => { s.q = s.q.filter(e => e.id !== v); fill(s, ratings()); })) update(false); },
+  rm: async v => {
+    if (!confirm(`Remove ${P(v).name} from this open play?\n\nThey can be checked in again anytime.`)) return;
+    if (await mutate(s => { removeFromState(s, v); fill(s, ratings()); })) { update(false); toast(`${P(v).name} removed`, false); }
+  },
   checkin: async v => { if (await mutate(s => { if (!s.checked.includes(v)) { s.checked.push(v); s.q.push({ id: v, tag: '', since: new Date().toISOString() }); } fill(s, ratings()); })) { toast(P(v).name + ' checked in'); update(false); } },
   addGuest: async () => {
     const n = ($('#guest')?.value || '').trim().slice(0, 24); if (!n) return toast('Type the guest’s name first');
@@ -947,17 +998,7 @@ const act = {
   dropP: async () => {
     const { where, id } = U.sheet, onCourt = where[0] === 'c', i = +where.slice(1);
     if (!confirm(`Remove ${P(id).name} from tonight’s session?`)) return;
-    const ok = await mutate(s => {
-      if (onCourt) {
-        const m = s.courts[i];
-        if (m) { const inNext = new Set((s.next || []).flatMap(n => [...n.a, ...n.b])); const e = s.q.find(x => !inNext.has(x.id)) || s.q[0];
-          if (e) { const rep = arr => arr.map(x => (x === id ? e.id : x)); s.courts[i] = { ...m, a: rep(m.a), b: rep(m.b) }; s.q = s.q.filter(x => x.id !== e.id); }
-          else { s.q.unshift(...[...m.a, ...m.b].filter(x => x !== id).map(x => ({ id: x, tag: '', since: new Date().toISOString() }))); s.courts[i] = null; } }
-      }
-      s.q = s.q.filter(x => x.id !== id); s.checked = s.checked.filter(x => x !== id);
-      s.next = (s.next || []).filter(n => ![...n.a, ...n.b].includes(id));
-      fill(s, ratings());
-    });
+    const ok = await mutate(s => { removeFromState(s, id); fill(s, ratings()); });
     if (ok) { closeSheet(); toast(`${P(id).name} removed from the session`, false); }
   },
   geW: v => { const ws = $('#ws')?.value, ls = $('#ls')?.value; U.sheet.w = v; sheetRerender(); if (ws) $('#ws').value = ws; if (ls) $('#ls').value = ls; },
@@ -972,6 +1013,25 @@ const act = {
   },
   geDel: async () => { if (!confirm('Delete this game? Standings and ratings update right away.')) return; const { error } = await sb.from('games').delete().eq('id', U.sheet.gid); if (error) return err(error.message); await loadAll(); closeSheet(); toast('Game deleted', false); },
   // admin: club
+  rosRemove: async v => {
+    const sid = U.sheet.sid, x = sessById(sid);
+    if (!confirm(`Remove ${P(v).name} from “${x.title}”?\n\nThey can be added back anytime.`)) return;
+    if (await mutate(s => { removeFromState(s, v); if (sid === D.session.id) fill(s, ratings()); }, sid)) { sheetRerender(); toast(`${P(v).name} removed`, false); }
+  },
+  rosBack: async v => { if (await mutate(s => { if (!s.q.some(e => e.id === v)) s.q.push({ id: v, tag: '', since: new Date().toISOString() }); fill(s, ratings()); })) { sheetRerender(); toast(`${P(v).name} is back in the queue`, false); } },
+  rosAdd: async v => {
+    const sid = U.sheet.sid, x = sessById(sid);
+    if ((x.state.checked || []).length >= x.cap && !confirm('This open play is full. Add anyway?')) return;
+    if (await mutate(s => { if (!s.checked.includes(v)) { s.checked.push(v); s.q.push({ id: v, tag: '', since: new Date().toISOString() }); } if (sid === D.session.id) fill(s, ratings()); }, sid)) { U.rq = ''; sheetRerender(); toast(`${P(v).name} added`, false); }
+  },
+  leave: async v => {
+    const x = sessById(v);
+    if (!confirm(`Leave “${x.title}” on ${fmtDate(x.starts_at, { weekday: 'short', month: 'short', day: 'numeric' })}?\n\nYour spot will open up for someone else. If you already paid, you can rejoin from this list.`)) return;
+    const { error } = await sb.rpc('leave_session', { sid: v });
+    if (error) return toast(error.message, true);
+    await loadAll(); sheetRerender(); update(false); toast('You left this open play', false);
+  },
+  rejoin: async v => { const { error } = await sb.rpc('rejoin_session', { sid: v }); if (error) return toast(error.message, true); await loadAll(); sheetRerender(); update(false); play('success'); toast('You’re back in!', false); },
   delSess: async v => {
     const x = sessById(v); if (!x) return;
     if (D.games.some(g => g.session_id === v)) return toast('This open play already has games. Close it instead.', true);
@@ -1088,6 +1148,7 @@ document.addEventListener('click', async e => {
 });
 document.addEventListener('input', e => {
   if (e.target.dataset.c === 'msearch') { U.mq = e.target.value; const l = $('#mList'); if (l) l.innerHTML = memberRows(); }
+  if (e.target.dataset.c === 'rsearch') { U.rq = e.target.value; const x = sessById(U.sheet?.sid); const l = $('#rAdd'); if (l && x) { const q = U.rq.toLowerCase(); const ids = x.state.checked || []; l.innerHTML = D.players.filter(p => !ids.includes(p.id) && p.name.toLowerCase().includes(q)).slice(0, 6).map(p => `<div class="qrow" style="padding:6px 0">${av(p.id, 30)}<div class="tx"><b>${esc(p.name)}</b><span>${p.user_id ? 'Member' : 'Guest'}</span></div><button class="btn sm tap" data-a="rosAdd" data-v="${p.id}">Add</button></div>`).join('') || '<p class="sub" style="margin:4px 0">No one to add.</p>'; } return; }
   if (e.target.dataset.c === 'search') { U.q = e.target.value; const l = $('#ciList'); if (l && live()) l.innerHTML = checkinList(D.players.filter(p => !D.session.state.checked.includes(p.id))); }
 });
 document.addEventListener('change', async e => {

@@ -739,3 +739,7 @@ button.mlog{cursor:pointer}
 .up .tx{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}.up .tx b{font-size:15px}.up .tx span{font-size:12.5px;color:var(--mute)}
 .up .ua{display:flex;align-items:center;gap:6px;flex-wrap:wrap;justify-content:flex-end}
 @media (max-width:759px){.up{flex-wrap:wrap}.up .ua{flex-basis:100%;padding-left:60px;justify-content:flex-start}}
+.tile .see{margin-left:auto;font-size:11px;font-weight:600;color:var(--acc)}
+.tile .lab{display:flex;align-items:center;gap:6px}
+.lnk{background:none;border:0;padding:0;font:inherit;font-size:12.5px;color:var(--acc);font-weight:600;text-align:left;cursor:pointer}
+.ros .qrow{gap:10px}.ros .btn.sm{flex:none}
