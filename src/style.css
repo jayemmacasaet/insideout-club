@@ -1200,3 +1200,6 @@ img.acmedia{object-fit:cover}
 
 .chips.csegs{grid-template-columns:repeat(4,minmax(0,1fr))!important}
 .chips.csegs button{padding-left:2px;padding-right:2px}
+.cilist{gap:2px}
+.qrow.cirow{padding:6px 2px;border-radius:12px}
+.qrow.cirow .tx span{font-size:12px}

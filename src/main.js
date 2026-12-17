@@ -134,7 +134,7 @@ async function loadAll() {
   if (D.realAdmin && U.asMember) { D.admin = false; D.owner = false; }
 }
 let reloadT = null;
-function scheduleReload() { clearTimeout(reloadT); reloadT = setTimeout(async () => { try { await loadAll(); await autoFill(); if (!U.sheet) update(false); else if (U.sheet.k === 'ann') { const nC = (D.acom || []).filter(c => c.ann_id === U.sheet.id && c.user_id !== D.user.id).length; if (U.sheet.seen !== undefined && nC > U.sheet.seen) play('ping'); U.sheet.seen = nC; const ta = $('#acTxt'); U.sheet.draft = ta ? ta.value : U.sheet.draft; const f = document.activeElement === ta; sheetRerender(); if (f) $('#acTxt')?.focus(); } } catch (e) { console.error(e); } }, 150); }
+function scheduleReload() { clearTimeout(reloadT); reloadT = setTimeout(async () => { if (MQn) return scheduleReload(); try { await loadAll(); await autoFill(); if (!U.sheet) update(false); else if (U.sheet.k === 'ann') { const nC = (D.acom || []).filter(c => c.ann_id === U.sheet.id && c.user_id !== D.user.id).length; if (U.sheet.seen !== undefined && nC > U.sheet.seen) play('ping'); U.sheet.seen = nC; const ta = $('#acTxt'); U.sheet.draft = ta ? ta.value : U.sheet.draft; const f = document.activeElement === ta; sheetRerender(); if (f) $('#acTxt')?.focus(); } } catch (e) { console.error(e); } }, 150); }
 // When someone joins by QR, the server adds them to the queue. An admin's app then puts them on any empty court.
 let filling = false;
 async function autoFill() {
@@ -294,11 +294,11 @@ function courts() {
   <div class="courts">${next.length ? next.map(nextCard).join('') : '<p class="sub">Needs 4 more players waiting.</p>'}</div>` : ''}
   ${waitHTML}${queueHTML}`;
   const demo = D.players.filter(p => p.demo && !S.checked.includes(p.id));
-  const playersHTML = `${waitHTML}
+  const playersHTML = `${waitHTML}${(() => { const n = paidNotIn(D.session).length; return n ? `<button class="btn wide tap" data-a="ciPaid" data-v="${D.session.id}" style="margin-top:14px">✓ Check in all paid · ${n}</button>` : ''; })()}
   <div class="shead"><h2>Check in players</h2><span>Paid at the desk</span></div>
    <div class="settings glass" style="padding:12px 14px">
     <input class="search" type="search" placeholder="Search members" data-c="search" value="${esc(U.q || '')}">
-    <div class="list" id="ciList">${checkinList(D.players.filter(p => !S.checked.includes(p.id)))}</div>
+    <div class="list cilist" id="ciList">${checkinList()}</div>
     <div class="set" style="margin-top:6px"><span class="ic">${ic(I.plus)}</span><label for="guest">Walk-in guest<small>No account needed</small></label><input id="guest" type="text" maxlength="24" placeholder="Name" style="width:130px"><button class="btn sm tap" data-a="addGuest">Add</button></div>
    </div>
    ${demo.length ? `<button class="btn ghost wide tap" data-a="demoIn" style="margin-top:10px">🧪 Check in ${demo.length} demo players</button>` : ''}
@@ -342,6 +342,18 @@ function putIn(s, ci, t, pos, id) {
   (s.next || []).forEach((n, k) => { if ([...n.a, ...n.b].includes(id)) s.next[k] = null; }); s.next = (s.next || []).filter(Boolean);
   const arr = c[t].slice(); arr[pos] = id; s.courts[ci] = { ...c, [t]: arr };
 }
+// Everyone not yet checked in, members first, then A–Z
+function ciRows(ids, q, act) {
+  const st = ratings();
+  const L = D.players.filter(p => !ids.includes(p.id) && p.name.toLowerCase().includes(q)).sort((a, b) => (!!b.user_id - !!a.user_id) || a.name.localeCompare(b.name));
+  return L.map(p => `<div class="qrow cirow">${av(p.id, 30)}<div class="tx"><b>${esc(p.name)}</b><span>${p.user_id ? 'Member' : p.demo ? 'Demo' : 'Guest'} · ${lvlOf(st[p.id]?.r ?? +(p.rating0 ?? 3.2))}</span></div><button class="btn sm tap" data-a="${act}" data-v="${p.id}">Check in</button></div>`).join('') || `<p class="sub" style="margin:4px 0">${q ? 'No one matches that name.' : 'Everyone is checked in.'}</p>`;
+}
+function paidNotIn(x) {
+  if (!x) return [];
+  const ck = new Set(x.state?.checked || []), ids = new Set((D.allClaims || []).filter(c => c.session_id === x.id && c.status === 'confirmed').map(c => c.player_id));
+  if (D.session && x.id === D.session.id) (D.paid || new Set()).forEach(id => ids.add(id));
+  return [...ids].filter(id => id && !ck.has(id) && D.pm[id]);
+}
 function cslotHTML() {
   const S = D.session.state, { ci, t, pos } = U.sheet, c = S.courts[ci]; if (!c) return '<h2>Court is free now</h2><button class="btn wide ghost tap" data-a="close">Close</button>';
   const st = ratings(), r = id => st[id]?.r ?? +(P(id).rating0 ?? 3.2), busy = new Set((S.next || []).flatMap(m => [...m.a, ...m.b]));
@@ -353,10 +365,8 @@ function cslotHTML() {
   <div class="list swapl" id="cslotL">${L.length ? L.map(e => `<button class="qrow glass tap" data-a="cPick" data-v="${e.id}">${av(e.id, 30)}<div class="tx"><b>${esc(P(e.id).name)}</b><span>${lvlOf(r(e.id))} · ${r(e.id).toFixed(1)}${busy.has(e.id) ? ' · in Up next' : ''}</span></div>${e.id === sug ? '<span class="pill ok">Best</span>' : ''}</button>`).join('') : '<p class="sub">No one is waiting. Check players in from the Players tab.</p>'}</div>
   <button class="btn ghost wide tap" data-a="close" style="margin-top:12px">Cancel</button>`;
 }
-function checkinList(others) {
-  const q = (U.q || '').toLowerCase();
-  const list = others.filter(p => p.name.toLowerCase().includes(q)).slice(0, 8);
-  return list.length ? list.map(p => `<div class="qrow" style="padding:6px 0">${av(p.id, 30)}<div class="tx"><b>${esc(p.name)}</b><span>${p.user_id ? 'Member' : 'Guest'}</span></div><button class="btn sm tap" data-a="checkin" data-v="${p.id}">Check in</button></div>`).join('') : '<p class="sub" style="margin:4px 0">No one to check in.</p>';
+function checkinList() {
+  return ciRows(D.session.state.checked || [], (U.q || '').toLowerCase(), 'checkin');
 }
 
 function stand() {
@@ -1120,17 +1130,35 @@ function update(enter) {
 }
 
 // ---------- writes ----------
-async function mutate(fn, sid) {
-  sid = sid || D.session.id;
+// Session changes show on screen instantly, then save in the background one after another.
+let MQ = Promise.resolve(), MQn = 0;
+async function mutateRemote(fn, sid) {
   for (let i = 0; i < 4; i++) {
     const { data: row, error } = await sb.from('sessions').select('state,version').eq('id', sid).single();
     if (error) { toast('Couldn’t reach the server'); return false; }
     const st = structuredClone(row.state); fn(st);
     const { data, error: e2 } = await sb.from('sessions').update({ state: st, version: row.version + 1 }).eq('id', sid).eq('version', row.version).select('id');
     if (e2) { toast(e2.message); return false; }
-    if (data && data.length) { await loadAll(); return true; }
+    if (data && data.length) { const x = sessById(sid); if (x) { x.state = st; x.version = row.version + 1; } return true; }
   }
   toast('Someone else is updating. Try again.'); return false;
+}
+async function mutate(fn, sid) {
+  sid = sid || D.session.id;
+  const x = sessById(sid);
+  if (!x) { const ok = await mutateRemote(fn, sid); if (ok) await loadAll(); return ok; }
+  const st = structuredClone(x.state); fn(st); x.state = st;           // show it right away
+  MQn++;
+  MQ = MQ.then(async () => {
+    try {
+      const { data, error } = await sb.from('sessions').update({ state: x.state, version: x.version + 1 }).eq('id', sid).eq('version', x.version).select('id');
+      if (!error && data && data.length) { x.version++; return; }
+      // someone else changed it first: redo this change on top of theirs
+      if (!(await mutateRemote(fn, sid))) { await loadAll(); update(false); }
+      else { await loadAll(); update(false); if (U.sheet) sheetRerender(); }
+    } finally { MQn--; if (!MQn) scheduleReload(); }
+  }).catch(() => {});
+  return true;
 }
 // ---------- court locations ----------
 function locInit(cur, opt) {
@@ -1327,7 +1355,7 @@ function rosterHTML() {
   const cl = (D.allClaims || []).filter(c => c.session_id === x.id), held = cl.filter(c => c.status === 'pending');
   const paidBy = id => { const c = cl.find(k => k.player_id === id && k.status === 'confirmed'); return c ? ` · <i class="paid">✓ Paid ${payName(c.method)}</i>` : (D.paid?.has(id) && cur ? ' · <i class="paid">✓ Paid QR</i>' : ''); };
   const meIn = D.me && ids.includes(D.me.id), myC = D.me && cl.filter(c => c.player_id === D.me.id).pop();
-  const q = (U.rq || '').toLowerCase(), addable = A ? D.players.filter(p => !ids.includes(p.id) && p.name.toLowerCase().includes(q)).slice(0, 6) : [];
+  const q = (U.rq || '').toLowerCase(), addable = A ? D.players.filter(p => !ids.includes(p.id)) : [];
   return `<h2>Players <span class="ser">${ids.length}/${x.cap}</span></h2><p>${esc(x.title)} · ${sessWhen(x)}${x.venue ? '<br>' + locLink(x.venue) : ''}</p>
   ${D.me && !meIn && myC && myC.status === 'confirmed' ? `<button class="btn wide tap" data-a="rejoin" data-v="${x.id}" style="margin-bottom:12px">You paid. Rejoin this open play</button>` : ''}
   ${held.length ? `<div class="shead"><h2 style="font-size:15px">Waitlist · ${held.length}</h2><span>${A ? 'check proof, then confirm' : 'payment being checked'}</span></div><div class="list">${held.map(waitRow).join('')}</div>` : ''}
@@ -1335,9 +1363,9 @@ function rosterHTML() {
     return `<div class="qrow glass rrow ${isMe(id) ? 'mine' : ''}">${av(id, 32)}<div class="tx"><b>${nm(id)}</b><span>${w}${A || isMe(id) ? paidBy(id) : ''}</span></div>
       ${A && out && cur ? `<button class="btn sm tap" data-a="rosBack" data-v="${id}">Queue</button>` : ''}
       ${A ? `<button class="x tap" data-a="rosRemove" data-v="${id}" aria-label="Remove ${esc(P(id).name)}">×</button>` : isMe(id) && !w.startsWith('On Court') ? `<button class="btn sm ghost danger tap" data-a="leave" data-v="${x.id}">Leave</button>` : ''}</div>`; }).join('') : '<p class="sub">Nobody has joined yet.</p>'}</div>
-  ${A ? `<div class="shead"><h2 style="font-size:15px">Add a player</h2><span>Admin</span></div>
+  ${A ? `${(() => { const n = paidNotIn(x).length; return n ? `<button class="btn wide tap" data-a="ciPaid" data-v="${x.id}" style="margin:12px 0 4px">✓ Check in all paid · ${n}</button>` : ''; })()}<div class="shead"><h2 style="font-size:15px">Check in players</h2><span>Admin</span></div>
    <input class="search" type="search" placeholder="Search members" data-c="rsearch" value="${esc(U.rq || '')}">
-   <div class="list" id="rAdd">${addable.map(p => `<div class="qrow" style="padding:6px 0">${av(p.id, 30)}<div class="tx"><b>${esc(p.name)}</b><span>${p.user_id ? 'Member' : 'Guest'}</span></div><button class="btn sm tap" data-a="rosAdd" data-v="${p.id}">Add</button></div>`).join('') || '<p class="sub" style="margin:4px 0">No one to add.</p>'}</div>` : ''}`;
+   <div class="list cilist" id="rAdd">${ciRows(ids, q, 'rosAdd')}</div>` : ''}`;
 }
 async function sendCall(ids, title, body, quiet) {
   const { error } = await sb.from('calls').insert({ session_id: D.session.id, player_ids: ids, title, body });
@@ -1498,7 +1526,7 @@ const act = {
     if (!confirm(`Remove ${P(v).name} from this open play?\n\nThey can be checked in again anytime.`)) return;
     if (await mutate(s => { removeFromState(s, v); fill(s, ratings()); })) { update(false); toast(`${P(v).name} removed`, false); }
   },
-  checkin: async v => { if (await mutate(s => { if (!s.checked.includes(v)) { s.checked.push(v); s.q.push({ id: v, tag: '', since: new Date().toISOString() }); } fill(s, ratings()); })) { toast(P(v).name + ' checked in'); update(false); } },
+  checkin: async v => { if (await mutate(s => { if (!s.checked.includes(v)) { s.checked.push(v); s.q.push({ id: v, tag: '', since: new Date().toISOString() }); } fill(s, ratings()); })) { play('tick'); update(false); toast(P(v).name + ' checked in', false); } },
   addGuest: async () => {
     const n = ($('#guest')?.value || '').trim().slice(0, 24); if (!n) return toast('Type the guest’s name first');
     const { data, error } = await sb.from('players').insert({ name: n, rating0: 3.2 }).select('id').single();
@@ -1515,6 +1543,7 @@ const act = {
     const sa = U.sheet.w === 'a' ? ws : ls, sbv = U.sheet.w === 'a' ? ls : ws;
     const m = validScore(D.session.state, sa, sbv); if (m) return err(m);
     const btn = $('#saveBtn'); btn.classList.add('loading');
+    await MQ;
     const { data: row } = await sb.from('sessions').select('state,version').eq('id', D.session.id).single();
     const st = structuredClone(row.state), c = st.courts[ci], shown = D.session.state.courts[ci];
     if (!c || !shown || [...c.a, ...c.b].join() !== [...shown.a, ...shown.b].join()) { btn.classList.remove('loading'); await loadAll(); return err('This court just changed. Close and check again.'); }
@@ -1591,10 +1620,14 @@ const act = {
     if (await mutate(s => { removeFromState(s, v); if (sid === D.session.id) fill(s, ratings()); }, sid)) { sheetRerender(); toast(`${P(v).name} removed`, false); }
   },
   rosBack: async v => { if (await mutate(s => { if (!s.q.some(e => e.id === v)) s.q.push({ id: v, tag: '', since: new Date().toISOString() }); fill(s, ratings()); })) { sheetRerender(); toast(`${P(v).name} is back in the queue`, false); } },
+  ciPaid: async v => {
+    const x = sessById(v), ids = paidNotIn(x); if (!ids.length) return;
+    if (await mutate(s => { const t = new Date().toISOString(); ids.forEach(id => { if (!s.checked.includes(id)) { s.checked.push(id); s.q.push({ id, tag: '', since: t }); } }); if (v === D.session.id) fill(s, ratings()); }, v)) { play('success'); if (U.sheet) sheetRerender(); update(false); toast(`${ids.length} paid player${ids.length === 1 ? '' : 's'} checked in`, false); }
+  },
   rosAdd: async v => {
     const sid = U.sheet.sid, x = sessById(sid);
     if ((x.state.checked || []).length >= x.cap && !confirm('This open play is full. Add anyway?')) return;
-    if (await mutate(s => { if (!s.checked.includes(v)) { s.checked.push(v); s.q.push({ id: v, tag: '', since: new Date().toISOString() }); } if (sid === D.session.id) fill(s, ratings()); }, sid)) { U.rq = ''; sheetRerender(); toast(`${P(v).name} added`, false); }
+    if (await mutate(s => { if (!s.checked.includes(v)) { s.checked.push(v); s.q.push({ id: v, tag: '', since: new Date().toISOString() }); } if (sid === D.session.id) fill(s, ratings()); }, sid)) { play('tick'); sheetRerender(); update(false); toast(`${P(v).name} checked in`, false); }
   },
   leave: async v => {
     const x = sessById(v);
@@ -1938,8 +1971,8 @@ document.addEventListener('input', e => {
   if (e.target.dataset.c === 'evPq') { U.sheet.pq = e.target.value; const l = $('#evPl'); if (l) l.innerHTML = partnerList(); return; }
   if (e.target.dataset.c === 'evPn') { U.sheet.pname = e.target.value; return; }
   if (e.target.dataset.c === 'poName') { const i = +e.target.dataset.i; U.sheet.items[i].name = e.target.value.slice(0, 14); const card = e.target.closest('.poitem'); let pv = card.querySelector('.jprev'); if (!e.target.value) { pv?.remove(); return; } if (!pv) { pv = document.createElement('div'); pv.className = 'jprev'; pv.innerHTML = '<span></span>'; card.append(pv); } pv.firstChild.textContent = e.target.value.toUpperCase(); return; }
-  if (e.target.dataset.c === 'rsearch') { U.rq = e.target.value; const x = sessById(U.sheet?.sid); const l = $('#rAdd'); if (l && x) { const q = U.rq.toLowerCase(); const ids = x.state.checked || []; l.innerHTML = D.players.filter(p => !ids.includes(p.id) && p.name.toLowerCase().includes(q)).slice(0, 6).map(p => `<div class="qrow" style="padding:6px 0">${av(p.id, 30)}<div class="tx"><b>${esc(p.name)}</b><span>${p.user_id ? 'Member' : 'Guest'}</span></div><button class="btn sm tap" data-a="rosAdd" data-v="${p.id}">Add</button></div>`).join('') || '<p class="sub" style="margin:4px 0">No one to add.</p>'; } return; }
-  if (e.target.dataset.c === 'search') { U.q = e.target.value; const l = $('#ciList'); if (l && live()) l.innerHTML = checkinList(D.players.filter(p => !D.session.state.checked.includes(p.id))); }
+  if (e.target.dataset.c === 'rsearch') { U.rq = e.target.value; const x = sessById(U.sheet?.sid); const l = $('#rAdd'); if (l && x) { const q = U.rq.toLowerCase(); const ids = x.state.checked || []; l.innerHTML = ciRows(ids, q, 'rosAdd'); } return; }
+  if (e.target.dataset.c === 'search') { U.q = e.target.value; const l = $('#ciList'); if (l && live()) l.innerHTML = checkinList(); }
 });
 document.addEventListener('change', async e => {
   const c = e.target.dataset.c;
