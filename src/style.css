@@ -793,3 +793,15 @@ button.mlog{cursor:pointer}
 .imgov{position:fixed;inset:0;z-index:80;background:rgba(0,0,0,.88);display:grid;place-items:center;padding:calc(60px + env(safe-area-inset-top)) 14px calc(30px + env(safe-area-inset-bottom));animation:fadein .2s ease both}
 .imgov img{max-width:100%;max-height:100%;object-fit:contain;border-radius:12px}
 @keyframes fadein{from{opacity:0}}
+/* All caps for buttons and headlines */
+.btn,.chips button,.modes button,.stog button,.paycta .tx b,.lnk,
+.title,.shead h2,.sheet h2,.court h3,.dlg h2,.summ .sg span,.callb b{text-transform:uppercase;letter-spacing:.04em}
+.btn,.chips button,.modes button,.stog button{font-size:.92em}
+.title{letter-spacing:.01em}
+.title .ser,.sheet h2 .ser,.script,.mk{text-transform:none;letter-spacing:normal}
+/* ".ok" is also the big success-check circle: don't let it leak onto badges or the QR box */
+.pill.ok{width:auto;height:auto;border-radius:99px;margin:0;animation:none;display:inline-flex;align-items:center;place-items:initial}
+.qrbox.qload.ok{width:min(260px,100%);height:auto;border-radius:20px;margin:14px auto;animation:none;display:block;background:#fff}
+.adminbar .btn{white-space:nowrap;font-size:12px;letter-spacing:.03em;padding:8px 6px}
+.modes button{font-size:11px;letter-spacing:.02em}
+.modes button{white-space:normal;line-height:1.2}
