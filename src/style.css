@@ -833,3 +833,13 @@ button.mlog{cursor:pointer}
 .dvh{display:flex;justify-content:space-between;font-weight:700;font-size:13px;text-transform:uppercase;letter-spacing:.05em;margin:12px 2px 6px}.dvh span{color:var(--mute)}
 #evPl .qrow{width:100%;border:0;background:none;font:inherit;color:inherit;text-align:left;padding:6px 0;cursor:pointer}
 .chips.kinds button:disabled{opacity:.45}
+/* Bigger, clearer event dates */
+.item .ic.evday{width:58px;height:66px;border-radius:16px;gap:1px}
+.item .ic.evday b{font-size:26px;font-weight:800;line-height:1}
+.item .ic.evday small{font-size:10.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--acc)}
+.item .ic.evday small:last-child{color:var(--mute);font-weight:600}
+.evhead{display:flex;gap:14px;align-items:center;margin-bottom:12px;padding-right:44px}
+.evhead h2{padding-right:0!important;margin:0}.evhead p{margin:4px 0 0}
+.evdate{flex:none;width:70px;height:80px;border-radius:18px;background:var(--acc);color:var(--on);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px}
+.evdate b{font-size:32px;font-weight:800;line-height:1}.evdate small{font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;opacity:.85}
+.evhead h2{font-size:21px;line-height:1.15}

@@ -74,7 +74,7 @@ async function loadAll() {
   if (err) throw err.error;
   D.players = pl.data; D.pm = Object.fromEntries(pl.data.map(p => [p.id, p]));
   D.open = se.data || []; D.lastClosed = (sc.data || [])[0] || null;
-  D.session = D.open[0] || D.lastClosed; D.upcoming = D.open.slice(1); D.games = ga.data; D.ann = an.data; D.events = ev.data; D.admin = !!ad.data;
+  D.session = D.open[0] || D.lastClosed; D.upcoming = D.open.slice(1); D.games = ga.data; D.ann = an.data; D.events = (ev.data || []).map(e => ({ ...e, divisions: e.divisions || [], reg_type: e.reg_type || 'none', fee_per: e.fee_per || 'player' })); D.admin = !!ad.data;
   D.me = D.players.find(p => p.user_id === D.user.id) || null;
   D.club = Object.fromEntries((cs.data || []).map(r => [r.key, r.value]));
   {
@@ -200,7 +200,7 @@ function home() {
   </div><div class="c2"><div class="shead"><h2>Updates</h2></div>
   <div class="list">${D.ann.length ? D.ann.map((a, i) => `<div class="item glass"><div class="ic">${ic([I.bell, I.shirt, I.trophy][i % 3])}</div><div class="tx"><b>${esc(a.title)}</b><span>${fmtDate(a.created_at, { month: 'short', day: 'numeric' })}${a.body ? ' · ' + esc(a.body) : ''}</span></div>${D.admin ? `<button class="x tap" aria-label="Delete update" data-a="delAnn" data-v="${a.id}">×</button>` : ''}</div>`).join('') : '<p class="sub">No updates yet.</p>'}</div>
   <div class="shead"><h2>Upcoming events</h2></div>
-  <div class="list">${D.events.length ? D.events.map(e => { const d = new Date(e.starts_on + 'T00:00:00'); return `<div class="item glass tap evc" role="button" tabindex="0" data-a="sheet" data-v="ev:${e.id}"><div class="ic"><b>${d.getDate()}</b><small>${d.toLocaleString('en-PH', { month: 'short' })}</small></div><div class="tx"><b>${esc(e.name)}</b>${e.location ? `<span>${locLink(e.location)}</span>` : ''}${e.info ? `<span>${esc(e.info)}</span>` : ''}${(() => { const r = myReg(e.id); return r ? `<span>${r.status === 'confirmed' ? '<i class="paid">✓ Registered</i>' : '<i class="pend">Registration pending</i>'}</span>` : e.reg_type !== 'none' && evOpen(e) ? '<span><i class="paid">Registration open ›</i></span>' : ''; })()}</div>${e.fee ? `<span class="pill ok">${peso(e.fee)}</span>` : ''}${ic(I.arrow).replace('<svg', '<svg class="chev" width="16" height="16"')}</div>`; }).join('') : '<p class="sub">No events yet.</p>'}</div></div></div>`;
+  <div class="list">${D.events.length ? D.events.map(e => { const d = new Date(e.starts_on + 'T00:00:00'); return `<div class="item glass tap evc" role="button" tabindex="0" data-a="sheet" data-v="ev:${e.id}"><div class="ic evday"><small>${d.toLocaleString('en-PH', { month: 'short' })}</small><b>${d.getDate()}</b><small>${d.toLocaleString('en-PH', { weekday: 'short' })}</small></div><div class="tx"><b>${esc(e.name)}</b>${e.location ? `<span>${locLink(e.location)}</span>` : ''}${e.info ? `<span>${esc(e.info)}</span>` : ''}${(() => { const r = myReg(e.id); return r ? `<span>${r.status === 'confirmed' ? '<i class="paid">✓ Registered</i>' : '<i class="pend">Registration pending</i>'}</span>` : e.reg_type !== 'none' && evOpen(e) ? '<span><i class="paid">Registration open ›</i></span>' : ''; })()}</div>${e.fee ? `<span class="pill ok">${peso(e.fee)}</span>` : ''}${ic(I.arrow).replace('<svg', '<svg class="chev" width="16" height="16"')}</div>`; }).join('') : '<p class="sub">No events yet.</p>'}</div></div></div>`;
 }
 
 const clock = ms => { const t = Math.max(0, Math.floor(ms / 1000)), h = Math.floor(t / 3600), m = Math.floor(t / 60) % 60, x = t % 60; return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(x).padStart(2, '0'); };
@@ -588,7 +588,7 @@ function evHTML() {
   }
   const groups = e.divisions.length ? e.divisions : [{ name: null, cap: null }];
   const pendN = D.admin ? (D.regs || []).filter(r => r.event_id === e.id && r.status === 'pending').length : 0;
-  return `<h2>${esc(e.name)}</h2><p>${d.toLocaleDateString('en-PH', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}</p>
+  return `<div class="evhead"><div class="evdate"><small>${d.toLocaleString('en-PH', { month: 'short' })}</small><b>${d.getDate()}</b><small>${d.toLocaleString('en-PH', { weekday: 'short' })}</small></div><div><h2>${esc(e.name)}</h2><p>${d.toLocaleDateString('en-PH', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}</p></div></div>
   <div class="evd glass">${e.location ? `<div class="r">${locLink(e.location)}</div>` : ''}<div class="r"><span>Fee</span><b>${feeTxt}</b></div>${e.reg_type !== 'none' ? `<div class="r"><span>Registration</span><b>${e.reg_type === 'pairs' ? 'Pairs' : 'Solo'}${open ? '' : ' · closed'}</b></div>` : ''}</div>
   ${e.info ? `<p class="podesc">${esc(e.info)}</p>` : ''}
   ${mine ? `<div class="goal ${mine.status === 'confirmed' ? '' : 'held'}" style="margin:12px 0"><div style="flex:1"><b>${mine.status === 'confirmed' ? 'You’re registered' : 'Registration pending'}</b><span>${mine.division ? esc(mine.division) + ' · ' : ''}${esc(entryName(mine))}${mine.status === 'pending' ? ' · waiting for payment check' : ''}</span></div>${mine.status === 'pending' || /^FREE-/.test(mine.ref) ? `<button class="btn sm ghost tap" data-a="evCancel" data-v="${mine.id}">Cancel</button>` : ''}</div>`
