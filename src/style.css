@@ -855,3 +855,5 @@ button.mlog{cursor:pointer}
 .item .ic.evday small{line-height:1}
 .hloc{position:relative;margin:4px 0 2px;font-size:14px}
 .hloc .loc{font-weight:600}.hloc .loc span{text-decoration:none}
+.hloc{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:center}
+.htime{display:inline-flex;align-items:center;gap:5px;font-weight:600}.htime svg{color:var(--acc);flex:none}
