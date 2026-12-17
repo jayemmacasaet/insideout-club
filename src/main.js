@@ -367,6 +367,8 @@ function me() {
   </div>
   <div class="shead"><h2>Preferences</h2></div><div class="settings glass">
    <div class="set"><span class="ic">${ic(I.moon)}</span><label>Appearance<small>${modePref() === 'system' ? 'Matches your phone’s setting' : modePref() === 'dark' ? 'Always dark' : 'Always light'}</small></label><div class="chips">${[['light', 'Light'], ['dark', 'Dark'], ['system', 'System']].map(([k, l]) => `<button aria-pressed="${modePref() === k}" data-a="themeSet" data-v="${k}">${l}</button>`).join('')}</div></div>
+   <div class="set colors"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="13.5" cy="6.5" r="1.5"/><circle cx="17.5" cy="10.5" r="1.5"/><circle cx="8.5" cy="7.5" r="1.5"/><circle cx="6.5" cy="12.5" r="1.5"/><path d="M12 2a10 10 0 0 0 0 20c1.1 0 2-.9 2-2 0-.5-.2-1-.5-1.3-.3-.4-.5-.8-.5-1.3 0-1.1.9-2 2-2h2.4A5.6 5.6 0 0 0 22 9.8C22 5.5 17.5 2 12 2z"/></svg></span><label>Color<small>Only changes your phone. Award cards keep the club colors.</small></label>
+    <div class="swrow">${ACCENTS.map(([k, l, g]) => `<button class="sw tap" aria-pressed="${accentPref() === k}" data-a="accentSet" data-v="${k}" aria-label="${l} color"><span class="swc" style="background:${g}"></span><span>${l}</span></button>`).join('')}</div></div>
    <div class="set"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5L6 9H3v6h3l5 4zM15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg></span><label>Sounds<small>Subtle effects for refresh, messages and wins</small></label><div class="chips"><button aria-pressed="${sfxOn()}" data-a="sfxSet" data-v="on">On</button><button aria-pressed="${!sfxOn()}" data-a="sfxSet" data-v="off">Off</button></div></div>
    <div class="set"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10 21a2 2 0 0 0 4 0"/></svg></span><label>Notifications<small id="nsub">${notifSub()}</small></label><div class="chips" id="nchips">${notifChips()}</div></div>
   </div>
@@ -1216,6 +1218,9 @@ async function saveCrop() {
 const DARKQ = matchMedia('(prefers-color-scheme: dark)');
 const modePref = () => { try { return localStorage.getItem('iopc-mode') || 'system'; } catch (e) { return 'system'; } };
 const resolveMode = p => p === 'system' ? (DARKQ.matches ? 'dark' : 'light') : p;
+const ACCENTS = [['club', 'Club', 'linear-gradient(135deg,#023020 50%,#C8E62B 50%)'], ['pink', 'Pink', 'linear-gradient(135deg,#b3245f 50%,#ff7eb0 50%)'], ['ocean', 'Ocean', 'linear-gradient(135deg,#0b4f8a 50%,#5cc8ff 50%)'], ['purple', 'Purple', 'linear-gradient(135deg,#4b2a8c 50%,#b89bff 50%)']];
+const accentPref = () => { try { return localStorage.getItem('iopc-accent') || 'club'; } catch (e) { return 'club'; } };
+function applyAccent(a) { try { localStorage.setItem('iopc-accent', a); } catch (e) { } if (a === 'club') delete document.documentElement.dataset.accent; else document.documentElement.dataset.accent = a; }
 function applyMode(m) { try { localStorage.setItem('iopc-mode', m); } catch (e) { } document.documentElement.dataset.mode = resolveMode(m); }
 DARKQ.addEventListener?.('change', () => { if (modePref() === 'system') { document.documentElement.dataset.mode = resolveMode('system'); if (U.tab === 'me') render(false); } });
 
@@ -1360,6 +1365,7 @@ const act = {
     } else { try { await disablePush(sb); } catch (e) { } U.pushOn = false; toast('Notifications are off'); }
     render(false);
   },
+  accentSet: v => { if (accentPref() === v) return; applyAccent(v); play('tick'); render(false); },
   themeSet: (v, b) => { if (modePref() === v) return; const same = resolveMode(v) === (document.documentElement.dataset.mode || 'light'); act.theme(v, b); setTimeout(() => render(false), same ? 0 : 700); },
   stab: v => { if (U.stab === v) return; U.stab = v; render(true); },
   sheet: v => {

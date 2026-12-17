@@ -1121,3 +1121,34 @@ img.acmedia{object-fit:cover}
 @keyframes pflash{0%,100%{box-shadow:0 0 0 0 transparent}30%{box-shadow:0 0 0 3px #f5a524,0 0 24px rgba(245,165,36,.55)}}
 .thm.bell{margin-left:auto}
 @media (hover:hover) and (pointer:fine){ .rfb + .thm.bell{margin-left:8px} }
+
+/* ===== Color themes (personal accent). Club = default and untouched. Award/story cards keep club colors. ===== */
+:root[data-accent=pink]{--acc:#b3245f;--acc2:#e0577f;--on:#fff;--ball:#ff8fb8;--b1:#f6c6d6;--b2:#fde2ea;--b3:#f2d3e0;--glass2:rgba(179,36,95,.06);--stroke:rgba(179,36,95,.09);--hair:rgba(179,36,95,.09);--inner:rgba(179,36,95,.035);--track:rgba(179,36,95,.09);--sho:rgba(179,36,95,.1);--sk1:rgba(179,36,95,.05);--sk2:rgba(179,36,95,.11)}
+:root[data-mode=dark][data-accent=pink]{--acc:#ff7eb0;--acc2:#e65a92;--on:#1a0610;--ball:#ff7eb0;--b1:#7a2a4c;--b2:#b0306a;--b3:#4a1430;--glass2:rgba(255,255,255,.1);--stroke:rgba(255,255,255,.13);--hair:rgba(255,255,255,.08);--inner:rgba(255,255,255,.06);--track:rgba(255,255,255,.1);--sho:rgba(0,0,0,.25);--sk1:rgba(255,255,255,.05);--sk2:rgba(255,255,255,.12)}
+:root[data-mode=dark][data-accent=pink] .live{background:rgba(255,126,176,.15)}
+:root[data-accent=pink] .men.me{background:rgba(255,126,176,.3)}
+:root[data-accent=ocean]{--acc:#0b4f8a;--acc2:#2b84c6;--on:#fff;--ball:#6cc6ff;--b1:#c4def2;--b2:#dcefff;--b3:#cfe3ef;--glass2:rgba(11,79,138,.06);--stroke:rgba(11,79,138,.09);--hair:rgba(11,79,138,.09);--inner:rgba(11,79,138,.035);--track:rgba(11,79,138,.09);--sho:rgba(11,79,138,.1);--sk1:rgba(11,79,138,.05);--sk2:rgba(11,79,138,.11)}
+:root[data-mode=dark][data-accent=ocean]{--acc:#5cc8ff;--acc2:#2f9ad6;--on:#00131f;--ball:#5cc8ff;--b1:#1d4f7a;--b2:#1f78a8;--b3:#0b3350;--glass2:rgba(255,255,255,.1);--stroke:rgba(255,255,255,.13);--hair:rgba(255,255,255,.08);--inner:rgba(255,255,255,.06);--track:rgba(255,255,255,.1);--sho:rgba(0,0,0,.25);--sk1:rgba(255,255,255,.05);--sk2:rgba(255,255,255,.12)}
+:root[data-mode=dark][data-accent=ocean] .live{background:rgba(92,200,255,.15)}
+:root[data-accent=ocean] .men.me{background:rgba(92,200,255,.3)}
+:root[data-accent=purple]{--acc:#4b2a8c;--acc2:#7c52c9;--on:#fff;--ball:#b99bff;--b1:#d9cdf3;--b2:#ece4ff;--b3:#ddd3f0;--glass2:rgba(75,42,140,.06);--stroke:rgba(75,42,140,.09);--hair:rgba(75,42,140,.09);--inner:rgba(75,42,140,.035);--track:rgba(75,42,140,.09);--sho:rgba(75,42,140,.1);--sk1:rgba(75,42,140,.05);--sk2:rgba(75,42,140,.11)}
+:root[data-mode=dark][data-accent=purple]{--acc:#b89bff;--acc2:#8f6ae6;--on:#12082a;--ball:#b89bff;--b1:#4a2f7a;--b2:#6d44b0;--b3:#2a1650;--glass2:rgba(255,255,255,.1);--stroke:rgba(255,255,255,.13);--hair:rgba(255,255,255,.08);--inner:rgba(255,255,255,.06);--track:rgba(255,255,255,.1);--sho:rgba(0,0,0,.25);--sk1:rgba(255,255,255,.05);--sk2:rgba(255,255,255,.12)}
+:root[data-mode=dark][data-accent=purple] .live{background:rgba(184,155,255,.15)}
+:root[data-accent=purple] .men.me{background:rgba(184,155,255,.3)}
+:root[data-accent] .ser{color:var(--acc)}
+:root[data-accent]:not([data-mode=dark]) .live{background:var(--acc);color:#fff}
+:root[data-accent][data-mode=dark] .hero.photo .hnext,:root[data-accent][data-mode=dark] .hero.photo .script,:root[data-accent][data-mode=dark] .hero.photo .htime svg,:root[data-accent][data-mode=dark] .hero.photo .loc svg{color:var(--acc)}
+:root[data-accent][data-mode=dark] .hero.photo .play{background:var(--acc);color:var(--on)}
+:root[data-accent] .pobadge.mine{background:var(--acc);color:var(--on)}
+:root[data-accent] .svar button[aria-pressed=true]{color:var(--acc)}
+/* color picker */
+.set.colors{flex-wrap:wrap}
+.swrow{flex-basis:100%;display:flex;justify-content:space-between;gap:6px;padding:6px 2px 2px 48px}
+.sw{display:flex;flex-direction:column;align-items:center;gap:5px;background:none;border:0;padding:2px;color:var(--mute);font-size:11px;font-weight:600;flex:1}
+.sw i{width:32px;height:32px;border-radius:50%;display:block;transition:transform .2s var(--spring),box-shadow .2s}
+.sw[aria-pressed=true]{color:var(--ink)}
+.sw[aria-pressed=true] i{box-shadow:0 0 0 2px var(--bg),0 0 0 4px var(--ink);transform:scale(1.06)}
+.set.colors .sw{position:static;width:auto;height:auto;min-height:0;box-shadow:none}
+.set.colors .swc{position:static;width:32px;height:32px;border-radius:50%;display:block;flex:none;transition:transform .2s var(--spring),box-shadow .2s}
+.set.colors .sw[aria-pressed=true] .swc{box-shadow:0 0 0 2px var(--bg),0 0 0 4px var(--ink);transform:scale(1.06)}
+.set.colors .sw > span:last-child{line-height:1.1}
