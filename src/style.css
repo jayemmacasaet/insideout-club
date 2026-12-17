@@ -812,3 +812,7 @@ button.mlog{cursor:pointer}
 .btn.create .plus{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;background:rgba(255,255,255,.2);font-size:17px;line-height:1;font-weight:500}
 .cmenu .item{width:100%;text-align:left;border:0;font:inherit;color:inherit;cursor:pointer;display:flex;align-items:center;gap:12px;padding:12px 14px}
 .cmenu .item > svg{color:var(--mute);flex:none}
+.loc{display:inline-flex;align-items:center;gap:5px;color:inherit;text-decoration:none;font-weight:600}
+.loc svg{color:var(--acc);flex:none}.loc span{text-decoration:underline;text-decoration-color:color-mix(in srgb,currentColor 35%,transparent);text-underline-offset:3px}
+.locl{margin-top:-6px}
+.form label small{font-weight:500;color:var(--mute)}

@@ -138,6 +138,9 @@ const isMe = id => D.me && id === D.me.id;
 const nm = id => `${esc(P(id).name)}${isMe(id) ? ' (you)' : ''}`;
 function ratings() { const st = replay(D.players, D.games); st.__hist = history(sessGames()); return st; }
 function fmtDate(iso, opt) { return new Date(iso).toLocaleString('en-PH', opt); }
+const mapUrl = v => 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(v);
+const PIN = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>';
+const locLink = v => v ? `<a class="loc tap" href="${mapUrl(v)}" target="_blank" rel="noopener">${PIN}<span>${esc(v)}</span></a>` : '';
 function sessWhen(s) {
   const d = fmtDate(s.starts_at, { weekday: 'short', month: 'short', day: 'numeric' });
   const t = fmtDate(s.starts_at, { hour: 'numeric', minute: '2-digit' });
@@ -182,7 +185,7 @@ function home() {
     <div class="tx"><b>${esc(P(c.player_id).name)}</b><span>${peso(c.amount)} · ${payName(c.method)} · ${fmtDate(c.created_at, { hour: 'numeric', minute: '2-digit' })}${c.session_id !== D.session?.id && sessById(c.session_id) ? ` · for ${fmtDate(sessById(c.session_id).starts_at, { month: 'short', day: 'numeric' })}` : ''}</span><span class="ref">Ref ${esc(c.ref)}</span></div>
     <div class="cbtns"><button class="btn sm tap" data-a="claimOk" data-v="${c.id}">Confirm</button><button class="btn sm ghost tap" data-a="sheet" data-v="reject:${c.id}">Reject</button></div></div>`).join('')}</div>` : '';
   return `<h1 class="title">Let’s <span class="ser">Play</span></h1>
-  <p class="sub">${live() ? sessWhen(s) : 'Inside Out Pickle Club'}</p>
+  <p class="sub">${live() ? sessWhen(s) : 'Inside Out Pickle Club'}</p>${live() && s.venue ? `<p class="sub locl">${locLink(s.venue)}</p>` : ''}
   <div class="cols"><div class="c1">${hero}
   ${D.admin ? `<div class="createrow"><button class="btn create tap" data-a="sheet" data-v="create"><span class="plus">+</span>Create</button>${live() ? `<button class="btn ghost tap" data-a="sheet" data-v="newSession:${s.id}">Edit open play</button>` : ''}</div>` : ''}
   ${preorderCards()}
@@ -191,7 +194,7 @@ function home() {
   </div><div class="c2"><div class="shead"><h2>Updates</h2></div>
   <div class="list">${D.ann.length ? D.ann.map((a, i) => `<div class="item glass"><div class="ic">${ic([I.bell, I.shirt, I.trophy][i % 3])}</div><div class="tx"><b>${esc(a.title)}</b><span>${fmtDate(a.created_at, { month: 'short', day: 'numeric' })}${a.body ? ' · ' + esc(a.body) : ''}</span></div>${D.admin ? `<button class="x tap" aria-label="Delete update" data-a="delAnn" data-v="${a.id}">×</button>` : ''}</div>`).join('') : '<p class="sub">No updates yet.</p>'}</div>
   <div class="shead"><h2>Upcoming events</h2></div>
-  <div class="list">${D.events.length ? D.events.map(e => { const d = new Date(e.starts_on + 'T00:00:00'); return `<div class="item glass"><div class="ic"><b>${d.getDate()}</b><small>${d.toLocaleString('en-PH', { month: 'short' })}</small></div><div class="tx"><b>${esc(e.name)}</b><span>${esc(e.info || '')}</span></div>${e.fee ? `<span class="pill ok">${peso(e.fee)}</span>` : ''}${D.admin ? `<button class="x tap" aria-label="Delete event" data-a="delEvent" data-v="${e.id}">×</button>` : ''}</div>`; }).join('') : '<p class="sub">No events yet.</p>'}</div></div></div>`;
+  <div class="list">${D.events.length ? D.events.map(e => { const d = new Date(e.starts_on + 'T00:00:00'); return `<div class="item glass"><div class="ic"><b>${d.getDate()}</b><small>${d.toLocaleString('en-PH', { month: 'short' })}</small></div><div class="tx"><b>${esc(e.name)}</b>${e.info ? `<span>${esc(e.info)}</span>` : ''}${e.location ? `<span>${locLink(e.location)}</span>` : ''}</div>${e.fee ? `<span class="pill ok">${peso(e.fee)}</span>` : ''}${D.admin ? `<button class="x tap" aria-label="Delete event" data-a="delEvent" data-v="${e.id}">×</button>` : ''}</div>`; }).join('') : '<p class="sub">No events yet.</p>'}</div></div></div>`;
 }
 
 const clock = ms => { const t = Math.max(0, Math.floor(ms / 1000)), h = Math.floor(t / 3600), m = Math.floor(t / 60) % 60, x = t % 60; return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(x).padStart(2, '0'); };
@@ -547,7 +550,7 @@ function upcomingHTML() {
     const mine = joined ? '<span class="pill ok">You’re in</span>' : c && c.status === 'pending' ? '<span class="pill">Spot held</span>'
       : x.fee > 0 && can && n + pend < x.cap ? `<button class="btn sm tap" data-a="sheet" data-v="mpay:${x.id}">Pay ${peso(x.fee)}</button>` : n + pend >= x.cap ? '<span class="pill">Full</span>' : '';
     return `<div class="up glass"><div class="ic"><b>${d.getDate()}</b><small>${d.toLocaleString('en-PH', { month: 'short' })}</small></div>
-      <div class="tx"><b>${esc(x.title)}</b><span>${fmtDate(x.starts_at, { weekday: 'short', hour: 'numeric', minute: '2-digit' })}${x.venue ? ' · ' + esc(x.venue) : ''}</span><button class="lnk tap" data-a="sheet" data-v="roster:${x.id}">${n}/${x.cap} joined · see players ›</button><span>${x.fee ? peso(x.fee) : 'Free'}</span></div>
+      <div class="tx"><b>${esc(x.title)}</b><span>${fmtDate(x.starts_at, { weekday: 'short', hour: 'numeric', minute: '2-digit' })}</span>${x.venue ? `<span>${locLink(x.venue)}</span>` : ''}<button class="lnk tap" data-a="sheet" data-v="roster:${x.id}">${n}/${x.cap} joined · see players ›</button><span>${x.fee ? peso(x.fee) : 'Free'}</span></div>
       <div class="ua">${mine}${D.admin ? `<button class="btn sm ghost tap" data-a="sheet" data-v="newSession:${x.id}">Edit</button><button class="x tap" data-a="delSess" data-v="${x.id}" aria-label="Delete this open play">×</button>` : ''}</div></div>`; }).join('')}</div>`;
 }
 function manualPayCard(s) {
@@ -646,7 +649,7 @@ function sheetHTML() {
     const e = s && s.ends_at ? new Date(s.ends_at) : null, t1 = e ? `${pad(e.getHours())}:${pad(e.getMinutes())}` : '22:00';
     return `<h2>${s ? 'Edit open play' : 'New open play'}</h2><p>${s ? 'Changes show on everyone’s phone right away.' : 'Players see it on Home as soon as you save.'}</p>
     <div class="form"><label>Title<input id="fTitle" type="text" maxlength="40" value="${esc(s ? s.title : 'Open play')}"></label>
-     <label>Venue<input id="fVenue" type="text" maxlength="40" placeholder="e.g. Court One" value="${esc(s ? (s.venue || '') : (D.club.venue || ''))}"></label>
+     <label>Location<input id="fVenue" type="text" maxlength="80" placeholder="e.g. Court One, Digos City" value="${esc(s ? (s.venue || '') : (D.club.venue || ''))}"></label>
      <div class="row2"><label>Date<input id="fDay" type="date" value="${day}"></label><label>Courts<input id="fCourts" type="number" min="1" max="6" value="${s ? s.state.nc : 4}"></label></div>
      <div class="row2"><label>Starts<input id="fT0" type="time" value="${t0}"></label><label>Ends<input id="fT1" type="time" value="${t1}"></label></div>
      <div class="row2"><label>Fee (₱)<input id="fFee" type="number" min="0" value="${s ? s.fee : 150}"></label><label>Slots<input id="fCap" type="number" min="1" value="${s ? s.cap : 32}"></label></div></div>
@@ -666,7 +669,7 @@ function sheetHTML() {
     <div class="list" id="mList">${memberRows()}</div>
     <button class="btn wide ghost tap" data-a="close">Done</button>`;
   if (k === 'newAnn') return `<h2>Post an update</h2><p>Everyone sees it on Home.</p><div class="form"><label>Headline<input id="fT" type="text" maxlength="80"></label><label>Details<textarea id="fB" rows="3" maxlength="300"></textarea></label></div><p class="err" id="err"></p><button class="btn wide tap" data-a="saveAnn">Post</button><button class="btn wide ghost tap" data-a="close">Cancel</button>`;
-  if (k === 'newEvent') return `<h2>Add an event</h2><p>Shows under Upcoming events.</p><div class="form"><label>Name<input id="fN" type="text" maxlength="60"></label><label>Details<input id="fI" type="text" maxlength="120"></label><div class="row2"><label>Date<input id="fD" type="date"></label><label>Fee (₱)<input id="fF" type="number" min="0" value="0"></label></div></div><p class="err" id="err"></p><button class="btn wide tap" data-a="saveEvent">Add event</button><button class="btn wide ghost tap" data-a="close">Cancel</button>`;
+  if (k === 'newEvent') return `<h2>Add an event</h2><p>Shows under Upcoming events.</p><div class="form"><label>Name<input id="fN" type="text" maxlength="60"></label><label>Details<input id="fI" type="text" maxlength="120"></label><label>Location (optional)<input id="fL" type="text" maxlength="80" placeholder="e.g. Court One, Digos City"></label><div class="row2"><label>Date<input id="fD" type="date"></label><label>Fee (₱)<input id="fF" type="number" min="0" value="0"></label></div></div><p class="err" id="err"></p><button class="btn wide tap" data-a="saveEvent">Add event</button><button class="btn wide ghost tap" data-a="close">Cancel</button>`;
   return '';
 }
 function memberRows() {
@@ -879,7 +882,7 @@ function rosterHTML() {
   const paidBy = id => { const c = cl.find(k => k.player_id === id && k.status === 'confirmed'); return c ? ` · <i class="paid">✓ Paid ${payName(c.method)}</i>` : (D.paid?.has(id) && cur ? ' · <i class="paid">✓ Paid QR</i>' : ''); };
   const meIn = D.me && ids.includes(D.me.id), myC = D.me && cl.filter(c => c.player_id === D.me.id).pop();
   const q = (U.rq || '').toLowerCase(), addable = A ? D.players.filter(p => !ids.includes(p.id) && p.name.toLowerCase().includes(q)).slice(0, 6) : [];
-  return `<h2>Players <span class="ser">${ids.length}/${x.cap}</span></h2><p>${esc(x.title)} · ${sessWhen(x)}</p>
+  return `<h2>Players <span class="ser">${ids.length}/${x.cap}</span></h2><p>${esc(x.title)} · ${sessWhen(x)}${x.venue ? '<br>' + locLink(x.venue) : ''}</p>
   ${D.me && !meIn && myC && myC.status === 'confirmed' ? `<button class="btn wide tap" data-a="rejoin" data-v="${x.id}" style="margin-bottom:12px">You paid. Rejoin this open play</button>` : ''}
   ${held.length ? `<div class="shead"><h2 style="font-size:15px">Waitlist · ${held.length}</h2><span>${A ? 'check proof, then confirm' : 'payment being checked'}</span></div><div class="list">${held.map(waitRow).join('')}</div>` : ''}
   ${held.length ? '<div class="shead"><h2 style="font-size:15px">Joined</h2></div>' : ''}<div class="list ros">${ids.length ? ids.map(id => { const w = where(id), out = w === 'Sitting out';
@@ -1215,6 +1218,7 @@ const act = {
   samePl: (v, b) => { U.samePl = !U.samePl; b.setAttribute('aria-checked', U.samePl); },
   saveSession: async () => {
     const venue = ($('#fVenue')?.value || '').trim() || null;
+    if (!venue) return err('Add the location so players know where to go.');
     const title = $('#fTitle').value.trim() || 'Open play', day = $('#fDay').value, t0 = $('#fT0').value, t1 = $('#fT1').value;
     const nc = Math.max(1, Math.min(6, parseInt($('#fCourts').value, 10) || 4)), fee = Math.max(0, parseInt($('#fFee').value, 10) || 0), cap = Math.max(1, parseInt($('#fCap').value, 10) || 32);
     if (!day || !t0) return err('Pick a date and start time.');
@@ -1253,7 +1257,7 @@ const act = {
   },
   saveAnn: async () => { const t = $('#fT').value.trim(); if (!t) return err('Add a headline.'); const { error } = await sb.from('announcements').insert({ title: t, body: $('#fB').value.trim() || null }); if (error) return err(error.message); await loadAll(); closeSheet(); toast('Update posted'); },
   delAnn: async v => { const { error } = await sb.from('announcements').delete().eq('id', +v); if (error) return toast(error.message); await loadAll(); update(false); },
-  saveEvent: async () => { const n = $('#fN').value.trim(), d = $('#fD').value; if (!n || !d) return err('Add a name and date.'); const { error } = await sb.from('events').insert({ name: n, info: $('#fI').value.trim() || null, starts_on: d, fee: Math.max(0, parseInt($('#fF').value, 10) || 0) }); if (error) return err(error.message); await loadAll(); closeSheet(); toast('Event added'); },
+  saveEvent: async () => { const n = $('#fN').value.trim(), d = $('#fD').value; if (!n || !d) return err('Add a name and date.'); const { error } = await sb.from('events').insert({ name: n, info: $('#fI').value.trim() || null, location: ($('#fL')?.value || '').trim() || null, starts_on: d, fee: Math.max(0, parseInt($('#fF').value, 10) || 0) }); if (error) return err(error.message); await loadAll(); closeSheet(); toast('Event added'); },
   delEvent: async v => { const { error } = await sb.from('events').delete().eq('id', +v); if (error) return toast(error.message); await loadAll(); update(false); },
   // profile
   toggleAdmin: async v => {
