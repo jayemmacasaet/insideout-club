@@ -623,3 +623,10 @@ html.lock,html.lock body{overflow:hidden;overscroll-behavior:none;height:100%}
   main[data-tab=chat]{max-width:340px}
   .chatv{left:340px}
 }
+/* wide screens: leave room for the status bar and the bottom navigation */
+@media (min-width:760px){
+  header{padding-top:calc(14px + env(safe-area-inset-top))}
+  nav.tabs{z-index:16}
+  .chatv{top:calc(77px + env(safe-area-inset-top));bottom:calc(108px + env(safe-area-inset-bottom));border-radius:0 0 0 24px}
+  html.kb .chatv{top:var(--vvt,77px);bottom:auto;height:var(--vvh,auto)}
+}
