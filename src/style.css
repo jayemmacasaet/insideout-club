@@ -971,3 +971,5 @@ button.mlog{cursor:pointer}
 .dvpick .dvcus{border-style:dashed;color:var(--acc)}
 .dvadd{justify-self:start}
 .evc .tx .utm{display:inline-flex!important;align-items:center;gap:4px;font-size:12.5px;font-weight:500;color:var(--mute)}
+/* re-drawing a sheet (picking an option) shouldn't replay its entrance */
+.sheet.still>*{animation:none!important}

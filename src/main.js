@@ -904,7 +904,6 @@ function render(enter) {
 function update(enter) {
   const ae = document.activeElement;
   if (ae && ae.matches && ae.matches('input,textarea,select') && !enter) return; // don't wipe what someone is typing
-  if (!enter && !RM && document.startViewTransition) { try { document.startViewTransition(() => render(false)); return; } catch (e) { /* fall through */ } }
   render(enter);
 }
 
@@ -1142,7 +1141,7 @@ setInterval(() => {
   document.querySelectorAll('[data-t0]').forEach(x => { if (x.dataset.t0) x.textContent = since(x.dataset.t0); });
   document.querySelectorAll('[data-since]').forEach(x => { x.textContent = since(x.dataset.since); });
 }, 1000);
-function sheetRerender() { const sh = $('.sheet'); if (!sh) return; const x = sh.querySelector('.shx')?.outerHTML || ''; sh.innerHTML = '<div class="grab"></div>' + x + sheetHTML(); }
+function sheetRerender() { const sh = $('.sheet'); if (!sh) return; const top = sh.scrollTop, x = sh.querySelector('.shx')?.outerHTML || ''; sh.classList.add('still'); sh.innerHTML = '<div class="grab"></div>' + x + sheetHTML(); sh.scrollTop = top; }
 let payPoll = null, payTick = null;
 function stopPay() { clearInterval(payPoll); clearInterval(payTick); payPoll = payTick = null; }
 function paySheet() { const sh = $('.sheet'); if (sh && U.sheet?.k === 'pay') sh.innerHTML = '<div class="grab"></div><button class="shx tap" data-a="close" aria-label="Close"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>' + payHTML(); }
