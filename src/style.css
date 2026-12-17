@@ -805,3 +805,10 @@ button.mlog{cursor:pointer}
 .adminbar .btn{white-space:nowrap;font-size:12px;letter-spacing:.03em;padding:8px 6px}
 .modes button{font-size:11px;letter-spacing:.02em}
 .modes button{white-space:normal;line-height:1.2}
+/* One Create button for admins */
+.createrow{display:flex;gap:8px;margin:18px 0 6px}
+.createrow .btn{flex:1;min-height:48px}
+.btn.create{gap:8px}
+.btn.create .plus{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;background:rgba(255,255,255,.2);font-size:17px;line-height:1;font-weight:500}
+.cmenu .item{width:100%;text-align:left;border:0;font:inherit;color:inherit;cursor:pointer;display:flex;align-items:center;gap:12px;padding:12px 14px}
+.cmenu .item > svg{color:var(--mute);flex:none}

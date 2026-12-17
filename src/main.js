@@ -184,12 +184,7 @@ function home() {
   return `<h1 class="title">Let’s <span class="ser">Play</span></h1>
   <p class="sub">${live() ? sessWhen(s) : 'Inside Out Pickle Club'}</p>
   <div class="cols"><div class="c1">${hero}
-  ${D.admin ? `<div class="shead"><h2>Admin</h2><span>Only admins see this</span></div><div class="adminbar">
-    <button class="btn tap" data-a="sheet" data-v="newSession">New open play</button>
-    ${live() ? `<button class="btn ghost tap" data-a="sheet" data-v="newSession:${s.id}">Edit current</button>` : ''}
-    <button class="btn ghost tap" data-a="sheet" data-v="newAnn">Post update</button>
-    <button class="btn ghost tap" data-a="sheet" data-v="newEvent">Add event</button>
-    <button class="btn ghost tap" data-a="sheet" data-v="poNew">New pre-order</button></div>` : ''}
+  ${D.admin ? `<div class="createrow"><button class="btn create tap" data-a="sheet" data-v="create"><span class="plus">+</span>Create</button>${live() ? `<button class="btn ghost tap" data-a="sheet" data-v="newSession:${s.id}">Edit open play</button>` : ''}</div>` : ''}
   ${preorderCards()}
   ${upcomingHTML()}
   ${approvals}
@@ -616,6 +611,12 @@ function sheetHTML() {
   if (k === 'pay') return payHTML();
   if (k === 'mpay') return mpayHTML();
   if (k === 'reject') return rejectHTML();
+  if (k === 'create') return `<h2>Create</h2><p>Only admins can post these.</p><div class="list cmenu">${[
+    ['newSession', I.court, 'Open play', 'Schedule a session with queue, payments and courts'],
+    ['newAnn', I.bell, 'Update', 'Short announcement in the Updates feed'],
+    ['newEvent', I.cal || I.trophy, 'Event', 'Tournament, clinic or special day with a date and fee'],
+    ['poNew', I.shirt || I.cash, 'Pre-order', 'Merch like jerseys: photos, sizes, payment upfront']
+  ].map(([v, icn, t, d]) => `<button class="item glass tap" data-a="createGo" data-v="${v}"><div class="ic">${ic(icn)}</div><div class="tx"><b>${t}</b><span>${d}</span></div>${ic(I.arrow).replace('<svg', '<svg width="18" height="18"')}</button>`).join('')}</div>`;
   if (k === 'po') return poHTML();
   if (k === 'poNew') return poNewHTML();
   if (k === 'poAdmin') return poAdminHTML();
@@ -1146,6 +1147,7 @@ const act = {
     await loadAll(); sheetRerender(); update(false); toast('You left this open play', false);
   },
   rejoin: async v => { const { error } = await sb.rpc('rejoin_session', { sid: v }); if (error) return toast(error.message, true); await loadAll(); sheetRerender(); update(false); play('success'); toast('You’re back in!', false); },
+  createGo: v => act.sheet(v),
   imgOpen: v => imgOverlay(v),
   poStart: () => { Object.assign(U.sheet, { step: 'form', items: [{ cut: '', size: '', name: '' }] }); sheetRerender(); },
   poAddItem: () => { const l = U.sheet.items[U.sheet.items.length - 1] || {}; U.sheet.items.push({ cut: l.cut || '', size: '', name: '' }); sheetRerender(); },
