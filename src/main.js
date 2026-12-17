@@ -1465,7 +1465,7 @@ const act = {
     } else { try { await disablePush(sb); } catch (e) { } U.pushOn = false; toast('Notifications are off'); }
     render(false);
   },
-  accentSet: v => { if (accentPref() === v) return; applyAccent(v); play('tick'); render(false); },
+  accentSet: v => { if (accentPref() === v) return; applyAccent(v); render(false); },
   themeSet: (v, b) => { if (modePref() === v) return; const same = resolveMode(v) === (document.documentElement.dataset.mode || 'light'); act.theme(v, b); setTimeout(() => render(false), same ? 0 : 700); },
   stab: v => { if (U.stab === v) return; U.stab = v; render(true); },
   sheet: v => {
@@ -1527,7 +1527,7 @@ const act = {
     if (!confirm(`Remove ${P(v).name} from this open play?\n\nThey can be checked in again anytime.`)) return;
     if (await mutate(s => { removeFromState(s, v); fill(s, ratings()); })) { update(false); toast(`${P(v).name} removed`, false); }
   },
-  checkin: async v => { if (await mutate(s => { if (!s.checked.includes(v)) { s.checked.push(v); s.q.push({ id: v, tag: '', since: new Date().toISOString() }); } fill(s, ratings()); })) { play('tick'); update(false); toast(P(v).name + ' checked in', false); } },
+  checkin: async v => { if (await mutate(s => { if (!s.checked.includes(v)) { s.checked.push(v); s.q.push({ id: v, tag: '', since: new Date().toISOString() }); } fill(s, ratings()); })) { update(false); toast(P(v).name + ' checked in', false); } },
   addGuest: async () => {
     const n = ($('#guest')?.value || '').trim().slice(0, 24); if (!n) return toast('Type the guest’s name first');
     const { data, error } = await sb.from('players').insert({ name: n, rating0: 3.2 }).select('id').single();
@@ -1628,7 +1628,7 @@ const act = {
   rosAdd: async v => {
     const sid = U.sheet.sid, x = sessById(sid);
     if ((x.state.checked || []).length >= x.cap && !confirm('This open play is full. Add anyway?')) return;
-    if (await mutate(s => { if (!s.checked.includes(v)) { s.checked.push(v); s.q.push({ id: v, tag: '', since: new Date().toISOString() }); } if (sid === D.session.id) fill(s, ratings()); }, sid)) { play('tick'); sheetRerender(); update(false); toast(`${P(v).name} checked in`, false); }
+    if (await mutate(s => { if (!s.checked.includes(v)) { s.checked.push(v); s.q.push({ id: v, tag: '', since: new Date().toISOString() }); } if (sid === D.session.id) fill(s, ratings()); }, sid)) { sheetRerender(); update(false); toast(`${P(v).name} checked in`, false); }
   },
   leave: async v => {
     const x = sessById(v);
@@ -1730,15 +1730,15 @@ const act = {
   },
   nAll: async () => {
     const t = new Date().toISOString(); (D.notifs || []).forEach(n => { if (!n.read_at) n.read_at = t; });
-    nBadge(); sheetRerender(); play('tick');
+    nBadge(); sheetRerender();
     await sb.from('notifications').update({ read_at: t }).is('read_at', null);
   },
   annPin: async v => {
     const a = D.ann.find(x => x.id === +v); if (!a) return;
     const { error } = await sb.from('announcements').update({ pinned: !a.pinned }).eq('id', a.id); if (error) return toast(error.message, true);
-    play('tick'); await loadAll(); if (U.sheet?.k === 'ann') sheetRerender(); render(false); toast(a.pinned ? 'Unpinned' : 'Pinned to the top of Home', false);
+ await loadAll(); if (U.sheet?.k === 'ann') sheetRerender(); render(false); toast(a.pinned ? 'Unpinned' : 'Pinned to the top of Home', false);
   },
-  more: v => { U.more[v] = !U.more[v]; play('tick'); if (v === 'sched') { const el = $('#sched'); if (el) { el.innerHTML = schedList(); return; } } render(false); },
+  more: v => { U.more[v] = !U.more[v]; if (v === 'sched') { const el = $('#sched'); if (el) { el.innerHTML = schedList(); return; } } render(false); },
   annHeart: async v => {
     const id = +v, mine = annHearts(id).some(h => h.user_id === D.user.id);
     const paint = () => { document.querySelectorAll(`[data-a=annHeart][data-v="${id}"]`).forEach(b => { b.outerHTML = heartBtn(id); }); const lb = $('#likedBy'); if (lb) lb.textContent = likedBy(id); };
@@ -1772,7 +1772,7 @@ const act = {
     const ok = await mutate(s => { const cc = s.courts[i]; if (cc) s.q.unshift(...[...cc.a, ...cc.b].filter(Boolean).map(id => ({ id, tag: '', since: new Date().toISOString() }))); s.courts.splice(i, 1); if (s.cnames) s.cnames.splice(i, 1); s.nc = Math.max(1, s.nc - 1); fill(s, ratings()); });
     if (ok) { U.cedit = null; toast(`${name} removed`, false); update(false); }
   },
-  cEdit: v => { U.cedit = U.cedit === +v ? null : +v; play('tick'); update(false); },
+  cEdit: v => { U.cedit = U.cedit === +v ? null : +v; update(false); },
   cRemove: async v => {
     const [ci, t, pos] = v.split(':'), i = +ci, p = +pos, id = D.session.state.courts[i]?.[t]?.[p]; if (!id) return;
     const ok = await mutate(s => { const c = s.courts[i]; if (!c || c[t][p] !== id) return; const arr = c[t].slice(); arr[p] = null; s.courts[i] = { ...c, [t]: arr }; s.q.unshift({ id, tag: '', since: new Date().toISOString() }); planNext(s, ratings()); });
@@ -1781,12 +1781,12 @@ const act = {
   cPick: async v => {
     const { ci, t, pos } = U.sheet;
     const ok = await mutate(s => { putIn(s, ci, t, pos, v); planNext(s, ratings()); });
-    if (ok) { closeSheet(); play('tick'); toast(`${P(v).name} added to ${CN(ci)}`, false); }
+    if (ok) { closeSheet(); toast(`${P(v).name} added to ${CN(ci)}`, false); }
   },
   cFill: async v => {
     const i = +v, st = ratings(); let n = 0;
     const ok = await mutate(s => { const c = s.courts[i]; if (!c) return; for (const t of ['a', 'b']) for (const p of [0, 1]) { const cur = s.courts[i]; if (!cur[t][p]) { const id = bestFor(s, cur, t, p, st); if (id) { putIn(s, i, t, p, id); n++; } } } planNext(s, st); });
-    if (ok) { if (n) { play('tick'); toast(`Filled ${n} spot${n === 1 ? '' : 's'}`, false); } else toast('No one is waiting to fill the spot', true); if ([...D.session.state.courts[i].a, ...D.session.state.courts[i].b].every(Boolean)) U.cedit = null; update(false); }
+    if (ok) { if (n) { toast(`Filled ${n} spot${n === 1 ? '' : 's'}`, false); } else toast('No one is waiting to fill the spot', true); if ([...D.session.state.courts[i].a, ...D.session.state.courts[i].b].every(Boolean)) U.cedit = null; update(false); }
   },
   demoIn: async () => {
     const ids = D.players.filter(p => p.demo && !D.session.state.checked.includes(p.id)).map(p => p.id); if (!ids.length) return;
@@ -1968,7 +1968,7 @@ document.addEventListener('pointerdown', e => {
 document.addEventListener('click', async e => {
   const b = e.target.closest('[data-a]'); if (!b || U.busy && b.dataset.a !== 'close') return;
   const fn = act[b.dataset.a]; if (!fn) return;
-  if (b.closest('.chips') && b.getAttribute('aria-pressed') === 'false') play('tick');
+
   // Any button whose action takes a moment shows a spinner, so taps never feel ignored
   const spin = b.classList.contains('btn') && !['close', 'scrim', 'cropCancel'].includes(b.dataset.a) ? setTimeout(() => { if (b.isConnected) b.classList.add('loading', 'auto'); }, 120) : 0;
   U.busy = true; try { await fn(b.dataset.v, b, e); } catch (x) { console.error(x); toast('Something went wrong'); } finally { U.busy = false; clearTimeout(spin); if (b.classList.contains('auto')) b.classList.remove('loading', 'auto'); }

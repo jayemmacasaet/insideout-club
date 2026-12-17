@@ -319,7 +319,7 @@ export function createChat(ctx) {
         : await sb.from('chat_mutes').insert({ conversation_id: c.id, user_id: D.user.id });
       if (error) return toast(error.message, true);
       c.muted = !c.muted; const l = C.list.find(x => x.id === c.id); if (l) l.muted = c.muted;
-      $('#chsub').textContent = subline(c); badge(); play('tick');
+      $('#chsub').textContent = subline(c); badge();
       toast(c.muted ? 'Muted. You’ll still be notified when someone @mentions you.' : 'Notifications on for this chat', false);
     }
     if (v === 'delchat') {
