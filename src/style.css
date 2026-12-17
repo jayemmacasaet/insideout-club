@@ -849,3 +849,7 @@ button.mlog{cursor:pointer}
 .evc .tx > span{line-height:1.3}
 .item .ic.evday{gap:0}
 .item .ic.evday b{margin:1px 0}
+/* Date tile: stack DEC / 25 / FRI tightly in the middle */
+.item .ic.evday{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;line-height:1}
+.item .ic.evday b{margin:0;line-height:.95}
+.item .ic.evday small{line-height:1}
