@@ -5,8 +5,39 @@ export const MODES = {
   skill: ['Skill separated', 'Players only play others at their own level.'],
   balanced: ['Auto balanced', 'Strongest pairs with weakest so teams come out even.'],
   wvl: ['Winners vs losers', 'Winners meet winners, losers meet losers.'],
-  king: ['King of court', 'Winners stay on for up to 3 games; challengers come from the queue.']
+  king: ['King of court', 'Winners stay on for up to 3 games; challengers come from the queue.'],
+  social: ['Social mix', 'Rotates partners before repeating and spreads opponents. Ratings aren’t used.']
 };
+
+const NOW = () => new Date().toISOString();
+const key = (x, y) => (x < y ? x + '|' + y : y + '|' + x);
+
+// Who partnered / played against whom tonight, and each player's last game
+export function history(games) {
+  const pp = {}, op = {}, last = {};
+  for (const g of games) {
+    for (const T of [g.team_a, g.team_b]) { const k = key(T[0], T[1]); pp[k] = (pp[k] || 0) + 1; }
+    for (const x of g.team_a) for (const y of g.team_b) { const k = key(x, y); op[k] = (op[k] || 0) + 1; }
+    const all = [...g.team_a, ...g.team_b];
+    g.team_a.forEach((id, i) => (last[id] = { partner: g.team_a[1 - i], four: all }));
+    g.team_b.forEach((id, i) => (last[id] = { partner: g.team_b[1 - i], four: all }));
+  }
+  return { pp, op, last };
+}
+
+// A short heads-up when a match repeats what just happened
+export function repeatNote(m, h, name) {
+  if (!h || !m) return '';
+  const four = [...m.a, ...m.b];
+  const l0 = h.last[four[0]];
+  if (l0 && four.every(id => l0.four.includes(id))) return 'Same four players as their last game';
+  for (const T of [m.a, m.b]) {
+    const n = h.pp[key(T[0], T[1])] || 0, back = h.last[T[0]]?.partner === T[1];
+    if (back) return `${name(T[0])} & ${name(T[1])} just partnered`;
+    if (n >= 2) return `${name(T[0])} & ${name(T[1])} have partnered ${n}× tonight`;
+  }
+  return '';
+}
 
 // Each level starts at the bottom of its range: Rookie 2.0–2.49, Novice 2.5–2.99, Intermediate 3.0–3.99, Advanced 4.0+
 export const LEVELS = [
@@ -50,12 +81,34 @@ function teams(ids, st) {
   const s = [...ids].sort((x, y) => r(st, y) - r(st, x));
   return { a: [s[0], s[3]], b: [s[1], s[2]] };
 }
-function take(state, ids) { state.q = state.q.filter(e => !ids.includes(e.id)); }
+function take(state, ids) {
+  const t = Date.now();
+  state.q.filter(e => ids.includes(e.id) && e.since).forEach(e => { state.wsum = (state.wsum || 0) + Math.max(0, t - Date.parse(e.since)); state.wn = (state.wn || 0) + 1; });
+  state.q = state.q.filter(e => !ids.includes(e.id));
+}
+
+// Social mix: pick 4 from the front of the line (always including the first person) and pair them
+// so partners repeat as little as possible, then opponents.
+function socialPick(Q, h) {
+  const W = Q.slice(0, 8).map(e => e.id), first = W[0], rest = W.slice(1);
+  const pp = (x, y) => (h?.pp[key(x, y)] || 0), op = (x, y) => (h?.op[key(x, y)] || 0);
+  let best = null;
+  for (let i = 0; i < rest.length; i++) for (let j = i + 1; j < rest.length; j++) for (let k = j + 1; k < rest.length; k++) {
+    const f = [first, rest[i], rest[j], rest[k]], pos = (i + j + k) * 0.6;
+    for (const [a, b] of [[[f[0], f[1]], [f[2], f[3]]], [[f[0], f[2]], [f[1], f[3]]], [[f[0], f[3]], [f[1], f[2]]]]) {
+      const back = (h?.last[a[0]]?.partner === a[1] ? 1 : 0) + (h?.last[b[0]]?.partner === b[1] ? 1 : 0);
+      const sc = 10 * (pp(a[0], a[1]) + pp(b[0], b[1])) + 20 * back + 3 * a.reduce((s, x) => s + b.reduce((t, y) => t + op(x, y), 0), 0) + pos;
+      if (!best || sc < best.sc) best = { sc, a, b };
+    }
+  }
+  return best;
+}
 
 export function pickFour(state, st) {
   const Q = state.q;
   if (Q.length < 4) return null;
   let ids;
+  if (state.mode === 'social') { const m = socialPick(Q, st && st.__hist); take(state, [...m.a, ...m.b]); return { a: m.a, b: m.b }; }
   if (state.mode === 'fcfs') { ids = Q.slice(0, 4).map(e => e.id); take(state, ids); return { a: [ids[0], ids[1]], b: [ids[2], ids[3]] }; }
   if (state.mode === 'skill') {
     const lv = lvlOf(r(st, Q[0].id)), same = Q.filter(e => lvlOf(r(st, e.id)) === lv);
@@ -74,9 +127,39 @@ export function fill(state, st) {
   while (state.courts.length < state.nc) state.courts.push(null);
   while (state.courts.length > state.nc) {
     const c = state.courts.pop();
-    if (c) state.q.unshift(...[...c.a, ...c.b].map(id => ({ id, tag: '' })));
+    if (c) state.q.unshift(...[...c.a, ...c.b].map(id => ({ id, tag: '', since: NOW() })));
   }
-  state.courts = state.courts.map(c => { if (c) return c; const t = pickFour(state, st); return t ? { ...t, streak: 0 } : null; });
+  state.next = (state.next || []).filter(m => validNext(state, m));
+  state.courts = state.courts.map(c => {
+    if (c) return c;
+    let t = null;
+    if (state.next.length) { t = state.next.shift(); take(state, [...t.a, ...t.b]); t = { a: t.a, b: t.b }; }
+    else t = pickFour(state, st);
+    return t ? { ...t, streak: 0, t0: NOW() } : null;
+  });
+  return planNext(state, st);
+}
+
+// A queued match is still good if all four are waiting in the queue (not on a court, not in another match)
+function validNext(state, m) {
+  const inQ = new Set(state.q.map(e => e.id)), ids = [...m.a, ...m.b];
+  return ids.length === 4 && ids.every(id => inQ.has(id));
+}
+
+// Keep up to 2 matches lined up from the queue, so players know they're next
+export function planNext(state, st, rebuild) {
+  const want = Math.min(2, Math.max(1, state.nc || 1));
+  if (rebuild === 'all') state.next = [];
+  else if (Number.isInteger(rebuild)) state.next.splice(rebuild, 1);
+  state.next = (state.next || []).filter(m => validNext(state, m));
+  const used = new Set(state.next.flatMap(m => [...m.a, ...m.b]));
+  const sim = { ...state, q: state.q.filter(e => !used.has(e.id)).map(e => ({ ...e })) };
+  while (state.next.length < want && sim.q.length >= 4) {
+    const t = sim.mode === 'king' ? { ...teams(sim.q.slice(0, 4).map(e => e.id), st) } : pickFour(sim, st);
+    if (!t) break;
+    if (sim.mode === 'king') sim.q = sim.q.slice(4);
+    state.next.push({ a: t.a, b: t.b });
+  }
   return state;
 }
 
@@ -99,13 +182,13 @@ export function afterGame(state, ci, sa, sb, st) {
   if (state.mode === 'king') {
     const streak = (sa > sb ? c.streak : 0) + 1;
     if (streak < 3 && state.q.length >= 2) {
-      state.q.push(...lose.map(id => ({ id, tag: 'L' })));
+      state.q.push(...lose.map(id => ({ id, tag: 'L', since: NOW() })));
       const ch = state.q.slice(0, 2).map(e => e.id); take(state, ch);
-      state.courts[ci] = { a: win, b: ch, streak };
+      state.courts[ci] = { a: win, b: ch, streak, t0: NOW() };
       return fill(state, st);
     }
   }
-  state.q.push(...win.map(id => ({ id, tag: 'W' })), ...lose.map(id => ({ id, tag: 'L' })));
+  state.q.push(...win.map(id => ({ id, tag: 'W', since: NOW() })), ...lose.map(id => ({ id, tag: 'L', since: NOW() })));
   state.courts[ci] = null;
   return fill(state, st);
 }

@@ -67,6 +67,12 @@ Deno.serve(async req => {
   if (!secret || req.headers.get('x-hook-secret') !== secret) return json({ error: 'unauthorized' }, 401);
   const payload = await req.json();
   if (payload.claim_id) return claimPush(payload.claim_id, payload.event);
+  if (payload.call_id) {
+    const { data: c } = await db.from('calls').select('*').eq('id', payload.call_id).maybeSingle();
+    if (!c) return json({ skipped: true });
+    const users = ((await db.from('players').select('user_id').in('id', c.player_ids)).data || []).map(r => r.user_id).filter(Boolean);
+    return json({ sent: await pushTo(users, c.title, c.body || '', 'call-' + c.id, '/?tab=courts', true) });
+  }
   const { message_id } = payload;
 
   const { data: m } = await db.from('messages').select('*').eq('id', message_id).maybeSingle();

@@ -6,7 +6,7 @@ import './cards.css';
 setAssetBase('/');
 import { play, sfxOn, setSfx } from './sfx.js';
 import { registerSW, syncPush, enablePush, disablePush, pushState, pushIsOn } from './push.js';
-import { MODES, LEVELS, lvlOf, replay, fill, validScore, afterGame, sessionAwards } from './logic.js';
+import { MODES, LEVELS, lvlOf, replay, fill, validScore, afterGame, sessionAwards, planNext, history, repeatNote } from './logic.js';
 
 const SB_URL = import.meta.env.VITE_SUPABASE_URL, SB_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY;
 const sb = SB_URL && SB_KEY ? createClient(SB_URL, SB_KEY) : null;
@@ -41,11 +41,13 @@ const I = {
   cal: '<rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',
   out: '<path d="M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10"/>'
 };
-const MODE_IC = { fcfs: I.queue, skill: I.target, balanced: I.scale, wvl: I.swap, king: I.crown };
+const MODE_IC = { fcfs: I.queue, skill: I.target, balanced: I.scale, wvl: I.swap, king: I.crown, social: I.users };
 
 // ---------- data ----------
 const D = { owner: false, admins: [], emails: {}, user: null, me: null, admin: false, players: [], pm: {}, session: null, games: [], ann: [], events: [], club: {} };
 const U = { tab: 'home', stab: 'night', sheet: null, flash: null, busy: false, booted: false };
+// Opened from a notification: jump to the right tab
+try { const t = new URLSearchParams(location.search).get('tab'); if (['home', 'courts', 'stand', 'awards'].includes(t)) U.tab = t; } catch (_) {}
 const P = id => D.pm[id] || { id, name: 'Player', rating0: null };
 const sessGames = () => D.session ? D.games.filter(g => g.session_id === D.session.id) : [];
 const live = () => D.session && D.session.status === 'open';
@@ -96,7 +98,9 @@ let filling = false;
 async function autoFill() {
   if (!D.admin || !live() || filling) return;
   const st = structuredClone(D.session.state); fill(st, ratings());
-  if (JSON.stringify(st.courts) === JSON.stringify(D.session.state.courts)) return;
+  const same = JSON.stringify(st.courts) === JSON.stringify(D.session.state.courts);
+  const nextSame = JSON.stringify(st.next || []) === JSON.stringify(D.session.state.next || []);
+  if (same && (nextSame || (D.session.state.next || []).length)) return;
   filling = true; try { await mutate(s => fill(s, ratings())); } finally { filling = false; }
 }
 
@@ -112,7 +116,7 @@ function av(id, sz, ring) {
 const cnt = (n, suf = '') => `<span data-count="${n}" data-suf="${suf}">${n}${suf}</span>`;
 const isMe = id => D.me && id === D.me.id;
 const nm = id => `${esc(P(id).name)}${isMe(id) ? ' (you)' : ''}`;
-function ratings() { return replay(D.players, D.games); }
+function ratings() { const st = replay(D.players, D.games); st.__hist = history(sessGames()); return st; }
 function fmtDate(iso, opt) { return new Date(iso).toLocaleString('en-PH', opt); }
 function sessWhen(s) {
   const d = fmtDate(s.starts_at, { weekday: 'short', month: 'short', day: 'numeric' });
@@ -171,27 +175,46 @@ function home() {
   <div class="list">${D.events.length ? D.events.map(e => { const d = new Date(e.starts_on + 'T00:00:00'); return `<div class="item glass"><div class="ic"><b>${d.getDate()}</b><small>${d.toLocaleString('en-PH', { month: 'short' })}</small></div><div class="tx"><b>${esc(e.name)}</b><span>${esc(e.info || '')}</span></div>${e.fee ? `<span class="pill ok">${peso(e.fee)}</span>` : ''}${D.admin ? `<button class="x tap" aria-label="Delete event" data-a="delEvent" data-v="${e.id}">×</button>` : ''}</div>`; }).join('') : '<p class="sub">No events yet.</p>'}</div></div></div>`;
 }
 
+const clock = ms => { const t = Math.max(0, Math.floor(ms / 1000)), h = Math.floor(t / 3600), m = Math.floor(t / 60) % 60, x = t % 60; return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(x).padStart(2, '0'); };
+const since = iso => iso ? clock(Date.now() - Date.parse(iso)) : '';
+const BELL = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10 21a2 2 0 0 0 4 0"/></svg>';
+const REB = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5"/></svg>';
 function courts() {
   if (!live()) return `<h1 class="title">Live <span class="ser">Courts</span></h1><p class="sub">No open play right now</p><div class="empty glass">Courts and the queue show up here when an admin starts a session.</div>`;
-  const S = D.session.state, st = ratings(), A = D.admin;
-  const nameRow = id => `<div><span style="display:inline-flex;align-items:center;gap:8px">${av(id, 24)}<span class="${isMe(id) ? 'me' : ''}">${nm(id)}</span></span><small>${lvlOf(st[id]?.r ?? 3.2)} · ${(st[id]?.r ?? 3.2).toFixed(1)}</small></div>`;
-  const others = D.players.filter(p => !S.checked.includes(p.id));
+  const S = D.session.state, st = ratings(), A = D.admin, H = st.__hist, G = sessGames();
+  const gp = {}; G.forEach(g => [...g.team_a, ...g.team_b].forEach(id => (gp[id] = (gp[id] || 0) + 1)));
+  const lv = id => lvlOf(st[id]?.r ?? 3.2);
+  const pl = (id, where) => `<${A ? `button class="pl tap" data-a="sheet" data-v="pmove:${where}:${id}"` : 'div class="pl"'}>${av(id, 26)}<span class="tx"><b class="${isMe(id) ? 'me' : ''}">${nm(id)}</b><small>${lv(id)} · ${(st[id]?.r ?? 3.2).toFixed(1)}</small></span></${A ? 'button' : 'div'}>`;
+  const team = (ids, where, k) => `<div class="tm t${k}">${ids.map(id => pl(id, where)).join('')}</div>`;
+  const note = m => { const n = repeatNote(m, H, id => P(id).name.split(' ')[0]); return n ? `<div class="rnote"><b>!</b>${esc(n)}</div>` : ''; };
+  const next = S.next || [], inNext = new Set(next.flatMap(m => [...m.a, ...m.b]));
+  const myCourt = S.courts.findIndex(c => c && [...c.a, ...c.b].some(isMe)), myNext = next.findIndex(m => [...m.a, ...m.b].some(isMe));
+  const banner = myCourt >= 0 ? `<div class="goal"><div class="ic">${ic(I.court).replace('<svg', '<svg width="22" height="22"')}</div><div style="flex:1"><b>You’re on Court ${myCourt + 1}</b><span>Good luck out there!</span></div></div>`
+    : myNext >= 0 ? `<div class="goal held"><div class="ic">${BELL}</div><div style="flex:1"><b>You’re up next</b><span>Get ready: match ${myNext + 1} in line.</span></div></div>` : '';
+  const courtCard = (c, i) => c ? `<article class="court glass ${U.flash === i ? 'flash' : ''}"><div class="hd"><h3>Court ${i + 1}</h3><span class="ctime" data-t0="${c.t0 || ''}">${c.t0 ? since(c.t0) : 'Live'}</span>${S.mode === 'king' && c.streak ? `<span class="pill ok">${c.streak} win streak</span>` : ''}
+      ${A ? `<button class="cx tap" data-a="callCourt" data-v="${i}" aria-label="Call players to Court ${i + 1}">${BELL}</button><button class="cx tap" data-a="cancelGame" data-v="${i}" aria-label="Cancel this game">×</button>` : ''}</div>
+    ${team(c.a, 'c' + i, 1)}<div class="vs"><span class="mk m-vs" role="img" aria-label="vs"></span></div>${team(c.b, 'c' + i, 2)}${note(c)}
+    ${A ? `<div class="wins"><button class="btn tap w1" data-a="winOpen" data-v="${i}:a">Team 1 wins</button><button class="btn tap w2" data-a="winOpen" data-v="${i}:b">Team 2 wins</button></div>` : ''}</article>`
+    : `<article class="court glass empty"><div class="hd"><h3 style="color:var(--ink)">Court ${i + 1}</h3>${A && S.nc > 1 && i === S.nc - 1 ? `<button class="cx tap" data-a="nc" data-v="-1" aria-label="Remove this court">×</button>` : ''}</div>Waiting for 4 players in the queue.</article>`;
+  const nextCard = (m, i) => `<article class="court glass nextc"><div class="hd"><h3>Up next ${i + 1}</h3>
+      ${A ? `<button class="cx tap" data-a="callNext" data-v="${i}" aria-label="Tell these players to get ready">${BELL}</button><button class="cx tap" data-a="rebuild" data-v="${i}" aria-label="Rebuild this match">${REB}</button>` : ''}</div>
+    ${team(m.a, 'n' + i, 1)}<div class="vs"><span class="mk m-vs" role="img" aria-label="vs"></span></div>${team(m.b, 'n' + i, 2)}${note(m)}</article>`;
+  const showAll = U.logAll, log = G.slice().reverse(), shown = showAll ? log : log.slice(0, 8);
   return `<h1 class="title">Live <span class="ser">Courts</span></h1>
-  <p class="sub">${S.courts.filter(Boolean).length} games on · ${S.q.length} waiting</p>
+  <p class="sub">${S.courts.filter(Boolean).length} games on · ${S.q.length} waiting · ${G.length} played</p>
+  ${banner}
   <div class="cols"><div class="c1"><div class="modes" role="group" aria-label="Queue mode">${Object.entries(MODES).map(([k, m]) => `<button class="glass tap" aria-pressed="${S.mode === k}" ${A ? `data-a="mode" data-v="${k}"` : 'disabled'}>${ic(MODE_IC[k])}${m[0]}</button>`).join('')}</div>
   <p class="mdesc">${MODES[S.mode][1]}${A ? '' : ' Only admins can change the mode.'}</p>
-  <div class="shead"><h2>Courts</h2><span>${S.nc} in use</span></div>
-  <div class="courts">${S.courts.map((c, i) => c ? `<article class="court glass ${U.flash === i ? 'flash' : ''}"><div class="hd"><h3>Court ${i + 1}</h3><span class="live">Live${S.mode === 'king' && c.streak ? ` · ${c.streak} win streak` : ''}</span></div>
-    <div class="team">${c.a.map(nameRow).join('')}</div><div class="vs"><span class="mk m-vs" role="img" aria-label="vs"></span></div>
-    <div class="team">${c.b.map(nameRow).join('')}</div>
-    ${A ? `<button class="btn wide tap" data-a="scoreOpen" data-v="${i}">Enter score</button>` : ''}</article>`
-    : `<article class="court glass empty"><div class="hd"><h3 style="color:var(--ink)">Court ${i + 1}</h3></div>Waiting for 4 players in the queue.</article>`).join('')}</div>
-  </div><div class="c2"><div class="shead"><h2>Up next</h2><span>${S.q.length} waiting</span></div>
-  <div class="list">${S.q.length ? S.q.map((e, i) => `<div class="qrow glass ${isMe(e.id) ? 'mine' : ''}"><span class="n">${i + 1}</span>${av(e.id, 34)}<div class="tx"><b>${nm(e.id)}</b><span>${lvlOf(st[e.id]?.r ?? 3.2)}${e.tag ? ` · last game ${e.tag === 'W' ? 'won' : 'lost'}` : ''}</span></div>${A && D.paid?.has(e.id) ? '<span class="pill ok">Paid QR</span>' : ''}${A ? `<button class="x tap" aria-label="Remove from queue" data-a="rm" data-v="${e.id}">×</button>` : ''}</div>`).join('') : '<p class="sub">Nobody is waiting.</p>'}</div>
+  <div class="shead"><h2>Courts</h2>${A && S.nc < 6 ? `<button class="btn sm ghost tap" data-a="nc" data-v="1">+ Add court</button>` : `<span>${S.nc} in use</span>`}</div>
+  <div class="courts">${S.courts.map(courtCard).join('')}</div>
+  ${next.length || A ? `<div class="shead"><h2>Up next</h2>${A ? `<button class="btn sm ghost tap" data-a="rebuild" data-v="all">${REB} Refresh</button>` : `<span>Next on court</span>`}</div>
+  <div class="courts">${next.length ? next.map(nextCard).join('') : '<p class="sub">Needs 4 more players waiting.</p>'}</div>` : ''}
+  </div><div class="c2"><div class="shead"><h2>Queue</h2><span>${S.q.length} waiting</span></div>
+  <div class="list">${S.q.length ? S.q.map((e, i) => `<div class="qrow glass ${isMe(e.id) ? 'mine' : ''}"><span class="n">${i + 1}</span>${av(e.id, 34)}<div class="tx"><b>${nm(e.id)}</b><span>${lv(e.id)} · ${gp[e.id] || 0} game${gp[e.id] === 1 ? '' : 's'}${e.since ? ` · waiting <i class="wt" data-since="${e.since}">${since(e.since)}</i>` : ''}</span></div>${inNext.has(e.id) ? '<span class="pill">Up next</span>' : ''}${A && D.paid?.has(e.id) ? '<span class="pill ok">Paid QR</span>' : ''}${A ? `<button class="x tap" aria-label="Remove from queue" data-a="rm" data-v="${e.id}">×</button>` : ''}</div>`).join('') : '<p class="sub">Nobody is waiting.</p>'}</div>
   ${A ? `<div class="shead"><h2>Check in players</h2><span>Paid at the desk</span></div>
    <div class="settings glass" style="padding:12px 14px">
     <input class="search" type="search" placeholder="Search members" data-c="search" value="${esc(U.q || '')}">
-    <div class="list" id="ciList">${checkinList(others)}</div>
+    <div class="list" id="ciList">${checkinList(D.players.filter(p => !S.checked.includes(p.id)))}</div>
     <div class="set" style="margin-top:6px"><span class="ic">${ic(I.plus)}</span><label for="guest">Walk-in guest<small>No account needed</small></label><input id="guest" type="text" maxlength="24" placeholder="Name" style="width:130px"><button class="btn sm tap" data-a="addGuest">Add</button></div>
    </div>
    <div class="shead"><h2>Session settings</h2><span>Admin</span></div><div class="settings glass">
@@ -199,8 +222,10 @@ function courts() {
     <div class="set"><span class="ic">${ic(I.target)}</span><label>Games to</label><div class="chips">${[11, 15, 21].map(t => `<button aria-pressed="${S.T === t}" data-a="T" data-v="${t}">${t}</button>`).join('')}</div></div>
     <div class="set"><span class="ic">${ic(I.bolt)}</span><label>Win by 2<small>Winner must lead by 2</small></label><button class="sw" role="switch" aria-checked="${S.wb2}" aria-label="Win by 2" data-a="wb2"></button></div>
    </div>` : ''}
-  <div class="shead"><h2>Recent games</h2><span>${sessGames().length} played</span></div>
-  <div class="list">${sessGames().slice().reverse().slice(0, 10).map(g => `<div class="qrow glass"><span class="n">C${g.court}</span><div class="tx" style="font-size:14px">${g.team_a.map(id => esc(P(id).name)).join(' & ')}<span class="sc">${g.score_a}–${g.score_b}</span>${g.team_b.map(id => esc(P(id).name)).join(' & ')}</div>${A ? `<button class="x tap" aria-label="Delete game" data-a="delg" data-v="${g.id}">×</button>` : ''}</div>`).join('') || '<p class="sub">No games yet.</p>'}</div></div></div>`;
+  <div class="shead"><h2>Match log</h2><span>${G.length} played${A ? ' · tap to fix' : ''}</span></div>
+  <div class="list">${shown.map((g, j) => { const aw = g.score_a > g.score_b, W = aw ? g.team_a : g.team_b, L = aw ? g.team_b : g.team_a, n = G.length - j;
+    return `<${A ? `button class="mlog glass tap" data-a="sheet" data-v="gedit:${g.id}"` : 'div class="mlog glass"'}><span class="n">#${n}</span><span class="cn">C${g.court}</span><span class="w">✓ ${W.map(id => esc(P(id).name)).join(' & ')}</span><span class="sc">${Math.max(g.score_a, g.score_b)}–${Math.min(g.score_a, g.score_b)}</span><span class="l">${L.map(id => esc(P(id).name)).join(' & ')}</span></${A ? 'button' : 'div'}>`; }).join('') || '<p class="sub">No games yet.</p>'}</div>
+  ${log.length > 8 ? `<button class="btn ghost wide tap" data-a="logAll" style="margin-top:8px">${showAll ? 'Show fewer' : `Show all ${log.length}`}</button>` : ''}</div></div>`;
 }
 function checkinList(others) {
   const q = (U.q || '').toLowerCase();
@@ -247,12 +272,25 @@ function deck() {
   if (res.rows.length) out.push({ k: 'board', label: 'Standings', who: `${res.rows.length} players`, why: 'Full results for the session', ids: [], res });
   return out;
 }
+function summaryHTML() {
+  const s = D.session, G = sessGames(); if (!s || !G.length) return '';
+  const t = x => Date.parse(x), first = Math.min(...G.map(g => t(g.started_at || g.created_at))), lastT = Math.max(...G.map(g => t(g.created_at)));
+  const timed = G.filter(g => g.started_at), avgG = timed.length ? timed.reduce((a, g) => a + (t(g.created_at) - t(g.started_at)), 0) / timed.length : 0;
+  const S = s.state || {}, avgW = S.wn ? S.wsum / S.wn : 0;
+  const mins = m => { const x = Math.round(m / 60000); return x >= 60 ? `${Math.floor(x / 60)}h ${x % 60}m` : `${x}m`; };
+  const gp = {}, wn = {}; G.forEach(g => { const aw = g.score_a > g.score_b; g.team_a.forEach(id => { gp[id] = (gp[id] || 0) + 1; if (aw) wn[id] = (wn[id] || 0) + 1; }); g.team_b.forEach(id => { gp[id] = (gp[id] || 0) + 1; if (!aw) wn[id] = (wn[id] || 0) + 1; }); });
+  const ids = [...new Set([...(S.checked || []), ...Object.keys(gp)])].filter(id => D.pm[id]).sort((a, b) => (gp[a] || 0) - (gp[b] || 0) || P(a).name.localeCompare(P(b).name));
+  return `<section class="summ glass"><div class="sg"><div><b>${G.length}</b><span>Games</span></div><div><b>${mins(lastT - first)}</b><span>Played</span></div><div><b>${S.nc || '–'}</b><span>Courts</span></div></div>
+  <p class="pace">${avgG ? `Average game <b>${mins(avgG)}</b>` : ''}${avgG && avgW ? ' · ' : ''}${avgW ? `Average wait <b>${mins(avgW)}</b>` : ''}</p>
+  ${D.admin ? `<details class="part"><summary>Participation <span>fewest games first · admins only</span></summary>${ids.map(id => `<div class="prow">${av(id, 26)}<span class="nm">${esc(P(id).name)}</span><span class="g"><b>${gp[id] || 0}</b> games · ${(wn[id] || 0)}–${(gp[id] || 0) - (wn[id] || 0)}</span></div>`).join('')}</details>` : ''}</section>`;
+}
 function awards() {
   const A = deck();
   const icon = it => it.k === 'cover' ? I.cal : it.k === 'board' ? (I.chart || I.list || I.trophy) : it.k === 'podium' ? (I.crown || I.trophy) : I.trophy;
   return `<h1 class="title">${live() ? 'Tonight’s' : 'Latest'} <span class="ser">Awards</span></h1>
   <p class="sub">Tap a card to see it and save it for your story or feed</p>
   ${D.admin && live() ? `<button class="btn wide tap" data-a="sheet" data-v="closeSess" style="margin-bottom:14px">Close session and announce awards</button>` : ''}
+  ${summaryHTML()}
   <div class="aw">${A.length ? A.map((it, i) => `<button class="awc glass tap" data-a="story" data-v="${i}"><span class="medal">${ic(icon(it))}</span><span class="tx"><small>${esc(it.label)}</small><b style="display:flex;align-items:center;gap:8px">${it.ids.slice(0, 3).map(id => av(id, 24)).join('')}${esc(it.who)}</b><span>${esc(it.why)}</span></span><span class="go">${ic(I.arrow).replace('<svg', '<svg width="18" height="18"')}</span></button>`).join('') : '<div class="empty glass">Awards appear once games are scored.</div>'}</div>`;
 }
 
@@ -427,12 +465,43 @@ function payHTML() {
   <div class="row2"><button class="btn ghost tap" data-a="saveQR">Save QR</button><button class="btn tap" data-a="payCheck">I've paid</button></div>
   <p class="sub" style="text-align:center;margin:12px 0 0;font-size:12px">On another phone? Just scan the code on screen.</p>`;
 }
+function pmoveHTML() {
+  const S = D.session.state, { where, id } = U.sheet, onCourt = where[0] === 'c', idx = +where.slice(1);
+  const inNext = new Set((S.next || []).flatMap(m => [...m.a, ...m.b]));
+  const pool = S.q.filter(e => e.id !== id && (onCourt ? true : !inNext.has(e.id)));
+  return `<h2>${esc(P(id).name)}</h2><p>${onCourt ? `Playing on Court ${idx + 1}` : `In Up next ${idx + 1}`}. Swap them with someone waiting, or take them out.</p>
+  <div class="shead" style="margin-top:4px"><h2 style="font-size:15px">Swap with</h2><span>${pool.length} waiting</span></div>
+  <div class="list swapl">${pool.length ? pool.map(e => `<button class="qrow glass tap" data-a="swapIn" data-v="${e.id}">${av(e.id, 30)}<div class="tx"><b>${esc(P(e.id).name)}</b><span>${lvlOf(ratings()[e.id]?.r ?? 3.2)}${inNext.has(e.id) ? ' · in Up next' : ''}</span></div></button>`).join('') : '<p class="sub">Nobody else is waiting.</p>'}</div>
+  <button class="btn ghost wide tap" data-a="benchP" style="margin-top:12px">${onCourt ? 'Send back to the queue' : 'Skip this round (stay in queue)'}</button>
+  <button class="btn ghost wide tap danger" data-a="dropP">Remove from tonight’s session</button>`;
+}
+function geditHTML() {
+  const g = D.games.find(x => x.id === U.sheet.gid); if (!g) return '<h2>Game not found</h2>';
+  const w = U.sheet.w || (g.score_a > g.score_b ? 'a' : 'b'), W = w === 'a' ? g.team_a : g.team_b, L = w === 'a' ? g.team_b : g.team_a;
+  const tn = ids => ids.map(id => esc(P(id).name)).join(' & ');
+  return `<h2>Fix game</h2><p>Court ${g.court} · ${fmtDate(g.created_at, { hour: 'numeric', minute: '2-digit' })}. Standings update right away.</p>
+  <div class="chips gwin">${[['a', g.team_a], ['b', g.team_b]].map(([k, t]) => `<button aria-pressed="${w === k}" data-a="geW" data-v="${k}">${tn(t)} won</button>`).join('')}</div>
+  <div class="scrow win"><label for="ws"><small>Winners</small>${tn(W)}</label><input id="ws" type="number" inputmode="numeric" value="${Math.max(g.score_a, g.score_b)}"></div>
+  <div class="scrow"><label for="ls"><small>Losers</small>${tn(L)}</label><input id="ls" type="number" inputmode="numeric" value="${Math.min(g.score_a, g.score_b)}"></div>
+  <p class="err" id="err"></p><button class="btn wide tap" data-a="geSave">Save changes</button>
+  <button class="btn ghost wide tap danger" data-a="geDel">Delete this game</button>`;
+}
 function sheetHTML() {
   const k = U.sheet?.k;
   if (k === 'pay') return payHTML();
   if (k === 'mpay') return mpayHTML();
   if (k === 'reject') return rejectHTML();
   if (k === 'proofv') return `<div class="proofbig"><img src="${D.proofUrl[U.sheet.cid] || ''}" alt="Payment screenshot"></div>`;
+  if (k === 'win') {
+    const c = D.session.state.courts[U.sheet.ci]; if (!c) return '<h2>This court changed</h2>';
+    const W = U.sheet.w === 'a' ? c.a : c.b, L = U.sheet.w === 'a' ? c.b : c.a, T = D.session.state.T;
+    return `<h2>Team ${U.sheet.w === 'a' ? 1 : 2} wins</h2><p>Court ${U.sheet.ci + 1} · games to ${T}${D.session.state.wb2 ? ', win by 2' : ''}.</p>
+    <div class="scrow win"><label for="ws"><small>Winners</small>${W.map(id => esc(P(id).name)).join(' & ')}</label><input id="ws" type="number" inputmode="numeric" placeholder="${T}"></div>
+    <div class="scrow"><label for="ls"><small>Losers</small>${L.map(id => esc(P(id).name)).join(' & ')}</label><input id="ls" type="number" inputmode="numeric"></div>
+    <p class="err" id="err"></p><button class="btn wide tap" id="saveBtn" data-a="saveScore">Save and call next group</button>`;
+  }
+  if (k === 'pmove') return pmoveHTML();
+  if (k === 'gedit') return geditHTML();
   if (k === 'score') {
     const c = D.session.state.courts[U.sheet.ci]; if (!c) return '';
     return `<h2>Court ${U.sheet.ci + 1} score</h2><p>Games to ${D.session.state.T}${D.session.state.wb2 ? ', win by 2' : ''}.</p>
@@ -450,6 +519,7 @@ function sheetHTML() {
      <div class="row2"><label>Date<input id="fDay" type="date" value="${day}"></label><label>Courts<input id="fCourts" type="number" min="1" max="6" value="${s ? s.state.nc : 4}"></label></div>
      <div class="row2"><label>Starts<input id="fT0" type="time" value="${t0}"></label><label>Ends<input id="fT1" type="time" value="${t1}"></label></div>
      <div class="row2"><label>Fee (₱)<input id="fFee" type="number" min="0" value="${s ? s.fee : 150}"></label><label>Slots<input id="fCap" type="number" min="1" value="${s ? s.cap : 32}"></label></div></div>
+    ${!s && D.session && D.session.state?.checked?.length ? `<div class="settings glass" style="margin-top:12px"><div class="set"><span class="ic">${ic(I.users)}</span><label>Start with same players<small>Check in the ${D.session.state.checked.length} players from “${esc(D.session.title)}” and keep its mode and scoring</small></label><button class="sw" role="switch" aria-checked="${!!U.samePl}" aria-label="Start with same players" data-a="samePl"></button></div></div>` : ''}
     <p class="err" id="err"></p><button class="btn wide tap" data-a="saveSession">${s ? 'Save changes' : 'Create open play'}</button><button class="btn wide ghost tap" data-a="close">Cancel</button>`;
   }
   if (k === 'closeSess') return `<h2>Close <span class="ser">session</span></h2><p>Awards are worked out from tonight’s games and shown to everyone.</p>
@@ -645,6 +715,22 @@ async function saveCrop() {
 function applyMode(m) { document.documentElement.dataset.mode = m; try { localStorage.setItem('iopc-mode', m); } catch (e) { } }
 
 function payLeft() { const ms = Math.max(0, new Date(U.sheet?.exp || 0) - Date.now()); return `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}`; }
+async function sendCall(ids, title, body, quiet) {
+  const { error } = await sb.from('calls').insert({ session_id: D.session.id, player_ids: ids, title, body });
+  if (error) return toast('Couldn’t notify players: ' + error.message, true);
+  if (!quiet) toast(`Notified ${ids.map(id => P(id).name.split(' ')[0]).join(', ')}`, false);
+}
+function callBanner(t, b) {
+  document.querySelectorAll('.callb').forEach(x => x.remove());
+  const el = document.createElement('div'); el.className = 'callb'; el.setAttribute('role', 'alert');
+  el.innerHTML = `<b>${esc(t)}</b><span>${esc(b || '')}</span><button class="tap" aria-label="Dismiss">OK</button>`;
+  el.querySelector('button').onclick = () => el.remove(); document.body.append(el); setTimeout(() => el.remove(), 15000);
+}
+setInterval(() => {
+  document.querySelectorAll('[data-t0]').forEach(x => { if (x.dataset.t0) x.textContent = since(x.dataset.t0); });
+  document.querySelectorAll('[data-since]').forEach(x => { x.textContent = since(x.dataset.since); });
+}, 1000);
+function sheetRerender() { const sh = $('.sheet'); if (!sh) return; const x = sh.querySelector('.shx')?.outerHTML || ''; sh.innerHTML = '<div class="grab"></div>' + x + sheetHTML(); }
 let payPoll = null, payTick = null;
 function stopPay() { clearInterval(payPoll); clearInterval(payTick); payPoll = payTick = null; }
 function paySheet() { const sh = $('.sheet'); if (sh && U.sheet?.k === 'pay') sh.innerHTML = '<div class="grab"></div><button class="shx tap" data-a="close" aria-label="Close"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>' + payHTML(); }
@@ -721,7 +807,10 @@ const act = {
   },
   themeSet: (v, b) => { if ((document.documentElement.dataset.mode || 'light') === v) return; act.theme(v, b); setTimeout(() => render(false), 700); },
   stab: v => { if (U.stab === v) return; U.stab = v; render(true); },
-  sheet: v => { if (v.startsWith('reject:')) return openSheet({ k: 'reject', cid: v.slice(7) }); openSheet({ k: v }); },
+  sheet: v => {
+    if (v.startsWith('pmove:')) { const [, where, id] = v.split(':'); return openSheet({ k: 'pmove', where, id }); }
+    if (v.startsWith('gedit:')) return openSheet({ k: 'gedit', gid: +v.slice(6) });
+    if (v.startsWith('reject:')) return openSheet({ k: 'reject', cid: v.slice(7) }); openSheet({ k: v }); },
   proof: v => openSheet({ k: 'proofv', cid: v }),
   mpayM: v => { U.sheet.m = v; U.sheet.ref = $('#mRef')?.value || ''; const sh = $('.sheet'); if (sh) sh.innerHTML = '<div class="grab"></div><button class="shx tap" data-a="close" aria-label="Close"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>' + mpayHTML(); },
   mpaySend: async (v, b) => {
@@ -754,12 +843,12 @@ const act = {
   close: () => closeSheet(),
   scrim: (v, b, e) => { if (e.target === b) closeSheet(); },
   // admin: queue
-  mode: async v => { if (await mutate(s => { s.mode = v; })) { toast(MODES[v][0] + ' is on'); update(false); } },
+  mode: async v => { if (await mutate(s => { s.mode = v; s.next = []; planNext(s, ratings()); })) { toast(MODES[v][0] + ' is on'); update(false); } },
   nc: async v => { if (await mutate(s => { s.nc = Math.max(1, Math.min(6, s.nc + +v)); fill(s, ratings()); })) update(false); },
   T: async v => { if (await mutate(s => { s.T = +v; })) update(false); },
   wb2: async () => { if (await mutate(s => { s.wb2 = !s.wb2; })) update(false); },
-  rm: async v => { if (await mutate(s => { s.q = s.q.filter(e => e.id !== v); })) update(false); },
-  checkin: async v => { if (await mutate(s => { if (!s.checked.includes(v)) { s.checked.push(v); s.q.push({ id: v, tag: '' }); } fill(s, ratings()); })) { toast(P(v).name + ' checked in'); update(false); } },
+  rm: async v => { if (await mutate(s => { s.q = s.q.filter(e => e.id !== v); fill(s, ratings()); })) update(false); },
+  checkin: async v => { if (await mutate(s => { if (!s.checked.includes(v)) { s.checked.push(v); s.q.push({ id: v, tag: '', since: new Date().toISOString() }); } fill(s, ratings()); })) { toast(P(v).name + ' checked in'); update(false); } },
   addGuest: async () => {
     const n = ($('#guest')?.value || '').trim().slice(0, 24); if (!n) return toast('Type the guest’s name first');
     const { data, error } = await sb.from('players').insert({ name: n, rating0: 3.2 }).select('id').single();
@@ -768,20 +857,95 @@ const act = {
   },
   delg: async v => { const { error } = await sb.from('games').delete().eq('id', +v); if (error) return toast(error.message); await loadAll(); toast('Game deleted, standings updated'); update(false); },
   scoreOpen: v => openSheet({ k: 'score', ci: +v }),
+  winOpen: v => { const [ci, w] = v.split(':'); openSheet({ k: 'win', ci: +ci, w }); },
   saveScore: async () => {
-    const sa = parseInt($('#sa').value, 10), sbv = parseInt($('#sb').value, 10), ci = U.sheet.ci;
+    const ci = U.sheet.ci, ws = parseInt($('#ws').value, 10), ls = parseInt($('#ls').value, 10);
+    if (!Number.isInteger(ws) || !Number.isInteger(ls)) return err('Enter both scores.');
+    if (ws <= ls) return err('The winners’ score must be higher than the losers’.');
+    const sa = U.sheet.w === 'a' ? ws : ls, sbv = U.sheet.w === 'a' ? ls : ws;
     const m = validScore(D.session.state, sa, sbv); if (m) return err(m);
     const btn = $('#saveBtn'); btn.classList.add('loading');
     const { data: row } = await sb.from('sessions').select('state,version').eq('id', D.session.id).single();
     const st = structuredClone(row.state), c = st.courts[ci], shown = D.session.state.courts[ci];
     if (!c || !shown || [...c.a, ...c.b].join() !== [...shown.a, ...shown.b].join()) { btn.classList.remove('loading'); await loadAll(); return err('This court just changed. Close and check again.'); }
-    const after = replay(D.players, [...D.games, { team_a: c.a, team_b: c.b, score_a: sa, score_b: sbv, court: ci + 1 }]);
+    const g1 = { team_a: c.a, team_b: c.b, score_a: sa, score_b: sbv, court: ci + 1 };
+    const after = replay(D.players, [...D.games, g1]); after.__hist = history([...sessGames(), g1]);
     afterGame(st, ci, sa, sbv, after);
-    const { error } = await sb.rpc('record_game', { sid: D.session.id, expected: row.version, court_no: ci + 1, a: c.a, b: c.b, sa, sb: sbv, new_state: st });
+    const { error } = await sb.rpc('record_game', { sid: D.session.id, expected: row.version, court_no: ci + 1, a: c.a, b: c.b, sa, sb: sbv, new_state: st, started: c.t0 || null });
     if (error) { btn.classList.remove('loading'); await loadAll(); return err(error.message.includes('conflict') ? 'Someone else just updated. Try again.' : error.message); }
-    await loadAll(); U.flash = ci; closeSheet(); toast(`Court ${ci + 1}: ${sa}–${sbv} saved`);
+    await loadAll(); U.flash = ci; closeSheet(); toast(`Court ${ci + 1}: ${Math.max(sa, sbv)}–${Math.min(sa, sbv)} saved`, false);
+    const nc = D.session.state.courts[ci]; if (nc) sendCall([...nc.a, ...nc.b], `You’re up on Court ${ci + 1}! 🏓`, 'Head to the court now.', true);
   },
+  callCourt: v => { const c = D.session.state.courts[+v]; if (c) sendCall([...c.a, ...c.b], `You’re up on Court ${+v + 1}! 🏓`, 'Head to the court now.'); },
+  callNext: v => { const m = (D.session.state.next || [])[+v]; if (m) sendCall([...m.a, ...m.b], 'Get ready, you’re up next', 'Your match starts when the next court frees up.'); },
+  cancelGame: async v => {
+    const ci = +v; if (!confirm(`Cancel the game on Court ${ci + 1}? The 4 players go back to the front of the queue.`)) return;
+    if (await mutate(s => { const c = s.courts[ci]; if (!c) return; s.q.unshift(...[...c.a, ...c.b].map(id => ({ id, tag: '', since: new Date().toISOString() }))); s.courts[ci] = null; fill(s, ratings()); })) { toast('Game cancelled', false); update(false); }
+  },
+  rebuild: async v => { if (await mutate(s => { s.next = s.next || []; planNext(s, ratings(), v === 'all' ? 'all' : +v); })) { toast(v === 'all' ? 'Up next refreshed' : 'Match rebuilt', false); update(false); } },
+  logAll: () => { U.logAll = !U.logAll; update(false); },
+  swapIn: async v => {
+    const { where, id } = U.sheet, onCourt = where[0] === 'c', i = +where.slice(1), nowS = new Date().toISOString();
+    const ok = await mutate(s => {
+      const m = onCourt ? s.courts[i] : (s.next || [])[i]; if (!m) return;
+      const rep = arr => arr.map(x => (x === id ? v : x));
+      if (onCourt) {
+        s.courts[i] = { ...m, a: rep(m.a), b: rep(m.b) };
+        const e = s.q.find(x => x.id === v); s.q = s.q.filter(x => x.id !== v);
+        s.q.unshift({ id, tag: '', since: nowS });
+        (s.next || []).forEach((n, k) => { if ([...n.a, ...n.b].includes(v)) s.next[k] = null; }); s.next = (s.next || []).filter(Boolean);
+        if (e && e.since) { s.wsum = (s.wsum || 0) + (Date.now() - Date.parse(e.since)); s.wn = (s.wn || 0) + 1; }
+      } else { s.next[i] = { a: rep(m.a), b: rep(m.b) }; }
+      planNext(s, ratings());
+    });
+    if (ok) { closeSheet(); toast(`Swapped in ${P(v).name}`, false); }
+  },
+  benchP: async () => {
+    const { where, id } = U.sheet, onCourt = where[0] === 'c', i = +where.slice(1);
+    const ok = await mutate(s => {
+      if (onCourt) {
+        const m = s.courts[i]; if (!m) return;
+        const inNext = new Set((s.next || []).flatMap(n => [...n.a, ...n.b]));
+        const e = s.q.find(x => !inNext.has(x.id)) || s.q[0];
+        if (!e) { s.q.unshift(...[...m.a, ...m.b].map(x => ({ id: x, tag: '', since: new Date().toISOString() }))); s.courts[i] = null; }
+        else { const rep = arr => arr.map(x => (x === id ? e.id : x)); s.courts[i] = { ...m, a: rep(m.a), b: rep(m.b) }; s.q = s.q.filter(x => x.id !== e.id); s.q.push({ id, tag: '', since: new Date().toISOString() }); }
+      } else {
+        const ent = s.q.find(x => x.id === id); s.q = s.q.filter(x => x.id !== id); if (ent) s.q.push(ent);
+        s.next = (s.next || []).filter((_, k) => k !== i);
+      }
+      fill(s, ratings());
+    });
+    if (ok) { closeSheet(); toast(onCourt ? `${P(id).name} is back in the queue` : `${P(id).name} skips this round`, false); }
+  },
+  dropP: async () => {
+    const { where, id } = U.sheet, onCourt = where[0] === 'c', i = +where.slice(1);
+    if (!confirm(`Remove ${P(id).name} from tonight’s session?`)) return;
+    const ok = await mutate(s => {
+      if (onCourt) {
+        const m = s.courts[i];
+        if (m) { const inNext = new Set((s.next || []).flatMap(n => [...n.a, ...n.b])); const e = s.q.find(x => !inNext.has(x.id)) || s.q[0];
+          if (e) { const rep = arr => arr.map(x => (x === id ? e.id : x)); s.courts[i] = { ...m, a: rep(m.a), b: rep(m.b) }; s.q = s.q.filter(x => x.id !== e.id); }
+          else { s.q.unshift(...[...m.a, ...m.b].filter(x => x !== id).map(x => ({ id: x, tag: '', since: new Date().toISOString() }))); s.courts[i] = null; } }
+      }
+      s.q = s.q.filter(x => x.id !== id); s.checked = s.checked.filter(x => x !== id);
+      s.next = (s.next || []).filter(n => ![...n.a, ...n.b].includes(id));
+      fill(s, ratings());
+    });
+    if (ok) { closeSheet(); toast(`${P(id).name} removed from the session`, false); }
+  },
+  geW: v => { const ws = $('#ws')?.value, ls = $('#ls')?.value; U.sheet.w = v; sheetRerender(); if (ws) $('#ws').value = ws; if (ls) $('#ls').value = ls; },
+  geSave: async () => {
+    const g = D.games.find(x => x.id === U.sheet.gid); if (!g) return;
+    const w = U.sheet.w || (g.score_a > g.score_b ? 'a' : 'b'), ws = parseInt($('#ws').value, 10), ls = parseInt($('#ls').value, 10);
+    if (!Number.isInteger(ws) || !Number.isInteger(ls) || ws <= ls) return err('Winners need a higher score than losers.');
+    const upd = w === 'a' ? { score_a: ws, score_b: ls } : { score_a: ls, score_b: ws };
+    const { error } = await sb.from('games').update(upd).eq('id', g.id);
+    if (error) return err(error.message);
+    await loadAll(); closeSheet(); toast('Game updated, standings recalculated', false);
+  },
+  geDel: async () => { if (!confirm('Delete this game? Standings and ratings update right away.')) return; const { error } = await sb.from('games').delete().eq('id', U.sheet.gid); if (error) return err(error.message); await loadAll(); closeSheet(); toast('Game deleted', false); },
   // admin: club
+  samePl: (v, b) => { U.samePl = !U.samePl; b.setAttribute('aria-checked', U.samePl); },
   saveSession: async () => {
     const venue = ($('#fVenue')?.value || '').trim() || null;
     const title = $('#fTitle').value.trim() || 'Open play', day = $('#fDay').value, t0 = $('#fT0').value, t1 = $('#fT1').value;
@@ -793,7 +957,14 @@ const act = {
       if (error) return err(error.message);
       await loadAll(); if (D.session.state.nc !== nc) await mutate(s => { s.nc = nc; fill(s, ratings()); });
     } else {
-      const { error } = await sb.from('sessions').insert({ title, venue, starts_at: starts.toISOString(), ends_at: ends && ends.toISOString(), fee, cap, state: { nc, mode: 'balanced', T: 11, wb2: true, checked: [], q: [], courts: [] } });
+      let state = { nc, mode: 'balanced', T: 11, wb2: true, checked: [], q: [], courts: [], next: [] };
+      if (U.samePl && D.session?.state) {
+        const L = D.session.state, ids = L.checked.filter(id => D.pm[id]).slice(0, cap), t = new Date().toISOString();
+        state = { ...state, mode: L.mode || 'balanced', T: L.T || 11, wb2: L.wb2 !== false, checked: ids, q: ids.map(id => ({ id, tag: '', since: t })) };
+        fill(state, replay(D.players, D.games));
+      }
+      const { error } = await sb.from('sessions').insert({ title, venue, starts_at: starts.toISOString(), ends_at: ends && ends.toISOString(), fee, cap, state });
+      U.samePl = false;
       if (error) return err(error.message);
       await loadAll();
     }
@@ -919,7 +1090,7 @@ document.addEventListener('change', async e => {
 });
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape') { if ($('#story').innerHTML) { $('#story').innerHTML = ''; return; } if (U.sheet) closeSheet(); }
-  if (e.key === 'Enter' && U.sheet?.k === 'score') act.saveScore();
+  if (e.key === 'Enter' && U.sheet?.k === 'win') act.saveScore();
 });
 
 // ---------- refresh: pull down, and when the app comes back ----------
@@ -1018,6 +1189,11 @@ async function boot(session) {
     U.booted = true; render(true);
     const ch = sb.channel('club');
     ['sessions', 'games', 'announcements', 'events', 'players', 'payments', 'pay_claims'].forEach(t => ch.on('postgres_changes', { event: '*', schema: 'public', table: t }, scheduleReload));
+    ch.on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'calls' }, ({ new: c }) => {
+      if (!D.me || !(c.player_ids || []).includes(D.me.id)) return;
+      play('success'); try { navigator.vibrate && navigator.vibrate([200, 100, 200]); } catch (_) {}
+      callBanner(c.title, c.body);
+    });
     ch.subscribe();
     chat = createChat({ sb, D, U, P, av, esc, toast, $, RM, ic, I, render, openCrop });
     chat.subscribe(); chat.loadList().then(() => { if (U.tab === 'chat') render(false); openFromUrl(location.href); });
