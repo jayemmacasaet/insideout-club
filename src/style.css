@@ -895,3 +895,6 @@ button.mlog{cursor:pointer}
 .cpanel #zoom{width:100%;margin-bottom:14px}
 .lpk span{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;line-height:1.25}
 .lrow .tx b{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+/* outline on the photo open play card, same as the other cards */
+.hero.photo{border:1px solid rgba(255,255,255,.13)}
+.hero.photo::before{content:'';position:absolute;inset:0;border-radius:inherit;box-shadow:inset 0 0 0 1px rgba(255,255,255,.13),inset 0 1px 0 rgba(255,255,255,.1);pointer-events:none;z-index:3}
