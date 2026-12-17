@@ -81,6 +81,22 @@ Deno.serve(async req => {
     if (payload.event === 'rejected') return json({ sent: await pushTo([o.user_id], 'Order not confirmed', o.reason ? `Reason: ${o.reason}. Tap to try again.` : 'Tap to see why and try again.', 'order-' + o.id, '/') });
     return json({ skipped: true });
   }
+  if (payload.reg_id) {
+    const { data: r } = await db.from('event_regs').select('*').eq('id', payload.reg_id).maybeSingle();
+    if (!r) return json({ skipped: true });
+    const { data: e } = await db.from('events').select('name').eq('id', r.event_id).maybeSingle();
+    const { data: p } = await db.from('players').select('name').eq('id', r.player_id).maybeSingle();
+    let partner = r.partner_name || '';
+    if (r.partner_id) partner = ((await db.from('players').select('name').eq('id', r.partner_id).maybeSingle()).data?.name) || partner;
+    const who = (p?.name || 'A member') + (partner ? ' & ' + partner : ''), ev = e?.name || 'the event';
+    if (payload.event === 'new') {
+      const admins = ((await db.from('admins').select('user_id')).data || []).map(x => x.user_id).filter(u => u !== r.user_id);
+      return json({ sent: await pushTo(admins, 'Registration to confirm', `${who} · ${ev}${r.division ? ' · ' + r.division : ''} · \u20b1${r.amount} · Ref ${r.ref}`, 'reg-' + r.id, '/?tab=home', true) });
+    }
+    if (payload.event === 'confirmed') return json({ sent: await pushTo([r.user_id], 'You’re registered! 🏆', `${ev}${r.division ? ' · ' + r.division : ''}. See you there!`, 'reg-' + r.id, '/') });
+    if (payload.event === 'rejected') return json({ sent: await pushTo([r.user_id], 'Registration not confirmed', r.reason ? `Reason: ${r.reason}. Tap to try again.` : 'Tap to see why and try again.', 'reg-' + r.id, '/') });
+    return json({ skipped: true });
+  }
   if (payload.call_id) {
     const { data: c } = await db.from('calls').select('*').eq('id', payload.call_id).maybeSingle();
     if (!c) return json({ skipped: true });

@@ -830,3 +830,6 @@ button.mlog{cursor:pointer}
 .evc .tx .loc span{text-decoration:none}
 .evc .tx .loc svg{width:12px;height:12px}
 .up .tx .loc{font-size:12.5px;font-weight:500;gap:4px}.up .tx .loc span{text-decoration:none}.up .tx .loc svg{width:12px;height:12px}
+.dvh{display:flex;justify-content:space-between;font-weight:700;font-size:13px;text-transform:uppercase;letter-spacing:.05em;margin:12px 2px 6px}.dvh span{color:var(--mute)}
+#evPl .qrow{width:100%;border:0;background:none;font:inherit;color:inherit;text-align:left;padding:6px 0;cursor:pointer}
+.chips.kinds button:disabled{opacity:.45}
