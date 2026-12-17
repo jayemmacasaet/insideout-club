@@ -857,3 +857,14 @@ button.mlog{cursor:pointer}
 .hloc .loc{font-weight:600}.hloc .loc span{text-decoration:none}
 .hloc{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:center}
 .htime{display:inline-flex;align-items:center;gap:5px;font-weight:600}.htime svg{color:var(--acc);flex:none}
+/* Open play card with the court photo behind it */
+.hero.photo{background:#000;border-color:rgba(255,255,255,.08);color:#fff;min-height:220px}
+.hero.photo .hbg{position:absolute;inset:0;background-size:cover;background-position:center;opacity:.42;filter:grayscale(.15)}
+.hero.photo::after{content:'';position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.05) 0%,rgba(0,0,0,.35) 45%,rgba(0,0,0,.82) 100%);pointer-events:none}
+.hero.photo > *:not(.hbg):not(.play){position:relative;z-index:1}
+.hero.photo .play{z-index:2}
+.hero.photo h2,.hero.photo .htime,.hero.photo .loc{color:#fff}
+.hero.photo .meta{color:rgba(255,255,255,.72)}
+.hero.photo .hnext,.hero.photo .script{color:#cfe44a}
+.hero.photo .htime svg,.hero.photo .loc svg{color:#cfe44a}
+.hero.photo .play{background:#cfe44a;color:#0b1f14}
