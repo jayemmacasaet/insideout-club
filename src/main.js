@@ -129,7 +129,7 @@ function myPos() {
   const qi = S.q.findIndex(e => e.id === me);
   return qi >= 0 ? { n: '#' + (qi + 1), t: `You’re #${qi + 1} in the queue` } : { n: 'In', t: 'You’re checked in' };
 }
-const courtArt = `<svg class="court" viewBox="0 0 200 140" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true" style="color:var(--acc)"><g transform="rotate(-18 100 70)" opacity=".8"><rect x="30" y="20" width="140" height="100" rx="3"/><path d="M100 20v100M30 70h140M78 20v100M122 20v100"/><path d="M100 14v112" stroke-width="3"/></g><circle cx="150" cy="40" r="9" fill="#C8E62B" stroke="none"/><g fill="#023020" stroke="none"><circle cx="147" cy="37" r="1.4"/><circle cx="153" cy="39" r="1.4"/><circle cx="149" cy="43" r="1.4"/></g></svg>`;
+const courtArt = `<svg class="court" viewBox="0 0 200 140" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true" style="color:var(--acc)"><g transform="rotate(-18 100 70)" opacity=".8"><rect x="30" y="20" width="140" height="100" rx="3"/><path d="M30 70h48M122 70h48M78 20v100M122 20v100"/><path d="M100 14v112" stroke-width="3"/></g><circle cx="150" cy="40" r="9" fill="#C8E62B" stroke="none"/><g fill="#023020" stroke="none"><circle cx="147" cy="37" r="1.4"/><circle cx="153" cy="39" r="1.4"/><circle cx="149" cy="43" r="1.4"/></g></svg>`;
 
 // ---------- screens ----------
 function home() {
@@ -137,7 +137,7 @@ function home() {
   let hero;
   if (live()) {
     const S = s.state, n = S.checked.length;
-    hero = `<section class="hero glass">${courtArt}<span class="mk m-ton script" role="img" aria-label="Tonight"></span><h2>${esc(s.title)}</h2><div class="meta">${S.nc} courts · ${MODES[S.mode][0]} games</div>
+    hero = `<section class="hero glass">${courtArt}<span class="mk m-ton script" role="img" aria-label="Tonight"></span><h2>${esc(s.title)}</h2><div class="meta">${S.nc} court${S.nc === 1 ? '' : 's'} · ${MODES[S.mode][0]} games</div>
     <button class="play tap" aria-label="See courts" data-a="tab" data-v="courts">${ic(I.arrow).replace('<svg', '<svg width="24" height="24"')}</button></section>
     <div class="grid2">
      <div class="tile glass"><div class="lab">${ic(I.users)}Slots filled</div><b>${cnt(n)}<small> / ${s.cap}</small></b><div class="pbar"><i style="width:${Math.min(100, n / s.cap * 100)}%"></i></div></div>
