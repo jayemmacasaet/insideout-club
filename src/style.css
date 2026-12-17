@@ -746,3 +746,7 @@ button.mlog{cursor:pointer}
 .paid{font-style:normal;font-weight:650;color:var(--acc);white-space:nowrap}
 .rrow .tx{min-width:0}.rrow .tx b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .rrow .btn.sm{padding:7px 14px;font-size:13px;min-height:32px}
+/* Compact, quiet badges everywhere */
+.pill{padding:4px 10px;min-height:0;font-size:12px;font-weight:650;line-height:1.3;flex:none;box-shadow:none;filter:none}
+.pill.ok{background:color-mix(in srgb,var(--acc) 14%,transparent);color:var(--acc)}
+.pill::before,.pill::after{display:none!important}

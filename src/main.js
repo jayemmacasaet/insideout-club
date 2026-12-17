@@ -224,7 +224,7 @@ function courts() {
   <div class="courts">${next.length ? next.map(nextCard).join('') : '<p class="sub">Needs 4 more players waiting.</p>'}</div>` : ''}
   </div><div class="c2">${(() => { const w = (D.allClaims || []).filter(c => c.session_id === D.session.id && c.status === 'pending'); return w.length ? `<div class="shead"><h2>Waitlist</h2><span>${w.length} paid · ${A ? 'check proof' : 'being checked'}</span></div><div class="list">${w.map(waitRow).join('')}</div>` : ''; })()}
   <div class="shead"><h2>Queue</h2><span>${S.q.length} waiting</span></div>
-  <div class="list">${S.q.length ? S.q.map((e, i) => `<div class="qrow glass ${isMe(e.id) ? 'mine' : ''}"><span class="n">${i + 1}</span>${av(e.id, 34)}<div class="tx"><b>${nm(e.id)}</b><span>${lv(e.id)} · ${gp[e.id] || 0} game${gp[e.id] === 1 ? '' : 's'}${e.since ? (() => { const w = Date.parse(D.session.starts_at) > Date.parse(e.since) ? D.session.starts_at : e.since; return Date.parse(w) < Date.now() ? ` · waiting <i class="wt" data-since="${w}">${since(w)}</i>` : ''; })() : ''}</span></div>${inNext.has(e.id) ? '<span class="pill">Up next</span>' : ''}${A && D.paid?.has(e.id) ? '<span class="pill ok">Paid QR</span>' : ''}${A ? `<button class="x tap" aria-label="Remove from queue" data-a="rm" data-v="${e.id}">×</button>` : ''}</div>`).join('') : '<p class="sub">Nobody is waiting.</p>'}</div>
+  <div class="list">${S.q.length ? S.q.map((e, i) => `<div class="qrow glass ${isMe(e.id) ? 'mine' : ''}"><span class="n">${i + 1}</span>${av(e.id, 34)}<div class="tx"><b>${nm(e.id)}</b><span>${lv(e.id)} · ${gp[e.id] || 0} game${gp[e.id] === 1 ? '' : 's'}${A && D.paid?.has(e.id) ? ` · <i class="paid">✓ Paid ${paidHow(e.id)}</i>` : ''}${e.since ? (() => { const w = Date.parse(D.session.starts_at) > Date.parse(e.since) ? D.session.starts_at : e.since; return Date.parse(w) < Date.now() ? ` · waiting <i class="wt" data-since="${w}">${since(w)}</i>` : ''; })() : ''}</span></div>${inNext.has(e.id) ? '<span class="pill">Up next</span>' : ''}${A ? `<button class="x tap" aria-label="Remove from queue" data-a="rm" data-v="${e.id}">×</button>` : ''}</div>`).join('') : '<p class="sub">Nobody is waiting.</p>'}</div>
   ${A ? `<div class="shead"><h2>Check in players</h2><span>Paid at the desk</span></div>
    <div class="settings glass" style="padding:12px 14px">
     <input class="search" type="search" placeholder="Search members" data-c="search" value="${esc(U.q || '')}">
@@ -444,6 +444,7 @@ function showSaved(blob) {
 const PAYM = [['gcash', 'GCash'], ['maya', 'Maya'], ['maribank', 'MariBank']];
 const payName = m => (PAYM.find(x => x[0] === m) || PAYM[0])[1];
 const payAvail = () => PAYM.filter(([k]) => D.club['qr_' + k]);
+const paidHow = id => { const c = (D.claims || []).find(k => k.player_id === id && k.status === 'confirmed'); return c ? payName(c.method) : 'QR'; };
 function upcomingHTML() {
   const U2 = D.upcoming || []; if (!U2.length) return '';
   const can = D.me && D.club.pay_mode !== 'paymongo' && payAvail().length;
