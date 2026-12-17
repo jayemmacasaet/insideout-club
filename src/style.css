@@ -1203,3 +1203,11 @@ img.acmedia{object-fit:cover}
 .cilist{gap:2px}
 .qrow.cirow{padding:6px 2px;border-radius:12px}
 .qrow.cirow .tx span{font-size:12px}
+/* team rows in brand colors + win button on each team */
+.cc .ct.t1,.sl.t1{background:color-mix(in srgb,var(--acc) 14%,transparent)}
+.cc .ct.t2,.sl.t2{background:var(--glass2)}
+:root[data-mode=dark] .cc .ct.t1,:root[data-mode=dark] .sl.t1{background:color-mix(in srgb,var(--acc) 12%,transparent)}
+.twin{flex:none;display:inline-flex;align-items:center;gap:5px;padding:9px 13px;border-radius:99px;border:0;background:var(--acc);color:var(--on);font-weight:800;font-size:12.5px;letter-spacing:.06em;text-transform:uppercase;box-shadow:0 4px 14px color-mix(in srgb,var(--acc) 30%,transparent)}
+.ct.t2 .twin{background:var(--ink);color:var(--bg);box-shadow:none}
+.cc .ct{padding:10px 10px 10px 10px}
+.ct.t2 .twin{background:var(--acc);color:var(--on);box-shadow:0 4px 14px color-mix(in srgb,var(--acc) 30%,transparent)}

@@ -244,9 +244,9 @@ function courts() {
   const seg = A ? (U.cseg || 'live') : 'live';
   // ---- compact team row: overlapping faces + names ----
   const first = id => esc(P(id).name.split(' ')[0]) + (isMe(id) ? ' (you)' : '');
-  const teamRow = (ids, where, k) => `<div class="ct t${k}"><span class="avs">${ids.map(id => id ? av(id, 30) : '<span class="avx"></span>').join('')}</span>
+  const teamRow = (ids, where, k, win) => `<div class="ct t${k}"><span class="avs">${ids.map(id => id ? av(id, 30) : '<span class="avx"></span>').join('')}</span>
     <span class="tn">${ids.map(id => id ? (A ? `<button class="nmb tap ${isMe(id) ? 'me' : ''}" data-a="sheet" data-v="pmove:${where}:${id}">${first(id)}</button>` : `<b class="${isMe(id) ? 'me' : ''}">${first(id)}</b>`) : '<i class="open">Open spot</i>').join('<span class="amp">&amp;</span>')}
-    <small>${ids.filter(Boolean).map(id => `${lv(id).replace('Intermediate', 'Interm')} ${rt(id).toFixed(1)}`).join(' · ')}</small></span></div>`;
+    <small>${ids.filter(Boolean).map(id => `${lv(id).replace('Intermediate', 'Interm')} ${rt(id).toFixed(1)}`).join(' · ')}</small></span>${win ? `<button class="twin tap" data-a="winOpen" data-v="${win}" aria-label="This team won">${ic(I.trophy).replace('<svg', '<svg width="15" height="15"')}Won</button>` : ''}</div>`;
   const note = m => { if ([...m.a, ...m.b].some(x => !x)) return ''; const n = repeatNote(m, H, id => P(id).name.split(' ')[0]); return n ? `<div class="rnote"><b>!</b>${esc(n)}</div>` : ''; };
   // ---- edit mode slots ----
   const slot = (ci, t, pos, id) => id ? `<div class="slot">${av(id, 30)}<span><b>${esc(P(id).name)}</b><small>${lv(id)} · ${rt(id).toFixed(1)}</small></span><button class="x tap" data-a="cRemove" data-v="${ci}:${t}:${pos}" aria-label="Take ${esc(P(id).name)} off the court">×</button></div>`
@@ -258,8 +258,8 @@ function courts() {
       ${A ? `${ed ? '' : `<button class="cx tap" data-a="callCourt" data-v="${i}" aria-label="Call players to Court ${i + 1}">${BELL}</button>`}<button class="cx tap ${ed ? 'on' : ''}" data-a="cEdit" data-v="${i}" aria-label="${ed ? 'Done editing' : 'Edit players'}">${ed ? '✓' : PEN}</button>${ed ? '' : `<button class="cx tap" data-a="cancelGame" data-v="${i}" aria-label="Cancel this game">×</button>`}` : ''}</div>
     ${ed ? `<div class="slots"><div class="sl t1"><span class="tl">Team 1</span>${c.a.map((id, p) => slot(i, 'a', p, id)).join('')}</div><div class="sl t2"><span class="tl">Team 2</span>${c.b.map((id, p) => slot(i, 'b', p, id)).join('')}</div></div>
       <div class="edbar">${full ? '' : `<button class="btn sm tap" data-a="cFill" data-v="${i}">Auto-fill open spots</button>`}<button class="btn sm ghost tap" data-a="cEdit" data-v="${i}">Done</button></div>`
-      : `${teamRow(c.a, 'c' + i, 1)}<div class="cvs"><span>vs</span></div>${teamRow(c.b, 'c' + i, 2)}${note(c)}
-    ${!full ? `<div class="rnote"><b>!</b>${A ? 'An open spot needs a player. Tap the pencil to add one.' : 'Waiting for one more player.'}</div>` : A ? `<div class="wins"><button class="btn tap w1" data-a="winOpen" data-v="${i}:a">Team 1 wins</button><button class="btn tap w2" data-a="winOpen" data-v="${i}:b">Team 2 wins</button></div>` : ''}`}</article>`;
+      : `${teamRow(c.a, 'c' + i, 1, A && full ? i + ':a' : '')}<div class="cvs"><span>vs</span></div>${teamRow(c.b, 'c' + i, 2, A && full ? i + ':b' : '')}${note(c)}
+    ${!full ? `<div class="rnote"><b>!</b>${A ? 'An open spot needs a player. Tap the pencil to add one.' : 'Waiting for one more player.'}</div>` : ''}`}</article>`;
   };
   const nextCard = (m, i) => `<article class="court glass cc nextc"><div class="hd"><h3>Up next ${i + 1}</h3>
       ${A ? `<button class="cx tap" data-a="callNext" data-v="${i}" aria-label="Tell these players to get ready">${BELL}</button><button class="cx tap" data-a="rebuild" data-v="${i}" aria-label="Rebuild this match">${REB}</button>` : ''}</div>
@@ -976,7 +976,7 @@ function sheetHTML() {
   if (k === 'win') {
     const c = D.session.state.courts[U.sheet.ci]; if (!c) return '<h2>This court changed</h2>';
     const W = U.sheet.w === 'a' ? c.a : c.b, L = U.sheet.w === 'a' ? c.b : c.a, T = D.session.state.T;
-    return `<h2>Team ${U.sheet.w === 'a' ? 1 : 2} wins</h2><p>Court ${U.sheet.ci + 1} · games to ${T}${D.session.state.wb2 ? ', win by 2' : ''}.</p>
+    return `<h2>${W.map(id => esc(P(id).name.split(' ')[0])).join(' & ')} won</h2><p>Court ${U.sheet.ci + 1} · games to ${T}${D.session.state.wb2 ? ', win by 2' : ''}.</p>
     <div class="scrow win"><label for="ws"><small>Winners</small>${W.map(id => esc(P(id).name)).join(' & ')}</label><input id="ws" type="number" inputmode="numeric" placeholder="${T}"></div>
     <div class="scrow"><label for="ls"><small>Losers</small>${L.map(id => esc(P(id).name)).join(' & ')}</label><input id="ls" type="number" inputmode="numeric"></div>
     <p class="err" id="err"></p><button class="btn wide tap" id="saveBtn" data-a="saveScore">Save and call next group</button>`;
