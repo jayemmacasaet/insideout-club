@@ -4,7 +4,8 @@ import { createChat } from './chat.js';
 import { awardCard, podiumCard, boardCard, coverCard, fitLines, prepPhoto, setAssetBase } from './cards.js';
 import './cards.css';
 setAssetBase('/');
-import { play, sfxOn, setSfx } from './sfx.js';
+import { play, sfxOn, setSfx, playSticker } from './sfx.js';
+import { STICKERS, STICKER_IDS } from './stickers.js';
 import { registerSW, syncPush, enablePush, disablePush, pushState, pushIsOn } from './push.js';
 import { MODES, LEVELS, lvlOf, replay, fill, validScore, afterGame, sessionAwards, planNext, history, repeatNote } from './logic.js';
 
@@ -77,7 +78,9 @@ async function loadAll() {
   D.session = D.open[0] || D.lastClosed; D.upcoming = D.open.slice(1); D.games = ga.data; D.ann = an.data; D.events = (ev.data || []).map(e => ({ ...e, divisions: e.divisions || [], reg_type: e.reg_type || 'none', fee_per: e.fee_per || 'player' })); D.admin = !!ad.data;
   D.me = D.players.find(p => p.user_id === D.user.id) || null;
   D.club = Object.fromEntries((cs.data || []).map(r => [r.key, r.value]));
-  { const ids = (D.ann || []).map(a => a.id); const [{ data: ac }, { data: ah }] = ids.length ? await Promise.all([sb.from('announcement_comments').select('*').in('ann_id', ids).order('created_at'), sb.from('announcement_hearts').select('*').in('ann_id', ids).order('created_at')]) : [{ data: [] }, { data: [] }]; D.acom = ac || []; D.ahearts = ah || []; }
+  { const ids = (D.ann || []).map(a => a.id); const [{ data: ac }, { data: ah }] = ids.length ? await Promise.all([sb.from('announcement_comments').select('*').in('ann_id', ids).order('created_at'), sb.from('announcement_hearts').select('*').in('ann_id', ids).order('created_at')]) : [{ data: [] }, { data: [] }]; D.acom = ac || []; D.ahearts = ah || [];
+    D.cUrl = D.cUrl || {}; const need = D.acom.filter(c => c.media_path && !D.cUrl[c.media_path]).map(c => c.media_path);
+    if (need.length) { const { data: su } = await sb.storage.from('comments').createSignedUrls(need, 60 * 60 * 6); (su || []).forEach((x, i) => { if (x.signedUrl) D.cUrl[need[i]] = x.signedUrl; }); } }
   { const { data: lc } = await sb.from('locations').select('*').order('name'); D.locs = lc || []; }
   {
     const { data: pos } = await sb.from('preorders').select('*').order('created_at', { ascending: false }).limit(12);
@@ -679,11 +682,36 @@ function likedBy(id) {
   names.sort((a, b) => (b === 'You') - (a === 'You'));
   return 'Liked by ' + (names.length <= 3 ? names.join(names.length === 2 ? ' and ' : ', ').replace(/, ([^,]*)$/, ' and $1') : `${names.slice(0, 2).join(', ')} and ${names.length - 2} others`);
 }
+const GIPHY = import.meta.env.VITE_GIPHY_KEY || '';
+const cPrev = c => ({ sticker: 'Sticker', gif: 'GIF', image: '📷 Photo', video: '🎬 Video' }[c.kind] || c.body || '');
+function cBody(c) {
+  if (c.kind === 'sticker') return `<div class="acstk tap" data-a="acStkPlay" data-v="${esc(c.body)}">${STICKERS[c.body] || ''}</div>`;
+  if (c.kind === 'gif') return `<img class="acmedia" src="${esc(c.gif_url)}" alt="GIF" loading="lazy">`;
+  const u = D.cUrl?.[c.media_path];
+  if (c.kind === 'image') return u ? `<img class="acmedia tap" src="${esc(u)}" alt="Photo" loading="lazy" data-a="imgOpen" data-v="${esc(u)}">` : '<div class="acmedia ld"></div>';
+  if (c.kind === 'video') return u ? `<video class="acmedia" src="${esc(u)}" controls playsinline preload="metadata"></video>` : '<div class="acmedia ld"></div>';
+  return `<p>${esc(c.body)}</p>`;
+}
+async function acGifs(q) {
+  const g = $('#acGg'); if (!g) return;
+  try {
+    const u = q ? `https://api.giphy.com/v1/gifs/search?api_key=${GIPHY}&q=${encodeURIComponent(q)}&limit=24&rating=pg-13` : `https://api.giphy.com/v1/gifs/trending?api_key=${GIPHY}&limit=24&rating=pg-13`;
+    const j = await (await fetch(u)).json(); if (!$('#acGg')) return;
+    $('#acGg').innerHTML = (j.data || []).map(x => `<button class="tap" data-a="acGif" data-v="${esc(x.images.fixed_height.url)}"><img src="${esc(x.images.fixed_width_small.url)}" alt="${esc(x.title || 'GIF')}" loading="lazy"></button>`).join('') || '<p class="sub">No GIFs found.</p>';
+  } catch (e) { const g2 = $('#acGg'); if (g2) g2.innerHTML = '<p class="sub">GIFs couldn’t load.</p>'; }
+}
+async function acPost(row, snd) {
+  const { error } = await sb.from('announcement_comments').insert({ ann_id: U.sheet.id, ...row });
+  if (error) { toast('Couldn’t post: ' + error.message, true); return false; }
+  if (snd !== false) play('comment'); try { navigator.vibrate && navigator.vibrate(15); } catch (_) {}
+  const ta = $('#acTxt'); if (ta) U.sheet.draft = ta.value;
+  await loadAll(); sheetRerender(); update(false); const sh = $('.sheet'); if (sh) sh.scrollTop = sh.scrollHeight; return true;
+}
 function annCard(a) {
   const cs = (D.acom || []).filter(c => c.ann_id === a.id), last = cs[cs.length - 1], lp = last && byUser(last.user_id);
   return `<div class="annc glass tap" role="button" tabindex="0" data-a="sheet" data-v="ann:${a.id}"><div class="anh">${annWho(a, 34)}${D.admin ? `<button class="x tap" aria-label="Delete update" data-a="delAnn" data-v="${a.id}">×</button>` : ''}</div>
     <h3>${esc(a.title)}</h3>${a.body ? `<p>${esc(a.body)}</p>` : ''}
-    <div class="anf">${heartBtn(a.id)}<span class="anc"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1.1-4.6A8 8 0 1 1 21 12z"/></svg>${cs.length ? `${cs.length} comment${cs.length === 1 ? '' : 's'}` : 'Comment'}</span>${last ? `<span class="anl"><b>${esc(lp ? lp.name.split(' ')[0] : 'Member')}:</b> ${esc(last.body)}</span>` : ''}</div></div>`;
+    <div class="anf">${heartBtn(a.id)}<span class="anc"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1.1-4.6A8 8 0 1 1 21 12z"/></svg>${cs.length ? `${cs.length} comment${cs.length === 1 ? '' : 's'}` : 'Comment'}</span>${last ? `<span class="anl"><b>${esc(lp ? lp.name.split(' ')[0] : 'Member')}:</b> ${esc(cPrev(last))}</span>` : ''}</div></div>`;
 }
 function annHTML() {
   const a = D.ann.find(x => x.id === U.sheet.id); if (!a) return '<h2>Update removed</h2><button class="btn wide ghost tap" data-a="close">Close</button>';
@@ -691,8 +719,14 @@ function annHTML() {
   return `<div class="anh big">${annWho(a, 40)}</div><h2 class="anT">${esc(a.title)}</h2>${a.body ? `<p class="anB">${esc(a.body)}</p>` : ''}
   <div class="anrx">${heartBtn(a.id)}<span id="likedBy">${likedBy(a.id)}</span></div>
   <div class="shead"><h2 style="font-size:15px">Comments</h2><span>${cs.length}</span></div>
-  <div class="acl" id="acl">${cs.map(c => { const p = byUser(c.user_id); return `<div class="acm">${p ? av(p.id, 30) : '<span class="anclub" style="width:30px;height:30px"></span>'}<div class="acb"><div><b>${esc(p ? p.name : 'Member')}</b><span>${ago(c.created_at)}</span></div><p>${esc(c.body)}</p></div>${c.user_id === D.user.id || D.admin ? `<button class="x tap" aria-label="Delete comment" data-a="annDelC" data-v="${c.id}">×</button>` : ''}</div>`; }).join('') || '<p class="sub" style="margin:2px 0 6px">No comments yet. Be the first.</p>'}</div>
-  <div class="acin">${D.me ? av(D.me.id, 30) : ''}<textarea id="acTxt" rows="1" maxlength="500" placeholder="Write a comment…">${esc(U.sheet.draft || '')}</textarea><button class="btn sm tap" data-a="annSend">Send</button></div>`;
+  <div class="acl" id="acl">${cs.map(c => { const p = byUser(c.user_id); return `<div class="acm">${p ? av(p.id, 30) : '<span class="anclub" style="width:30px;height:30px"></span>'}<div class="acb"><div><b>${esc(p ? p.name : 'Member')}</b><span>${ago(c.created_at)}</span></div>${cBody(c)}</div>${c.user_id === D.user.id || D.admin ? `<button class="x tap" aria-label="Delete comment" data-a="annDelC" data-v="${c.id}">×</button>` : ''}</div>`; }).join('') || '<p class="sub" style="margin:2px 0 6px">No comments yet. Be the first.</p>'}</div>
+  <div class="acin"><div class="acrow">${D.me ? av(D.me.id, 30) : ''}<textarea id="acTxt" rows="1" maxlength="500" placeholder="Write a comment…">${esc(U.sheet.draft || '')}</textarea><button class="btn sm tap" data-a="annSend">Send</button></div>
+   <div class="actools"><label class="actool tap" aria-label="Attach a photo or video"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="3"/><circle cx="9" cy="10" r="1.6"/><path d="M21 15l-5-5-9 9"/></svg><span>Photo/Video</span><input type="file" accept="image/*,video/*" hidden data-c="acFile"></label>
+   <button class="actool tap ${U.sheet.panel === 'stk' ? 'on' : ''}" data-a="acPanel" data-v="stk" aria-label="Stickers"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M8.5 14.5s1.3 2 3.5 2 3.5-2 3.5-2M9 9.5h.01M15 9.5h.01"/></svg><span>Sticker</span></button>
+   ${GIPHY ? `<button class="actool tap ${U.sheet.panel === 'gif' ? 'on' : ''}" data-a="acPanel" data-v="gif" aria-label="GIFs"><b class="gift">GIF</b><span>GIF</span></button>` : ''}
+   ${U.sheet.sending ? '<span class="acsend">Uploading…</span>' : ''}</div>
+   ${U.sheet.panel === 'stk' ? `<div class="acpanel"><div class="stgrid">${STICKER_IDS.map(id => `<button class="tap" data-a="acSticker" data-v="${id}" aria-label="${id} sticker">${STICKERS[id]}</button>`).join('')}</div></div>` : ''}
+   ${U.sheet.panel === 'gif' ? `<div class="acpanel"><input class="search" id="acGq" type="search" placeholder="Search GIFs" autocomplete="off" data-c="acGq" value="${esc(U.sheet.gq || '')}"><div class="gifgrid" id="acGg"><p class="sub">Loading…</p></div><small class="gpow">Powered by GIPHY</small></div>` : ''}</div>`;
 }
 function sessCard(x) {
   const can = D.me && D.club.pay_mode !== 'paymongo' && payAvail().length;
@@ -1022,7 +1056,7 @@ async function openLocCrop(file, cb) {
   if (!ok || !im.width) { URL.revokeObjectURL(u); toast('That file couldn’t be read as an image'); return; }
   $('#cropov')?.remove();
   const el = document.createElement('div'); el.className = 'cropov'; el.id = 'cropov'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Crop location photo');
-  el.innerHTML = `<div class="cpanel"><button class="shx tap" data-a="cropCancel" aria-label="Close"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+  el.innerHTML = `<div class="crpanel"><button class="shx tap" data-a="cropCancel" aria-label="Close"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
    <h2>Fit the <span class="ser">photo</span></h2><p>Drag to move. Pinch or use the slider to zoom. The frame is what shows on the card.</p>
    <div class="chips kinds casp">${[['16/9', '16:9 Wide'], ['5/4', '5:4']].map(([v, l], i) => `<button aria-pressed="${!i}" data-a="cropAsp" data-v="${v}">${l}</button>`).join('')}</div>
    <div class="crop wide" id="crop" style="aspect-ratio:16/9"><img id="cropImg" alt="" draggable="false"><i class="cframe"></i></div>
@@ -1518,14 +1552,18 @@ const act = {
   },
   annSend: async () => {
     const t = ($('#acTxt')?.value || '').trim(); if (!t) return;
-    const { error } = await sb.from('announcement_comments').insert({ ann_id: U.sheet.id, body: t.slice(0, 500) });
-    if (error) return toast('Couldn’t post: ' + error.message, true);
-    U.sheet.draft = ''; play('comment'); try { navigator.vibrate && navigator.vibrate(15); } catch (_) {} await loadAll(); sheetRerender(); update(false);
-    const sh = $('.sheet'); if (sh) sh.scrollTop = sh.scrollHeight;
+    $('#acTxt').value = ''; U.sheet.draft = '';
+    if (!(await acPost({ kind: 'text', body: t.slice(0, 500) }))) { U.sheet.draft = t; const ta = $('#acTxt'); if (ta) ta.value = t; }
   },
+  acPanel: v => { const ta = $('#acTxt'); if (ta) U.sheet.draft = ta.value; U.sheet.panel = U.sheet.panel === v ? null : v; sheetRerender(); if (U.sheet.panel === 'gif') acGifs(U.sheet.gq || ''); const p = $('.acpanel'); if (p) p.scrollIntoView({ block: 'nearest' }); },
+  acSticker: async v => { U.sheet.panel = null; playSticker(v); await acPost({ kind: 'sticker', body: v }, false); },
+  acStkPlay: v => playSticker(v),
+  acGif: async v => { U.sheet.panel = null; await acPost({ kind: 'gif', gif_url: v }); },
   annDelC: async v => {
     if (!confirm('Delete this comment?')) return;
+    const cm = (D.acom || []).find(c => c.id === +v);
     const { error } = await sb.from('announcement_comments').delete().eq('id', +v); if (error) return toast(error.message, true);
+    if (cm?.media_path) sb.storage.from('comments').remove([cm.media_path]);
     await loadAll(); sheetRerender(); update(false);
   },
   locSave: async () => {
@@ -1709,6 +1747,7 @@ document.addEventListener('click', async e => {
   U.busy = true; try { await fn(b.dataset.v, b, e); } catch (x) { console.error(x); toast('Something went wrong'); } finally { U.busy = false; clearTimeout(spin); if (b.classList.contains('auto')) b.classList.remove('loading', 'auto'); }
 });
 document.addEventListener('input', e => {
+  if (e.target.dataset.c === 'acGq') { U.sheet.gq = e.target.value; clearTimeout(U.gqT); U.gqT = setTimeout(() => acGifs(U.sheet.gq.trim()), 350); return; }
   if (e.target.dataset.c === 'msearch') { U.mq = e.target.value; const l = $('#mList'); if (l) l.innerHTML = memberRows(); }
   if (e.target.dataset.c === 'evPq') { U.sheet.pq = e.target.value; const l = $('#evPl'); if (l) l.innerHTML = partnerList(); return; }
   if (e.target.dataset.c === 'evPn') { U.sheet.pname = e.target.value; return; }
@@ -1755,6 +1794,21 @@ document.addEventListener('change', async e => {
   if (c === 'locPhoto') {
     const f = e.target.files && e.target.files[0]; e.target.value = ''; if (!f) return;
     await openLocCrop(f, blob => { const s = U.sheet?.loc; if (!s) return; locKeep(); if (s.prev) URL.revokeObjectURL(s.prev); s.blob = blob; s.prev = URL.createObjectURL(blob); locRefresh(); });
+  }
+  if (c === 'acFile') {
+    const f = e.target.files && e.target.files[0]; e.target.value = ''; if (!f || U.sheet?.k !== 'ann') return;
+    const isVid = f.type.startsWith('video/'), isImg = f.type.startsWith('image/');
+    if (!isVid && !isImg) return toast('Only photos and videos can be added', true);
+    if (isVid && f.size > 50 * 1024 * 1024) return toast('Video is too big. Keep it under 50 MB (about 1 minute).', true);
+    const ta = $('#acTxt'); if (ta) U.sheet.draft = ta.value; U.sheet.sending = true; U.sheet.panel = null; sheetRerender();
+    try {
+      let blob = f, ext = (f.name.split('.').pop() || (isVid ? 'mp4' : 'jpg')).toLowerCase().replace(/[^a-z0-9]/g, '');
+      if (isImg && f.type !== 'image/gif') { const u = URL.createObjectURL(f), im = new Image(); await new Promise(r => { im.onload = r; im.onerror = r; im.src = u; }); const k = Math.min(1, 1600 / Math.max(im.width || 1, im.height || 1)), cv = document.createElement('canvas'); cv.width = Math.round(im.width * k); cv.height = Math.round(im.height * k); cv.getContext('2d').drawImage(im, 0, 0, cv.width, cv.height); URL.revokeObjectURL(u); blob = await new Promise(r => cv.toBlob(r, 'image/jpeg', .85)); ext = 'jpg'; }
+      const path = `${D.user.id}/${crypto.randomUUID()}.${ext}`;
+      const { error } = await sb.storage.from('comments').upload(path, blob, { contentType: isImg && ext === 'jpg' ? 'image/jpeg' : f.type });
+      if (error) { toast('Upload failed: ' + error.message, true); return; }
+      U.sheet.sending = false; await acPost({ kind: isVid ? 'video' : 'image', media_path: path });
+    } finally { if (U.sheet) { U.sheet.sending = false; if (U.sheet.k === 'ann') sheetRerender(); } }
   }
   if (c === 'locEditPhoto') {
     const f = e.target.files && e.target.files[0]; e.target.value = ''; if (!f) return;
