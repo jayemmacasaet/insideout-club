@@ -595,8 +595,6 @@ html.lock,html.lock body{overflow:hidden;overscroll-behavior:none;height:100%}
   .cbody{max-width:62%}
   .bub.media img,.bub.media video{max-width:320px;max-height:380px}
   .mlist{max-width:420px}
-  /* toast and pull-to-refresh */
-  .ptr{display:none}
 }
 @media (min-width:760px) and (max-width:1023px){
   .cols{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:22px}
@@ -639,3 +637,8 @@ html.lock,html.lock body{overflow:hidden;overscroll-behavior:none;height:100%}
 .sheet{overscroll-behavior:contain;-webkit-overflow-scrolling:touch;touch-action:pan-y}
 .scrim{overscroll-behavior:none;touch-action:none}
 .scrim .sheet{touch-action:pan-y}
+
+/* pull-to-refresh on tablets: sit just under the taller top bar; refresh button for mouse users */
+@media (min-width:760px){ .ptr{top:calc(84px + env(safe-area-inset-top))} }
+.rfb{display:none}
+@media (hover:hover) and (pointer:fine){ .rfb{display:grid} .rfb + .thm{margin-left:8px} }

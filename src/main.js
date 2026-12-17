@@ -463,6 +463,7 @@ const WIDE = matchMedia('(min-width: 760px)');
 function shell() {
   $('#root').innerHTML = `<div id="app">
   <header><span class="mk m-badge badge" role="img" aria-label="Inside Out badge"></span><span class="mk m-word word" role="img" aria-label="Inside Out Pickle Club"></span>
+   <button class="thm glass tap rfb" data-a="refresh" aria-label="Refresh"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5"/></svg></button>
    <button class="thm glass tap" data-a="theme" aria-label="Switch light or dark mode"><svg class="moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${I.moon}</svg><svg class="sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg></button>
    <button class="hav tap" id="hav" data-a="tab" data-v="me" aria-label="Your profile"></button></header>
   <main id="view"></main>
@@ -574,6 +575,7 @@ const act = {
     if (v === 'chat' && chat) chat.loadList().then(() => { if (U.tab !== 'chat') return; render(false); if (WIDE.matches && !chat.isOpen()) chat.openFirst(); });
     scrollTo({ top: 0, behavior: RM ? 'auto' : 'smooth' }); render(true);
   },
+  refresh: async (v, b) => { if (!RM) b.animate([{ transform: 'rotate(0)' }, { transform: 'rotate(360deg)' }], { duration: 700, easing: 'cubic-bezier(.4,0,.2,1)' }); await refreshAll(true); },
   theme: (v, b) => {
     const next = document.documentElement.dataset.mode === 'dark' ? 'light' : 'dark';
     if (RM || !document.startViewTransition) return applyMode(next);
