@@ -947,3 +947,10 @@ button.mlog{cursor:pointer}
 .schips small{font-size:11px;opacity:.65;margin-left:3px;font-weight:700}
 .stag{display:inline-block;align-self:flex-start;font-style:normal;font-size:10px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;padding:2px 7px;border-radius:99px;margin-bottom:3px;background:color-mix(in srgb,var(--acc) 16%,transparent);color:var(--acc)}
 .stag.ev{background:rgba(229,150,40,.16);color:#d98a1c}
+.evc > .uright{flex:none;display:flex;align-items:center;gap:8px;align-self:center}
+.evc > .uright .btn.sm{min-height:40px;padding:8px 14px;white-space:nowrap}
+.evc > .uright .pill{font-size:15px;font-weight:700;padding:6px 13px}
+.upc > .ua:not(:has(*)){display:none}
+.evc > .uright .ubtn{flex-direction:column;gap:0;min-height:52px;padding:7px 14px;line-height:1.1;font-size:16px;font-weight:800;border-radius:18px;min-width:84px}
+.evc > .uright .ubtn small{font-size:10px;font-weight:700;letter-spacing:.08em;opacity:.8}
+.upc .tx > span:last-child{white-space:normal}
