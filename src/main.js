@@ -260,7 +260,7 @@ const person = async id => ({ name: P(id).name, ig: P(id).instagram, photo: awai
 async function cardHTML(it, opt) {
   const s = it.session || D.session;
   const meta = { session: s ? (s.title || 'Open play') : 'Open play', venue: (s && s.venue) || D.club.venue || '', date: fmtDay(s && s.starts_at), court: await prepPhoto(D.club.court_photo) };
-  if (it.k === 'member') return awardCard({ ...it.a, meta: { ...meta, session: 'Season 2026' }, people: [await person(it.ids[0])] }, opt);
+  if (it.k === 'member') { const p = await person(it.ids[0]); return awardCard({ ...it.a, title: p.name, tag: 'Member card', meta: { ...meta, session: 'Season 2026' }, people: [p] }, opt); }
   if (it.k === 'award') return awardCard({ ...it.a, meta, people: await Promise.all(it.a.ids.map(person)) }, opt);
   const group = await prepPhoto(s && s.group_photo);
   const row = async x => ({ name: P(x.id).name, w: x.w, l: x.l, pd: x.d, gp: x.g, photo: await photoOf(x.id) });

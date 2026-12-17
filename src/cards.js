@@ -52,7 +52,7 @@ export function awardCard(a, { r = '916', dark = false } = {}) {
   const hero = `<div class="ehero${a.people.length > 1 ? ' two' : ''}">${a.people.map(p => face(p, dark)).join('')}<i class="fade"></i></div>`;
   const sts = (a.stats || []).slice(0, 3).map(x => `<div><b>${esc(x[0])}</b><small>${esc(x[1])}</small></div>`).join('');
   return `<div class="${cls('aw', r, dark)}">${court(a.meta, dark)}${hero}${top(a.meta)}
-    <div class="body"><p class="nm">[ ${a.people.map(p => esc(p.name)).join(' &amp; ')} ]</p>${handles(a.people)}${big(a.title)}
+    <div class="body"><p class="nm">[ ${a.tag ? esc(a.tag) : a.people.map(p => esc(p.name)).join(' &amp; ')} ]</p>${handles(a.people)}${big(a.title)}
       <p class="why">${esc(a.why)}</p><div class="sts">${sts}</div></div>${foot(a.meta)}${grain()}</div>`;
 }
 
