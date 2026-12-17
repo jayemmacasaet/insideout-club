@@ -2181,7 +2181,7 @@ async function boot(session) {
     });
     ch.on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'notifications', filter: `user_id=eq.${D.user.id}` }, ({ new: n }) => {
       if (!D.notifs || D.notifs.some(x => x.id === n.id)) return; D.notifs.unshift(n); nBadge(); play('ping');
-      const b = $('#bell'); if (b) { b.classList.remove('ring'); void b.offsetWidth; b.classList.add('ring'); }
+      const b = $('#bell'); if (b) { b.classList.remove('jingle'); void b.offsetWidth; b.classList.add('jingle'); clearTimeout(b._jt); b._jt = setTimeout(() => b.classList.remove('jingle'), 2000); }
       if (U.sheet?.k === 'inbox') sheetRerender();
     });
     ch.subscribe();

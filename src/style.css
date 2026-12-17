@@ -1087,7 +1087,9 @@ img.acmedia{object-fit:cover}
 .thm.bell{margin-left:8px;position:relative}
 .nbadge{position:absolute;top:-3px;right:-3px;min-width:18px;height:18px;padding:0 5px;border-radius:99px;background:#ff3b30;color:#fff;font-size:10.5px;font-weight:800;font-style:normal;display:grid;place-items:center;line-height:1;box-shadow:0 0 0 2px var(--bg)}
 .nbadge[hidden]{display:none}
-.bell.ring svg{animation:bring .7s ease}
+.bell.jingle svg{animation:bring .7s ease 2}
+.bell.jingle::after{content:"";position:absolute;inset:-4px;border-radius:50%;border:2.5px solid transparent;border-top-color:var(--acc);animation:spin .9s linear 2 forwards,fadeout .2s ease 1.6s forwards;pointer-events:none}
+@keyframes fadeout{to{opacity:0}}
 @keyframes bring{0%,100%{transform:rotate(0)}20%{transform:rotate(16deg)}40%{transform:rotate(-14deg)}60%{transform:rotate(9deg)}80%{transform:rotate(-5deg)}}
 .nall{margin:0 0 10px}
 .nlist{display:grid;gap:6px}
