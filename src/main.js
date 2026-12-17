@@ -77,8 +77,17 @@ async function loadAll() {
   D.session = D.open[0] || D.lastClosed; D.upcoming = D.open.slice(1); D.games = ga.data; D.ann = an.data; D.events = ev.data; D.admin = !!ad.data;
   D.me = D.players.find(p => p.user_id === D.user.id) || null;
   D.club = Object.fromEntries((cs.data || []).map(r => [r.key, r.value]));
+  {
+    const { data: pos } = await sb.from('preorders').select('*').order('created_at', { ascending: false }).limit(12);
+    D.preorders = pos || [];
+    const pids = D.preorders.map(x => x.id);
+    const { data: ords } = pids.length ? await sb.from('orders').select('*').in('preorder_id', pids).order('created_at') : { data: [] };
+    D.orders = ords || [];
+    const pend = D.admin ? D.orders.filter(o => o.status === 'pending' && o.proof_path) : [];
+    if (pend.length) { const { data: su } = await sb.storage.from('proofs').createSignedUrls(pend.map(o => o.proof_path), 3600); (su || []).forEach((x, i) => { if (x.signedUrl) D.proofUrl[pend[i].id] = x.signedUrl; }); }
+  }
   ['qr_gcash', 'qr_maya', 'qr_maribank'].forEach(k => { if (D.club[k] && !preQR[k + D.club[k]]) { const im = new Image(); im.src = D.club[k]; preQR[k + D.club[k]] = im; } });
-  D.paid = new Set(); D.claims = []; D.allClaims = []; D.myClaim = null; D.proofUrl = {};
+  D.paid = new Set(); D.claims = []; D.allClaims = []; D.myClaim = null; D.proofUrl = D.proofUrl || {};
   if (D.session) {
     const ids = D.open.length ? D.open.map(x => x.id) : [D.session.id];
     const [pd, cl] = await Promise.all([
@@ -179,7 +188,9 @@ function home() {
     <button class="btn tap" data-a="sheet" data-v="newSession">New open play</button>
     ${live() ? `<button class="btn ghost tap" data-a="sheet" data-v="newSession:${s.id}">Edit current</button>` : ''}
     <button class="btn ghost tap" data-a="sheet" data-v="newAnn">Post update</button>
-    <button class="btn ghost tap" data-a="sheet" data-v="newEvent">Add event</button></div>` : ''}
+    <button class="btn ghost tap" data-a="sheet" data-v="newEvent">Add event</button>
+    <button class="btn ghost tap" data-a="sheet" data-v="poNew">New pre-order</button></div>` : ''}
+  ${preorderCards()}
   ${upcomingHTML()}
   ${approvals}
   </div><div class="c2"><div class="shead"><h2>Updates</h2></div>
@@ -447,6 +458,91 @@ const PAYM = [['gcash', 'GCash'], ['maya', 'Maya'], ['maribank', 'MariBank']];
 const payName = m => (PAYM.find(x => x[0] === m) || PAYM[0])[1];
 const payAvail = () => PAYM.filter(([k]) => D.club['qr_' + k]);
 const paidHow = id => { const c = (D.claims || []).find(k => k.player_id === id && k.status === 'confirmed'); return c ? payName(c.method) : 'QR'; };
+// ===== Pre-orders (jerseys and other club merch) =====
+const poOpen = x => x.status === 'open' && (!x.closes_at || Date.parse(x.closes_at) > Date.now());
+const itemsTxt = it => it.map(j => `${j.cut} ${j.size}${j.name ? ' · “' + j.name + '”' : ''}`).join(', ');
+const ordSt = o => o.status === 'confirmed' ? '<i class="paid">✓ Confirmed</i>' : o.status === 'pending' ? '<i class="pend">Waiting for confirmation</i>' : `<i class="rej">Not confirmed${o.reason ? ': ' + esc(o.reason) : ''}</i>`;
+function preorderCards() {
+  const L = (D.preorders || []).filter(x => poOpen(x) || D.admin || (D.orders || []).some(o => o.preorder_id === x.id && o.user_id === D.user.id));
+  if (!L.length) return '';
+  return `<div class="shead"><h2>Pre-orders</h2><span>Club merch</span></div><div class="list">${L.map(x => {
+    const mine = (D.orders || []).filter(o => o.preorder_id === x.id && o.user_id === D.user.id && o.status !== 'rejected');
+    const pend = D.admin ? (D.orders || []).filter(o => o.preorder_id === x.id && o.status === 'pending').length : 0;
+    const open = poOpen(x);
+    return `<div class="pocard glass">${x.images[0] ? `<button class="poimg tap" data-a="sheet" data-v="po:${x.id}" aria-label="View ${esc(x.title)}"><img src="${x.images[0]}" alt=""></button>` : ''}
+      <div class="tx"><b>${esc(x.title)}</b><span>${peso(x.price)} each · ${open ? (x.closes_at ? 'orders close ' + fmtDate(x.closes_at, { month: 'short', day: 'numeric' }) : 'orders open') : 'orders closed'}</span>
+      ${mine.length ? `<span>${mine.map(o => `${o.items.length}× ${ordSt(o)}`).join(' · ')}</span>` : ''}</div>
+      <div class="ua">${open || mine.length ? `<button class="btn sm tap" data-a="sheet" data-v="po:${x.id}">${mine.length ? 'View' : 'Order'}</button>` : ''}${D.admin ? `<button class="btn sm ghost tap" data-a="sheet" data-v="poAdmin:${x.id}">Orders${pend ? ` · ${pend}` : ''}</button>` : ''}</div></div>`; }).join('')}</div>`;
+}
+function poHTML() {
+  const o = U.sheet, x = (D.preorders || []).find(y => y.id === o.id); if (!x) return '<h2>Not found</h2>';
+  const mine = (D.orders || []).filter(k => k.preorder_id === x.id && k.user_id === D.user.id), open = poOpen(x);
+  if (o.step === 'form') {
+    const it = o.items;
+    return `<h2>${esc(x.title)}</h2><p>${peso(x.price)} each. Add one per jersey, e.g. if you’re ordering for family too.</p>
+    ${x.size_chart ? `<button class="lnk tap" data-a="imgOpen" data-v="${esc(x.size_chart)}" style="margin-bottom:6px">View size chart ›</button>` : ''}
+    ${it.map((j, i) => `<div class="poitem glass"><div class="hd"><b>Item ${i + 1}</b>${it.length > 1 ? `<button class="x tap" data-a="poDelItem" data-v="${i}" aria-label="Remove item ${i + 1}">×</button>` : ''}</div>
+      <div class="chips">${x.cuts.map(c => `<button aria-pressed="${j.cut === c}" data-a="poSet" data-v="${i}|cut|${esc(c)}">${esc(c)}</button>`).join('')}</div>
+      <div class="chips sz">${x.sizes.map(z => `<button aria-pressed="${j.size === z}" data-a="poSet" data-v="${i}|size|${esc(z)}">${esc(z)}</button>`).join('')}</div>
+      <label class="fld">Name on jersey<input data-c="poName" data-i="${i}" maxlength="14" autocapitalize="characters" placeholder="Optional, up to 14 letters" value="${esc(j.name || '')}"></label>
+      ${j.name ? `<div class="jprev"><span>${esc(j.name.toUpperCase())}</span></div>` : ''}</div>`).join('')}
+    ${it.length < 10 ? `<button class="btn ghost wide tap" data-a="poAddItem" style="margin-top:10px">+ Add another</button>` : ''}
+    <div class="potot"><span>${it.length} item${it.length > 1 ? 's' : ''}</span><b>${peso(x.price * it.length)}</b></div>
+    <button class="btn wide tap" data-a="poToPay">Continue to payment</button>`;
+  }
+  if (o.step === 'pay') {
+    const av2 = payAvail(), m = o.m && D.club['qr_' + o.m] ? o.m : (av2[0] || PAYM[0])[0], qr = D.club['qr_' + m];
+    if (!av2.length) return `<h2>Payment not set up</h2><p>Ask the club owner to add a GCash, Maya or MariBank QR.</p>`;
+    return `<h2>Pay ${peso(x.price * o.items.length)}</h2><p>${o.items.length}× ${esc(x.title)}: ${esc(itemsTxt(o.items))}</p>
+    ${av2.length > 1 ? `<div class="chips mtog">${av2.map(([k, l]) => `<button aria-pressed="${m === k}" data-a="poM" data-v="${k}">${l}</button>`).join('')}</div>` : ''}
+    <div class="qrbox qload"><div class="qbar" role="progressbar" aria-label="Loading QR code"><i></i></div><span class="qtxt">Loading QR code…</span><img src="${qr}" alt="Club ${payName(m)} QR code" onload="this.parentNode.classList.add('ok')" onerror="this.parentNode.classList.add('bad')"></div>
+    <button class="btn ghost wide tap" data-a="saveQR" style="margin-bottom:18px">Save QR to photos</button>
+    <label class="fld">Reference number<input id="mRef" autocomplete="off" autocapitalize="characters" placeholder="From your payment receipt" value="${esc(o.ref || '')}"></label>
+    <label class="fld">Screenshot of the receipt<span class="proofpick tap" id="mPick">${o.file ? `<img src="${o.prev}" alt="Receipt">` : '<b>Choose screenshot</b>'}<input type="file" accept="image/*" hidden data-c="proof"></span></label>
+    <button class="btn wide tap" data-a="poSend" style="margin-top:14px">Send order and proof</button>
+    <button class="btn ghost wide tap" data-a="poBack">Back</button>`;
+  }
+  return `${x.images.length ? `<div class="pogal">${x.images.map(u => `<button class="tap" data-a="imgOpen" data-v="${esc(u)}"><img src="${u}" alt="${esc(x.title)} design"></button>`).join('')}</div>` : ''}
+  <h2>${esc(x.title)}</h2><p class="pomet">${peso(x.price)} each · ${open ? (x.closes_at ? 'orders close ' + fmtDate(x.closes_at, { weekday: 'short', month: 'short', day: 'numeric' }) : 'orders open') : 'orders closed'}</p>
+  ${x.description ? `<p class="podesc">${esc(x.description)}</p>` : ''}
+  ${x.size_chart ? `<button class="lnk tap" data-a="imgOpen" data-v="${esc(x.size_chart)}">View size chart ›</button>` : ''}
+  ${mine.length ? `<div class="shead"><h2 style="font-size:15px">Your orders</h2></div><div class="list">${mine.map(k => `<div class="qrow glass"><div class="tx"><b>${k.items.length}× · ${peso(k.amount)}</b><span>${esc(itemsTxt(k.items))}</span><span>${ordSt(k)}</span></div>${k.status === 'pending' ? `<button class="btn sm ghost danger tap" data-a="poCancel" data-v="${k.id}">Cancel</button>` : ''}</div>`).join('')}</div>` : ''}
+  ${open ? `<button class="btn wide tap" data-a="poStart" style="margin-top:14px">${mine.some(k => k.status !== 'rejected') ? 'Order more' : 'Order now'}</button>` : ''}`;
+}
+// Keep what the admin typed when the form re-draws (e.g. after adding a photo)
+function poDraft() { if (U.sheet?.k !== 'poNew' || !$('#pT')) return; U.sheet.d = { title: $('#pT').value, description: $('#pD').value, price: $('#pP').value, cd: $('#pC').value, cuts: $('#pCuts').value, sizes: $('#pSz').value }; }
+function poNewHTML() {
+  const o = U.sheet, x0 = o.id ? D.preorders.find(y => y.id === o.id) : null, dr = o.d;
+  const x = dr ? { ...x0, title: dr.title, description: dr.description, price: dr.price, cuts: dr.cuts.split(','), sizes: dr.sizes.split(',') } : x0;
+  const d = x0?.closes_at ? new Date(x0.closes_at) : null, dv = dr ? dr.cd : d ? `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` : '';
+  return `<h2>${x0 ? 'Edit pre-order' : 'New pre-order'}</h2><p>Members order and pay upfront. You confirm each payment.</p>
+  <label class="fld">Item name<input id="pT" maxlength="60" placeholder="Club jersey 2027" value="${esc(x?.title || '')}"></label>
+  <label class="fld">Details<textarea id="pD" maxlength="600" rows="3" placeholder="Fabric, release date, pickup info…">${esc(x?.description || '')}</textarea></label>
+  <div class="row2"><label class="fld">Price (₱)<input id="pP" type="number" min="1" value="${x?.price || ''}"></label><label class="fld">Orders close<input id="pC" type="date" value="${dv}"></label></div>
+  <label class="fld">Cuts<input id="pCuts" value="${esc((x?.cuts || ["Men's", "Women's"]).map(t => t.trim()).join(', '))}"></label>
+  <label class="fld">Sizes<input id="pSz" value="${esc((x?.sizes || ['XS', 'S', 'M', 'L', 'XL', '2XL', '3XL']).map(t => t.trim()).join(', '))}"></label>
+  <div class="fld">Design photos <small>(up to 4, e.g. front and back)</small>
+    <div class="poups">${o.imgs.map((u, i) => `<span class="pu"><img src="${u}" alt=""><button class="tap" data-a="poImgDel" data-v="${i}" aria-label="Remove photo">×</button></span>`).join('')}${o.imgs.length < 4 ? `<label class="pu add tap">+<input type="file" accept="image/*" hidden data-c="poImg"></label>` : ''}</div></div>
+  <div class="fld">Size chart <small>(optional)</small>
+    <div class="poups">${o.chart ? `<span class="pu"><img src="${o.chart}" alt=""><button class="tap" data-a="poChartDel" aria-label="Remove size chart">×</button></span>` : `<label class="pu add tap">+<input type="file" accept="image/*" hidden data-c="poChart"></label>`}</div></div>
+  <p class="err" id="err"></p><button class="btn wide tap" data-a="poSave">${x0 ? 'Save changes' : 'Post pre-order'}</button>
+  ${x0 ? `<button class="btn ghost wide tap danger" data-a="poDel">Delete pre-order</button>` : ''}`;
+}
+function poAdminHTML() {
+  const x = (D.preorders || []).find(y => y.id === U.sheet.id); if (!x) return '<h2>Not found</h2>';
+  const os = (D.orders || []).filter(o => o.preorder_id === x.id), pend = os.filter(o => o.status === 'pending'), ok = os.filter(o => o.status === 'confirmed');
+  const tally = {}; ok.forEach(o => o.items.forEach(j => { const k = `${j.cut} ${j.size}`; tally[k] = (tally[k] || 0) + 1; }));
+  const nItems = ok.reduce((a, o) => a + o.items.length, 0), money = ok.reduce((a, o) => a + o.amount, 0);
+  return `<h2>${esc(x.title)}</h2><p>${nItems} confirmed item${nItems === 1 ? '' : 's'} · ${peso(money)} collected · ${poOpen(x) ? 'orders open' : 'orders closed'}</p>
+  ${pend.length ? `<div class="shead"><h2 style="font-size:15px">To confirm · ${pend.length}</h2><span>check proof first</span></div><div class="list">${pend.map(o => `<div class="claim glass">${D.proofUrl[o.id] ? `<button class="pthumb tap" data-a="proof" data-v="${o.id}" aria-label="View screenshot"><img src="${D.proofUrl[o.id]}" alt=""></button>` : '<span class="pthumb"></span>'}
+    <div class="tx"><b>${esc(P(o.player_id).name)}</b><span>${peso(o.amount)} · ${payName(o.method)} · ${o.items.length}×</span><span>${esc(itemsTxt(o.items))}</span><span class="ref">Ref ${esc(o.ref)}</span></div>
+    <div class="cbtns"><button class="btn sm tap" data-a="ordOk" data-v="${o.id}">Confirm</button><button class="btn sm ghost tap" data-a="ordNo" data-v="${o.id}">Reject</button></div></div>`).join('')}</div>` : ''}
+  <div class="shead"><h2 style="font-size:15px">Totals</h2><span>confirmed only</span></div>
+  <div class="tally glass">${Object.keys(tally).length ? x.cuts.flatMap(c => x.sizes.map(z => `${c} ${z}`)).filter(k => tally[k]).map(k => `<div><span>${esc(k)}</span><b>${tally[k]}</b></div>`).join('') : '<p class="sub" style="margin:0">No confirmed orders yet.</p>'}</div>
+  ${ok.length ? `<div class="shead"><h2 style="font-size:15px">Confirmed orders</h2><span>${ok.length}</span></div><div class="list">${ok.map(o => `<div class="qrow glass">${av(o.player_id, 30)}<div class="tx"><b>${esc(P(o.player_id).name)}</b><span>${esc(itemsTxt(o.items))}</span></div></div>`).join('')}</div>
+   <button class="btn wide tap" data-a="poCopy" style="margin-top:12px">Copy list for the printer</button>` : ''}
+  <div class="row2" style="margin-top:10px"><button class="btn ghost tap" data-a="sheet" data-v="poEdit:${x.id}">Edit</button><button class="btn ghost tap" data-a="poToggle">${x.status === 'open' ? 'Close orders' : 'Reopen orders'}</button></div>`;
+}
 function upcomingHTML() {
   const U2 = D.upcoming || []; if (!U2.length) return '';
   const can = D.me && D.club.pay_mode !== 'paymongo' && payAvail().length;
@@ -520,6 +616,10 @@ function sheetHTML() {
   if (k === 'pay') return payHTML();
   if (k === 'mpay') return mpayHTML();
   if (k === 'reject') return rejectHTML();
+  if (k === 'po') return poHTML();
+  if (k === 'poNew') return poNewHTML();
+  if (k === 'poAdmin') return poAdminHTML();
+  if (k === 'imgv') return `<div class="proofbig"><img src="${U.sheet.src}" alt=""></div>`;
   if (k === 'proofv') return `<div class="proofbig"><img src="${D.proofUrl[U.sheet.cid] || ''}" alt="Payment screenshot"></div>`;
   if (k === 'win') {
     const c = D.session.state.courts[U.sheet.ci]; if (!c) return '<h2>This court changed</h2>';
@@ -794,6 +894,13 @@ async function sendCall(ids, title, body, quiet) {
   if (error) return toast('Couldn’t notify players: ' + error.message, true);
   if (!quiet) toast(`Notified ${ids.map(id => P(id).name.split(' ')[0]).join(', ')}`, false);
 }
+// Full-screen photo viewer on top of whatever is open; tap anywhere or × to close
+function imgOverlay(src) {
+  if (!src) return;
+  const el = document.createElement('div'); el.className = 'imgov'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Photo');
+  el.innerHTML = `<img src="${src}" alt=""><button class="shx stx tap" aria-label="Close"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>`;
+  el.onclick = () => el.remove(); document.body.append(el);
+}
 function callBanner(t, b) {
   document.querySelectorAll('.callb').forEach(x => x.remove());
   const el = document.createElement('div'); el.className = 'callb'; el.setAttribute('role', 'alert');
@@ -841,7 +948,7 @@ const act = {
   },
   payCheck: () => payCheck(true),
   saveQR: async (v, b) => {
-    const o = U.sheet, src = o?.k === 'mpay' ? D.club['qr_' + (o.m && D.club['qr_' + o.m] ? o.m : payAvail()[0][0])] : o?.qr; if (!src) return;
+    const o = U.sheet, src = o?.k === 'po' ? D.club['qr_' + (o.m && D.club['qr_' + o.m] ? o.m : payAvail()[0][0])] : o?.k === 'mpay' ? D.club['qr_' + (o.m && D.club['qr_' + o.m] ? o.m : payAvail()[0][0])] : o?.qr; if (!src) return;
     const blob = await (await fetch(src)).blob();
     const file = new File([blob], 'insideout-pay-qr.png', { type: blob.type || 'image/png' });
     if (navigator.canShare && navigator.canShare({ files: [file] }) && matchMedia('(pointer: coarse)').matches) {
@@ -882,13 +989,17 @@ const act = {
   themeSet: (v, b) => { if ((document.documentElement.dataset.mode || 'light') === v) return; act.theme(v, b); setTimeout(() => render(false), 700); },
   stab: v => { if (U.stab === v) return; U.stab = v; render(true); },
   sheet: v => {
+    if (v.startsWith('po:')) return openSheet({ k: 'po', id: v.slice(3), step: 'view' });
+    if (v.startsWith('poAdmin:')) return openSheet({ k: 'poAdmin', id: v.slice(8) });
+    if (v.startsWith('poEdit:')) { const x = D.preorders.find(y => y.id === v.slice(7)); return openSheet({ k: 'poNew', id: x.id, imgs: [...x.images], chart: x.size_chart }); }
+    if (v === 'poNew') return openSheet({ k: 'poNew', imgs: [], chart: null });
     if (v.startsWith('roster:')) { U.rq = ''; return openSheet({ k: 'roster', sid: v.slice(7) }); }
     if (v.startsWith('mpay:')) return openSheet({ k: 'mpay', sid: v.slice(5) });
     if (v.startsWith('newSession:')) return openSheet({ k: 'newSession', sid: v.slice(11) });
     if (v.startsWith('pmove:')) { const [, where, id] = v.split(':'); return openSheet({ k: 'pmove', where, id }); }
     if (v.startsWith('gedit:')) return openSheet({ k: 'gedit', gid: +v.slice(6) });
     if (v.startsWith('reject:')) return openSheet({ k: 'reject', cid: v.slice(7) }); openSheet({ k: v }); },
-  proof: v => openSheet({ k: 'proofv', cid: v }),
+  proof: v => imgOverlay(D.proofUrl[v]),
   mpayM: v => { U.sheet.m = v; U.sheet.ref = $('#mRef')?.value || ''; const sh = $('.sheet'); if (sh) sh.innerHTML = '<div class="grab"></div><button class="shx tap" data-a="close" aria-label="Close"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>' + mpayHTML(); },
   mpaySend: async (v, b) => {
     const o = U.sheet, ref = ($('#mRef')?.value || '').replace(/\s+/g, '').toUpperCase();
@@ -1035,6 +1146,61 @@ const act = {
     await loadAll(); sheetRerender(); update(false); toast('You left this open play', false);
   },
   rejoin: async v => { const { error } = await sb.rpc('rejoin_session', { sid: v }); if (error) return toast(error.message, true); await loadAll(); sheetRerender(); update(false); play('success'); toast('You’re back in!', false); },
+  imgOpen: v => imgOverlay(v),
+  poStart: () => { Object.assign(U.sheet, { step: 'form', items: [{ cut: '', size: '', name: '' }] }); sheetRerender(); },
+  poAddItem: () => { const l = U.sheet.items[U.sheet.items.length - 1] || {}; U.sheet.items.push({ cut: l.cut || '', size: '', name: '' }); sheetRerender(); },
+  poDelItem: v => { U.sheet.items.splice(+v, 1); sheetRerender(); },
+  poSet: v => { const [i, f, val] = v.split('|'); U.sheet.items[+i][f] = val; sheetRerender(); },
+  poToPay: () => {
+    const bad = U.sheet.items.findIndex(j => !j.cut || !j.size);
+    if (bad >= 0) return toast(`Pick a cut and size for item ${bad + 1}.`, true);
+    U.sheet.step = 'pay'; sheetRerender(); $('.sheet').scrollTop = 0;
+  },
+  poBack: () => { U.sheet.ref = $('#mRef')?.value || ''; U.sheet.step = 'form'; sheetRerender(); },
+  poM: v => { U.sheet.ref = $('#mRef')?.value || ''; U.sheet.m = v; sheetRerender(); },
+  poSend: async (v, b) => {
+    const o = U.sheet, ref = ($('#mRef')?.value || '').replace(/\s+/g, '').toUpperCase();
+    if (ref.length < 4) return toast('Enter the reference number from your receipt.', true);
+    if (!o.file) return toast('Add a screenshot of your receipt.', true);
+    b.disabled = true; b.textContent = 'Sending…';
+    try {
+      const m = o.m && D.club['qr_' + o.m] ? o.m : payAvail()[0][0];
+      const path = await uploadPhoto(o.file, `${D.user.id}/order-${Date.now()}.jpg`, 1400, 'proofs');
+      const { error } = await sb.from('orders').insert({ preorder_id: o.id, player_id: D.me.id, items: o.items.map(j => ({ cut: j.cut, size: j.size, name: (j.name || '').trim().toUpperCase() })), method: m, ref, proof_path: path });
+      if (error) throw new Error(error.code === '23505' ? 'That reference number was already used.' : error.message);
+      await loadAll(); Object.assign(U.sheet, { step: 'view', items: null, file: null, ref: '' }); sheetRerender(); play('success'); toast('Order sent! We’ll notify you once it’s confirmed', false);
+    } catch (x) { b.disabled = false; b.textContent = 'Send order and proof'; toast(x.message || 'Couldn’t send. Try again.', true); }
+  },
+  poCancel: async v => { if (!confirm('Cancel this order?')) return; const { error } = await sb.from('orders').delete().eq('id', v); if (error) return toast(error.message, true); await loadAll(); sheetRerender(); toast('Order cancelled', false); },
+  poImgDel: v => { poDraft(); U.sheet.imgs.splice(+v, 1); sheetRerender(); },
+  poChartDel: () => { poDraft(); U.sheet.chart = null; sheetRerender(); },
+  poSave: async () => {
+    const o = U.sheet, title = $('#pT').value.trim(), price = parseInt($('#pP').value, 10), cd = $('#pC').value;
+    const cuts = $('#pCuts').value.split(',').map(t => t.trim()).filter(Boolean), sizes = $('#pSz').value.split(',').map(t => t.trim()).filter(Boolean);
+    if (title.length < 2) return err('Give it a name.');
+    if (!(price > 0)) return err('Enter a price.');
+    if (!cuts.length || !sizes.length) return err('Add at least one cut and one size.');
+    const row = { title, description: $('#pD').value.trim() || null, price, cuts, sizes, images: o.imgs, size_chart: o.chart, closes_at: cd ? new Date(cd + 'T23:59:00').toISOString() : null };
+    const { error } = o.id ? await sb.from('preorders').update(row).eq('id', o.id) : await sb.from('preorders').insert(row);
+    if (error) return err(error.message);
+    await loadAll(); closeSheet(); toast(o.id ? 'Pre-order updated' : 'Pre-order posted', false);
+  },
+  poDel: async () => {
+    const n = (D.orders || []).filter(k => k.preorder_id === U.sheet.id && k.status !== 'rejected').length;
+    if (!confirm(`Delete this pre-order${n ? ` and its ${n} order${n === 1 ? '' : 's'}? Refund anyone who paid first.` : '?'}`)) return;
+    const { error } = await sb.from('preorders').delete().eq('id', U.sheet.id); if (error) return err(error.message);
+    await loadAll(); closeSheet(); toast('Pre-order deleted', false);
+  },
+  poToggle: async () => { const x = D.preorders.find(y => y.id === U.sheet.id), open = x.status === 'open'; if (open && !confirm('Close orders? Members won’t be able to order anymore.')) return; const { error } = await sb.from('preorders').update({ status: open ? 'closed' : 'open' }).eq('id', x.id); if (error) return toast(error.message, true); await loadAll(); sheetRerender(); toast(open ? 'Orders closed' : 'Orders reopened', false); },
+  ordOk: async (v, b) => { b.disabled = true; const { error } = await sb.rpc('decide_order', { oid: v, ok: true }); if (error) { b.disabled = false; return toast(error.message, true); } await loadAll(); sheetRerender(); play('success'); toast('Order confirmed', false); },
+  ordNo: async v => { const why = prompt('Reason for rejecting (they’ll see this):', 'Not received'); if (why === null) return; const { error } = await sb.rpc('decide_order', { oid: v, ok: false, why }); if (error) return toast(error.message, true); await loadAll(); sheetRerender(); toast('Order rejected. They’ve been notified.', false); },
+  poCopy: async () => {
+    const x = D.preorders.find(y => y.id === U.sheet.id), ok = D.orders.filter(o => o.preorder_id === x.id && o.status === 'confirmed');
+    const tally = {}; ok.forEach(o => o.items.forEach(j => { const k = `${j.cut} ${j.size}`; tally[k] = (tally[k] || 0) + 1; }));
+    let n = 0; const lines = ok.flatMap(o => o.items.map(j => `${++n}. ${j.cut} ${j.size} — ${j.name || '(no name)'}  [${P(o.player_id).name}]`));
+    const txt = `${x.title} — ${n} pcs\n\n${x.cuts.flatMap(c => x.sizes.map(z => `${c} ${z}`)).filter(k => tally[k]).map(k => `${k}: ${tally[k]}`).join('\n')}\n\n${lines.join('\n')}`;
+    try { await navigator.clipboard.writeText(txt); toast('List copied. Paste it to your printer', false); } catch (_) { prompt('Copy this list:', txt); }
+  },
   delSess: async v => {
     const x = sessById(v); if (!x) return;
     if (D.games.some(g => g.session_id === v)) return toast('This open play already has games. Close it instead.', true);
@@ -1151,6 +1317,7 @@ document.addEventListener('click', async e => {
 });
 document.addEventListener('input', e => {
   if (e.target.dataset.c === 'msearch') { U.mq = e.target.value; const l = $('#mList'); if (l) l.innerHTML = memberRows(); }
+  if (e.target.dataset.c === 'poName') { const i = +e.target.dataset.i; U.sheet.items[i].name = e.target.value.slice(0, 14); const card = e.target.closest('.poitem'); let pv = card.querySelector('.jprev'); if (!e.target.value) { pv?.remove(); return; } if (!pv) { pv = document.createElement('div'); pv.className = 'jprev'; pv.innerHTML = '<span></span>'; card.append(pv); } pv.firstChild.textContent = e.target.value.toUpperCase(); return; }
   if (e.target.dataset.c === 'rsearch') { U.rq = e.target.value; const x = sessById(U.sheet?.sid); const l = $('#rAdd'); if (l && x) { const q = U.rq.toLowerCase(); const ids = x.state.checked || []; l.innerHTML = D.players.filter(p => !ids.includes(p.id) && p.name.toLowerCase().includes(q)).slice(0, 6).map(p => `<div class="qrow" style="padding:6px 0">${av(p.id, 30)}<div class="tx"><b>${esc(p.name)}</b><span>${p.user_id ? 'Member' : 'Guest'}</span></div><button class="btn sm tap" data-a="rosAdd" data-v="${p.id}">Add</button></div>`).join('') || '<p class="sub" style="margin:4px 0">No one to add.</p>'; } return; }
   if (e.target.dataset.c === 'search') { U.q = e.target.value; const l = $('#ciList'); if (l && live()) l.innerHTML = checkinList(D.players.filter(p => !D.session.state.checked.includes(p.id))); }
 });
@@ -1167,9 +1334,15 @@ document.addEventListener('change', async e => {
   }
   if (c === 'groupPhoto') { const f = e.target.files && e.target.files[0]; if (!f) return; U.groupFile = f; const g = $('#gPick'); if (g) { g.querySelectorAll(':scope > :not(input)').forEach(x => x.remove()); const im = document.createElement('img'); im.alt = 'Group photo'; im.src = URL.createObjectURL(f); g.prepend(im); } }
   if (c === 'proof') {
-    const f = e.target.files && e.target.files[0]; if (!f || U.sheet?.k !== 'mpay') return;
+    const f = e.target.files && e.target.files[0]; if (!f || !['mpay', 'po'].includes(U.sheet?.k)) return;
     U.sheet.file = f; U.sheet.prev = URL.createObjectURL(f); U.sheet.ref = $('#mRef')?.value || '';
     const pk = $('#mPick'); if (pk) { pk.querySelectorAll(':scope > :not(input)').forEach(x => x.remove()); const im = document.createElement('img'); im.alt = 'Receipt'; im.src = U.sheet.prev; pk.prepend(im); }
+  }
+  if (c === 'poImg' || c === 'poChart') {
+    const f = e.target.files && e.target.files[0]; e.target.value = ''; if (!f || U.sheet?.k !== 'poNew') return; poDraft();
+    toast('Uploading photo…', false);
+    try { const url = await uploadPhoto(f, `${D.user.id}/po-${Date.now()}.jpg`, 1600); poDraft(); if (c === 'poImg') U.sheet.imgs.push(url); else U.sheet.chart = url; sheetRerender(); toast('Photo added', false); }
+    catch (x) { toast('Couldn’t upload: ' + (x.message || x), true); }
   }
   if (c === 'qrUp') {
     const f = e.target.files && e.target.files[0], m = e.target.dataset.m; e.target.value = ''; if (!f) return;
@@ -1292,7 +1465,7 @@ async function boot(session) {
   if (!U.booted) {
     U.booted = true; render(true);
     const ch = sb.channel('club');
-    ['sessions', 'games', 'announcements', 'events', 'players', 'payments', 'pay_claims'].forEach(t => ch.on('postgres_changes', { event: '*', schema: 'public', table: t }, scheduleReload));
+    ['sessions', 'games', 'announcements', 'events', 'players', 'payments', 'pay_claims', 'orders', 'preorders'].forEach(t => ch.on('postgres_changes', { event: '*', schema: 'public', table: t }, scheduleReload));
     ch.on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'calls' }, ({ new: c }) => {
       if (!D.me || !(c.player_ids || []).includes(D.me.id)) return;
       play('success'); try { navigator.vibrate && navigator.vibrate([200, 100, 200]); } catch (_) {}

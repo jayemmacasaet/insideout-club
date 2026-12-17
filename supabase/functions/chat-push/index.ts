@@ -67,6 +67,20 @@ Deno.serve(async req => {
   if (!secret || req.headers.get('x-hook-secret') !== secret) return json({ error: 'unauthorized' }, 401);
   const payload = await req.json();
   if (payload.claim_id) return claimPush(payload.claim_id, payload.event);
+  if (payload.order_id) {
+    const { data: o } = await db.from('orders').select('*').eq('id', payload.order_id).maybeSingle();
+    if (!o) return json({ skipped: true });
+    const { data: po } = await db.from('preorders').select('title').eq('id', o.preorder_id).maybeSingle();
+    const { data: p } = await db.from('players').select('name').eq('id', o.player_id).maybeSingle();
+    const n = (o.items || []).length, what = `${n} × ${po?.title || 'item'}`;
+    if (payload.event === 'new') {
+      const admins = ((await db.from('admins').select('user_id')).data || []).map(r => r.user_id).filter(u => u !== o.user_id);
+      return json({ sent: await pushTo(admins, 'Order to confirm', `${p?.name || 'A member'} ordered ${what} · \u20b1${o.amount} · Ref ${o.ref}`, 'order-' + o.id, '/?tab=home', true) });
+    }
+    if (payload.event === 'confirmed') return json({ sent: await pushTo([o.user_id], 'Order confirmed ✓', `Your ${what} order is confirmed. We’ll let you know when it’s ready.`, 'order-' + o.id, '/') });
+    if (payload.event === 'rejected') return json({ sent: await pushTo([o.user_id], 'Order not confirmed', o.reason ? `Reason: ${o.reason}. Tap to try again.` : 'Tap to see why and try again.', 'order-' + o.id, '/') });
+    return json({ skipped: true });
+  }
   if (payload.call_id) {
     const { data: c } = await db.from('calls').select('*').eq('id', payload.call_id).maybeSingle();
     if (!c) return json({ skipped: true });
