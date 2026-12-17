@@ -180,7 +180,7 @@ function myPos() {
   const S = D.session.state, me = D.me.id;
   if (!S.checked.includes(me)) return null;
   const ci = S.courts.findIndex(c => c && [...c.a, ...c.b].includes(me));
-  if (ci >= 0) return { n: 'Court ' + (ci + 1), t: `You’re on Court ${ci + 1} now` };
+  if (ci >= 0) return { n: CN(ci), t: `You’re on ${CN(ci)} now` };
   const qi = S.q.findIndex(e => e.id === me);
   return qi >= 0 ? { n: '#' + (qi + 1), t: `You’re #${qi + 1} in the queue` } : { n: 'In', t: 'You’re checked in' };
 }
@@ -230,6 +230,7 @@ function home() {
 }
 
 const clock = ms => { const t = Math.max(0, Math.floor(ms / 1000)), h = Math.floor(t / 3600), m = Math.floor(t / 60) % 60, x = t % 60; return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(x).padStart(2, '0'); };
+const CN = i => (String(D.session?.state?.cnames?.[i] ?? '').trim()) || 'Court ' + (i + 1);
 const since = iso => iso ? clock(Date.now() - Date.parse(iso)) : '';
 const BELL = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10 21a2 2 0 0 0 4 0"/></svg>';
 const PEN = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>';
@@ -249,15 +250,15 @@ function courts() {
     <small>${ids.filter(Boolean).map(id => `${lv(id).replace('Intermediate', 'Interm')} ${rt(id).toFixed(1)}`).join(' · ')}</small></span>${win ? `<button class="twin tap" data-a="winOpen" data-v="${win}" aria-label="This team won">${ic(I.trophy).replace('<svg', '<svg width="15" height="15"')}Won</button>` : ''}</div>`;
   const note = m => { if ([...m.a, ...m.b].some(x => !x)) return ''; const n = repeatNote(m, H, id => P(id).name.split(' ')[0]); return n ? `<div class="rnote"><b>!</b>${esc(n)}</div>` : ''; };
   // ---- edit mode slots ----
-  const slot = (ci, t, pos, id) => id ? `<div class="slot">${av(id, 30)}<span><b>${esc(P(id).name)}</b><small>${lv(id)} · ${rt(id).toFixed(1)}</small></span><button class="x tap" data-a="cRemove" data-v="${ci}:${t}:${pos}" aria-label="Take ${esc(P(id).name)} off the court">×</button></div>`
-    : `<button class="slot add tap" data-a="sheet" data-v="cslot:${ci}:${t}:${pos}"><span class="plus">+</span><span><b>Add player</b><small>Pick or auto-fill</small></span></button>`;
+  const slot = (ci, t, pos, id) => id ? `<div class="slot">${av(id, 30)}<span class="sltx"><b>${esc(P(id).name)}</b><small>${lv(id)} · ${rt(id).toFixed(1)}</small></span><button class="x tap" data-a="cRemove" data-v="${ci}:${t}:${pos}" aria-label="Take ${esc(P(id).name)} off the court">×</button></div>`
+    : `<button class="slot add tap" data-a="sheet" data-v="cslot:${ci}:${t}:${pos}"><span class="plus">+</span><span class="sltx"><b>Add player</b><small>Pick or auto-fill</small></span></button>`;
   const courtCard = (c, i) => {
-    if (!c) return `<article class="court glass empty"><div class="hd"><h3 style="color:var(--ink)">Court ${i + 1}</h3>${A && S.nc > 1 && i === S.nc - 1 ? `<button class="cx tap" data-a="nc" data-v="-1" aria-label="Remove this court">×</button>` : ''}</div>Waiting for 4 players in the queue.</article>`;
+    if (!c) return `<article class="court glass empty"><div class="hd"><h3 style="color:var(--ink)">${esc(CN(i))}</h3>${A && S.nc > 1 ? `<button class="cx tap" data-a="cDel" data-v="${i}" aria-label="Remove this court">×</button>` : ''}</div>Waiting for 4 players in the queue.</article>`;
     const full = [...c.a, ...c.b].every(Boolean), ed = A && U.cedit === i;
-    return `<article class="court glass cc ${U.flash === i ? 'flash' : ''} ${ed ? 'editing' : ''}"><div class="hd"><h3>Court ${i + 1}</h3><span class="ctime" data-t0="${c.t0 || ''}">${c.t0 ? since(c.t0) : 'Live'}</span>${S.mode === 'king' && c.streak ? `<span class="pill ok">${c.streak} win streak</span>` : ''}
-      ${A ? `${ed ? '' : `<button class="cx tap" data-a="callCourt" data-v="${i}" aria-label="Call players to Court ${i + 1}">${BELL}</button>`}<button class="cx tap ${ed ? 'on' : ''}" data-a="cEdit" data-v="${i}" aria-label="${ed ? 'Done editing' : 'Edit players'}">${ed ? '✓' : PEN}</button>${ed ? '' : `<button class="cx tap" data-a="cancelGame" data-v="${i}" aria-label="Cancel this game">×</button>`}` : ''}</div>
-    ${ed ? `<div class="slots"><div class="sl t1"><span class="tl">Team 1</span>${c.a.map((id, p) => slot(i, 'a', p, id)).join('')}</div><div class="sl t2"><span class="tl">Team 2</span>${c.b.map((id, p) => slot(i, 'b', p, id)).join('')}</div></div>
-      <div class="edbar">${full ? '' : `<button class="btn sm tap" data-a="cFill" data-v="${i}">Auto-fill open spots</button>`}<button class="btn sm ghost tap" data-a="cEdit" data-v="${i}">Done</button></div>`
+    return `<article class="court glass cc ${U.flash === i ? 'flash' : ''} ${ed ? 'editing' : ''}"><div class="hd"><h3>${esc(CN(i))}</h3><span class="ctime" data-t0="${c.t0 || ''}">${c.t0 ? since(c.t0) : 'Live'}</span>${S.mode === 'king' && c.streak ? `<span class="pill ok">${c.streak} win streak</span>` : ''}
+      ${A ? `${ed ? '' : `<button class="cx tap" data-a="callCourt" data-v="${i}" aria-label="Call players to ${CN(i)}">${BELL}</button>`}<button class="cx tap ${ed ? 'on' : ''}" data-a="cEdit" data-v="${i}" aria-label="${ed ? 'Done editing' : 'Edit players'}">${ed ? '✓' : PEN}</button>${ed || S.nc < 2 ? '' : `<button class="cx tap" data-a="cDel" data-v="${i}" aria-label="Remove this court">×</button>`}` : ''}</div>
+    ${ed ? `<label class="cnm"><span>Court name</span><input type="text" maxlength="24" placeholder="Court ${i + 1}" value="${esc(S.cnames?.[i] || '')}" data-c="cname" data-i="${i}" enterkeyhint="done"></label><div class="slots"><div class="sl t1"><span class="tl">Team 1</span>${c.a.map((id, p) => slot(i, 'a', p, id)).join('')}</div><div class="sl t2"><span class="tl">Team 2</span>${c.b.map((id, p) => slot(i, 'b', p, id)).join('')}</div></div>
+      <div class="edbar">${full ? '' : `<button class="btn sm tap" data-a="cFill" data-v="${i}">Auto-fill open spots</button>`}<button class="btn sm ghost tap" data-a="cEdit" data-v="${i}">Done</button></div><button class="lnk tap cclr" data-a="cancelGame" data-v="${i}">Send all 4 back to the queue</button>`
       : `${teamRow(c.a, 'c' + i, 1, A && full ? i + ':a' : '')}<div class="cvs"><span>vs</span></div>${teamRow(c.b, 'c' + i, 2, A && full ? i + ':b' : '')}${note(c)}
     ${!full ? `<div class="rnote"><b>!</b>${A ? 'An open spot needs a player. Tap the pencil to add one.' : 'Waiting for one more player.'}</div>` : ''}`}</article>`;
   };
@@ -270,7 +271,7 @@ function courts() {
     if (!me || !S.checked.includes(me)) return '';
     const ci = S.courts.findIndex(c => c && [...c.a, ...c.b].includes(me));
     if (ci >= 0) { const c = S.courts[ci], mine = c.a.includes(me) ? c.a : c.b, opp = c.a.includes(me) ? c.b : c.a, pt = mine.find(x => x && x !== me);
-      return `<div class="whr on"><div class="wi">🏓</div><div class="wtx"><b>You’re on Court ${ci + 1}</b><span>${pt ? 'With ' + esc(P(pt).name.split(' ')[0]) + ' · ' : ''}vs ${opp.filter(Boolean).map(x => esc(P(x).name.split(' ')[0])).join(' & ') || '…'}</span></div>${c.t0 ? `<span class="wclk" data-t0="${c.t0}">${since(c.t0)}</span>` : ''}</div>`; }
+      return `<div class="whr on"><div class="wi">🏓</div><div class="wtx"><b>You’re on ${CN(ci)}</b><span>${pt ? 'With ' + esc(P(pt).name.split(' ')[0]) + ' · ' : ''}vs ${opp.filter(Boolean).map(x => esc(P(x).name.split(' ')[0])).join(' & ') || '…'}</span></div>${c.t0 ? `<span class="wclk" data-t0="${c.t0}">${since(c.t0)}</span>` : ''}</div>`; }
     const ni = next.findIndex(m => [...m.a, ...m.b].includes(me));
     if (ni >= 0) return `<div class="whr up"><div class="wi">🔔</div><div class="wtx"><b>You’re up next${ni ? ' (match ' + (ni + 1) + ')' : ''}</b><span>Get ready, you’ll play when a court frees up.</span></div></div>`;
     const qi = S.q.findIndex(e => e.id === me);
@@ -359,7 +360,7 @@ function cslotHTML() {
   const st = ratings(), r = id => st[id]?.r ?? +(P(id).rating0 ?? 3.2), busy = new Set((S.next || []).flatMap(m => [...m.a, ...m.b]));
   const partner = (t === 'a' ? c.a : c.b).find((x, k) => x && k !== pos), sug = bestFor(S, c, t, pos, st);
   const q = (U.sheet.q || '').toLowerCase(), L = S.q.filter(e => P(e.id).name.toLowerCase().includes(q));
-  return `<h2>Court ${ci + 1} · Team ${t === 'a' ? 1 : 2}</h2><p>${partner ? `Pick a partner for ${esc(P(partner).name).replace(/\.$/, '')}.` : 'Pick who plays here.'} Players come from the queue.</p>
+  return `<h2>${CN(ci)} · Team ${t === 'a' ? 1 : 2}</h2><p>${partner ? `Pick a partner for ${esc(P(partner).name).replace(/\.$/, '')}.` : 'Pick who plays here.'} Players come from the queue.</p>
   ${sug ? `<button class="autof tap" data-a="cPick" data-v="${sug}"><span class="plus">✨</span><span><b>Auto-fill: ${esc(P(sug).name)}</b><small>Best match for ${MODES[S.mode][0].toLowerCase()} · ${lvlOf(r(sug))} ${r(sug).toFixed(1)}</small></span></button>` : ''}
   <input class="search" type="search" placeholder="Search the queue" data-c="cslotQ" value="${esc(U.sheet.q || '')}" style="margin-top:12px">
   <div class="list swapl" id="cslotL">${L.length ? L.map(e => `<button class="qrow glass tap" data-a="cPick" data-v="${e.id}">${av(e.id, 30)}<div class="tx"><b>${esc(P(e.id).name)}</b><span>${lvlOf(r(e.id))} · ${r(e.id).toFixed(1)}${busy.has(e.id) ? ' · in Up next' : ''}</span></div>${e.id === sug ? '<span class="pill ok">Best</span>' : ''}</button>`).join('') : '<p class="sub">No one is waiting. Check players in from the Players tab.</p>'}</div>
@@ -940,7 +941,7 @@ function pmoveHTML() {
   const S = D.session.state, { where, id } = U.sheet, onCourt = where[0] === 'c', idx = +where.slice(1);
   const inNext = new Set((S.next || []).flatMap(m => [...m.a, ...m.b]));
   const pool = S.q.filter(e => e.id !== id && (onCourt ? true : !inNext.has(e.id)));
-  return `<h2>${esc(P(id).name)}</h2><p>${onCourt ? `Playing on Court ${idx + 1}` : `In Up next ${idx + 1}`}. Swap them with someone waiting, or take them out.</p>
+  return `<h2>${esc(P(id).name)}</h2><p>${onCourt ? `Playing on ${CN(idx)}` : `In Up next ${idx + 1}`}. Swap them with someone waiting, or take them out.</p>
   <div class="shead" style="margin-top:4px"><h2 style="font-size:15px">Swap with</h2><span>${pool.length} waiting</span></div>
   <div class="list swapl">${pool.length ? pool.map(e => `<button class="qrow glass tap" data-a="swapIn" data-v="${e.id}">${av(e.id, 30)}<div class="tx"><b>${esc(P(e.id).name)}</b><span>${lvlOf(ratings()[e.id]?.r ?? 3.2)}${inNext.has(e.id) ? ' · in Up next' : ''}</span></div></button>`).join('') : '<p class="sub">Nobody else is waiting.</p>'}</div>
   <button class="btn ghost wide tap" data-a="benchP" style="margin-top:12px">${onCourt ? 'Send back to the queue' : 'Skip this round (stay in queue)'}</button>
@@ -976,7 +977,7 @@ function sheetHTML() {
   if (k === 'win') {
     const c = D.session.state.courts[U.sheet.ci]; if (!c) return '<h2>This court changed</h2>';
     const W = U.sheet.w === 'a' ? c.a : c.b, L = U.sheet.w === 'a' ? c.b : c.a, T = D.session.state.T;
-    return `<h2>${W.map(id => esc(P(id).name.split(' ')[0])).join(' & ')} won</h2><p>Court ${U.sheet.ci + 1} · games to ${T}${D.session.state.wb2 ? ', win by 2' : ''}.</p>
+    return `<h2>${W.map(id => esc(P(id).name.split(' ')[0])).join(' & ')} won</h2><p>${CN(U.sheet.ci)} · games to ${T}${D.session.state.wb2 ? ', win by 2' : ''}.</p>
     <div class="scrow win"><label for="ws"><small>Winners</small>${W.map(id => esc(P(id).name)).join(' & ')}</label><input id="ws" type="number" inputmode="numeric" placeholder="${T}"></div>
     <div class="scrow"><label for="ls"><small>Losers</small>${L.map(id => esc(P(id).name)).join(' & ')}</label><input id="ls" type="number" inputmode="numeric"></div>
     <p class="err" id="err"></p><button class="btn wide tap" id="saveBtn" data-a="saveScore">Save and call next group</button>`;
@@ -986,7 +987,7 @@ function sheetHTML() {
   if (k === 'gedit') return geditHTML();
   if (k === 'score') {
     const c = D.session.state.courts[U.sheet.ci]; if (!c) return '';
-    return `<h2>Court ${U.sheet.ci + 1} score</h2><p>Games to ${D.session.state.T}${D.session.state.wb2 ? ', win by 2' : ''}.</p>
+    return `<h2>${CN(U.sheet.ci)} score</h2><p>Games to ${D.session.state.T}${D.session.state.wb2 ? ', win by 2' : ''}.</p>
     <div class="scrow"><label for="sa">${c.a.map(id => esc(P(id).name)).join(' & ')}</label><input id="sa" type="number" inputmode="numeric"></div>
     <div class="scrow"><label for="sb">${c.b.map(id => esc(P(id).name)).join(' & ')}</label><input id="sb" type="number" inputmode="numeric"></div>
     <p class="err" id="err"></p><button class="btn wide tap" id="saveBtn" data-a="saveScore">Save and call next group</button><button class="btn wide ghost tap" data-a="close">Cancel</button>`;
@@ -1347,7 +1348,7 @@ function rosterHTML() {
   const x = sessById(U.sheet.sid); if (!x) return '<h2>Open play not found</h2>';
   const S = x.state || {}, ids = S.checked || [], cur = D.session && x.id === D.session.id, A = D.admin;
   const where = id => {
-    const ci = (S.courts || []).findIndex(c => c && [...c.a, ...c.b].includes(id)); if (ci >= 0) return `On Court ${ci + 1}`;
+    const ci = (S.courts || []).findIndex(c => c && [...c.a, ...c.b].includes(id)); if (ci >= 0) return `On ${CN(ci)}`;
     if ((S.next || []).some(m => [...m.a, ...m.b].includes(id))) return 'Up next';
     const qi = (S.q || []).findIndex(e => e.id === id); if (qi >= 0) return cur ? `In queue · #${qi + 1}` : 'Joined';
     return 'Sitting out';
@@ -1552,13 +1553,13 @@ const act = {
     afterGame(st, ci, sa, sbv, after);
     const { error } = await sb.rpc('record_game', { sid: D.session.id, expected: row.version, court_no: ci + 1, a: c.a, b: c.b, sa, sb: sbv, new_state: st, started: c.t0 || null });
     if (error) { btn.classList.remove('loading'); await loadAll(); return err(error.message.includes('conflict') ? 'Someone else just updated. Try again.' : error.message); }
-    await loadAll(); U.flash = ci; closeSheet(); toast(`Court ${ci + 1}: ${Math.max(sa, sbv)}–${Math.min(sa, sbv)} saved`, false);
-    const nc = D.session.state.courts[ci]; if (nc) sendCall([...nc.a, ...nc.b].filter(Boolean), `You’re up on Court ${ci + 1}! 🏓`, 'Head to the court now.', true);
+    await loadAll(); U.flash = ci; closeSheet(); toast(`${CN(ci)}: ${Math.max(sa, sbv)}–${Math.min(sa, sbv)} saved`, false);
+    const nc = D.session.state.courts[ci]; if (nc) sendCall([...nc.a, ...nc.b].filter(Boolean), `You’re up on ${CN(ci)}! 🏓`, 'Head to the court now.', true);
   },
-  callCourt: v => { const c = D.session.state.courts[+v]; if (c) sendCall([...c.a, ...c.b].filter(Boolean), `You’re up on Court ${+v + 1}! 🏓`, 'Head to the court now.'); },
+  callCourt: v => { const c = D.session.state.courts[+v]; if (c) sendCall([...c.a, ...c.b].filter(Boolean), `You’re up on ${CN(+v)}! 🏓`, 'Head to the court now.'); },
   callNext: v => { const m = (D.session.state.next || [])[+v]; if (m) sendCall([...m.a, ...m.b], 'Get ready, you’re up next', 'Your match starts when the next court frees up.'); },
   cancelGame: async v => {
-    const ci = +v; if (!confirm(`Cancel the game on Court ${ci + 1}? The 4 players go back to the front of the queue.`)) return;
+    const ci = +v; if (!confirm(`Cancel the game on ${CN(ci)}? The 4 players go back to the front of the queue.`)) return;
     if (await mutate(s => { const c = s.courts[ci]; if (!c) return; s.q.unshift(...[...c.a, ...c.b].filter(Boolean).map(id => ({ id, tag: '', since: new Date().toISOString() }))); s.courts[ci] = null; fill(s, ratings()); })) { toast('Game cancelled', false); update(false); }
   },
   rebuild: async v => { if (await mutate(s => { s.next = s.next || []; planNext(s, ratings(), v === 'all' ? 'all' : +v); })) { toast(v === 'all' ? 'Up next refreshed' : 'Match rebuilt', false); update(false); } },
@@ -1763,6 +1764,14 @@ const act = {
     await loadAll(); sheetRerender(); update(false);
   },
   cseg: v => { if (U.cseg === v) return; U.cseg = v; U.cedit = null; render(false); window.scrollTo({ top: 0, behavior: RM ? 'auto' : 'smooth' }); },
+  cDel: async v => {
+    const i = +v, S = D.session.state, c = S.courts[i], n = c ? [...c.a, ...c.b].filter(Boolean).length : 0;
+    if (S.nc < 2) return toast('You need at least one court', true);
+    if (!confirm(`Remove ${CN(i)}?${n ? `\n\nThe ${n} player${n === 1 ? '' : 's'} on it go back to the front of the queue.` : ''}`)) return;
+    const name = CN(i);
+    const ok = await mutate(s => { const cc = s.courts[i]; if (cc) s.q.unshift(...[...cc.a, ...cc.b].filter(Boolean).map(id => ({ id, tag: '', since: new Date().toISOString() }))); s.courts.splice(i, 1); if (s.cnames) s.cnames.splice(i, 1); s.nc = Math.max(1, s.nc - 1); fill(s, ratings()); });
+    if (ok) { U.cedit = null; toast(`${name} removed`, false); update(false); }
+  },
   cEdit: v => { U.cedit = U.cedit === +v ? null : +v; play('tick'); update(false); },
   cRemove: async v => {
     const [ci, t, pos] = v.split(':'), i = +ci, p = +pos, id = D.session.state.courts[i]?.[t]?.[p]; if (!id) return;
@@ -1772,7 +1781,7 @@ const act = {
   cPick: async v => {
     const { ci, t, pos } = U.sheet;
     const ok = await mutate(s => { putIn(s, ci, t, pos, v); planNext(s, ratings()); });
-    if (ok) { closeSheet(); play('tick'); toast(`${P(v).name} added to Court ${ci + 1}`, false); }
+    if (ok) { closeSheet(); play('tick'); toast(`${P(v).name} added to ${CN(ci)}`, false); }
   },
   cFill: async v => {
     const i = +v, st = ratings(); let n = 0;
@@ -1976,6 +1985,7 @@ document.addEventListener('input', e => {
 });
 document.addEventListener('change', async e => {
   const c = e.target.dataset.c;
+  if (c === 'cname') { const i = +e.target.dataset.i, v = e.target.value.trim().slice(0, 24); if ((D.session.state.cnames?.[i] || '') === v) return; if (await mutate(s => { s.cnames = s.cnames || []; while (s.cnames.length <= i) s.cnames.push(''); s.cnames[i] = v; })) toast(v ? `Renamed to ${v}` : 'Name reset', false); return; }
   if (c === 'name') { const v = e.target.value.trim().slice(0, 24); if (!v) return; const { error } = await sb.from('players').update({ name: v }).eq('id', D.me.id); if (error) return toast(error.message); await loadAll(); toast('Name saved'); render(false); }
   if (c === 'dupr') { const { error } = await sb.from('players').update({ dupr_id: e.target.value.trim().slice(0, 12) || null }).eq('id', D.me.id); if (!error) toast('DUPR ID saved'); }
   if (c === 'photo') { const f = e.target.files && e.target.files[0]; e.target.value = ''; if (f) await openCrop(f); }
