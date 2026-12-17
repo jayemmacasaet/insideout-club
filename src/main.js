@@ -65,6 +65,7 @@ const aGames = () => { const x = aSess(); return x ? D.games.filter(g => g.sessi
 const isToday = iso => mnl(iso).ymd === mnl().ymd;
 
 async function loadAll() {
+  D.proofUrl = D.proofUrl || {};
   const ymd = mnl().ymd;
   const [pl, se, ga, an, ev, ad, cs, sc] = await Promise.all([
     sb.from('players').select('*').order('name'),
@@ -192,7 +193,7 @@ function home() {
     const S = s.state, n = S.checked.length;
     const ph = locPhoto(s.venue) || D.club.court_photo;
     hero = `<section class="hero glass ${ph ? 'photo' : ''}">${ph ? `<div class="hbg" style="background-image:url('${esc(ph)}')"></div>` : courtArt}${isToday(s.starts_at) ? '<span class="mk m-ton script" role="img" aria-label="Tonight"></span>' : `<span class="hnext">Next · ${fmtDate(s.starts_at, { weekday: 'long', month: 'short', day: 'numeric' })}</span>`}<h2>${esc(s.title)}</h2><div class="hloc"><span class="htime"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>${fmtDate(s.starts_at, { hour: 'numeric', minute: '2-digit' })}${s.ends_at ? ' – ' + fmtDate(s.ends_at, { hour: 'numeric', minute: '2-digit' }) : ''}</span>${s.venue ? locLink(s.venue) : ''}</div><div class="meta">${S.nc} court${S.nc === 1 ? '' : 's'} · ${MODES[S.mode][0]} games</div>
-    <button class="play tap" aria-label="See courts" data-a="tab" data-v="courts">${ic(I.arrow).replace('<svg', '<svg width="24" height="24"')}</button></section>
+    <button class="play tap" aria-label="See courts" data-a="tab" data-v="courts">${ic(I.arrow).replace('<svg', '<svg width="24" height="24"')}</button></section>${pendBox(claimsFor(s.id), true)}
     <div class="grid2">
      <div class="tile glass tap" data-a="sheet" data-v="roster:${s.id}" role="button" aria-label="See who joined"><div class="lab">${ic(I.users)}Slots filled<span class="see">See all ›</span></div><b>${cnt(n)}<small> / ${s.cap}</small></b><div class="pbar"><i style="width:${Math.min(100, n / s.cap * 100)}%"></i></div></div>
      <div class="tile glass"><div class="lab">${ic(I.cash)}Fee</div><b>₱${cnt(s.fee)}</b><span class="s">per player</span></div>
@@ -206,7 +207,8 @@ function home() {
   } else {
     hero = `<div class="empty glass">${ic(I.cal).replace('<svg', '<svg width="34" height="34"')}<h2 style="margin:8px 0 4px;color:var(--ink)">No open play scheduled</h2><p style="margin:0">Check back soon for the next session.</p></div>`;
   }
-  const pend = D.admin ? (D.allClaims || []).filter(c => c.status === 'pending') : [];
+  const shownS = new Set([D.session?.id, ...(D.upcoming || []).map(x => x.id)]);
+  const pend = D.admin ? (D.allClaims || []).filter(c => c.status === 'pending' && !shownS.has(c.session_id)) : [];
   const approvals = pend.length ? `<div class="shead" id="approvals"><h2>Approve payments</h2><span>${pend.length} waiting · oldest first</span></div>
   <div class="list">${pend.map(c => `<div class="claim glass">${D.proofUrl[c.id] ? `<button class="pthumb tap" data-a="proof" data-v="${c.id}" aria-label="View screenshot"><img src="${D.proofUrl[c.id]}" alt=""></button>` : `<span class="pthumb"></span>`}
     <div class="tx"><b>${esc(P(c.player_id).name)}</b><span>${peso(c.amount)} · ${payName(c.method)} · ${fmtDate(c.created_at, { hour: 'numeric', minute: '2-digit' })}${c.session_id !== D.session?.id && sessById(c.session_id) ? ` · for ${fmtDate(sessById(c.session_id).starts_at, { month: 'short', day: 'numeric' })}` : ''}</span><span class="ref">Ref ${esc(c.ref)}</span></div>
@@ -502,7 +504,8 @@ function preorderCards() {
     return `<div class="pocard glass"><button class="poimg tap" data-a="sheet" data-v="po:${x.id}" aria-label="View ${esc(x.title)}">${x.images[0] ? `<img src="${x.images[0]}" alt="" loading="lazy">` : ic(I.shirt)}${st ? `<i class="pobadge ${open ? '' : 'off'}">${st}</i>` : ''}${mine.length ? '<i class="pobadge mine">Ordered</i>' : ''}${x.images.length > 1 ? `<i class="pocount">${x.images.length} photos</i>` : ''}</button>
       <div class="tx"><b>${esc(x.title)}</b><span>${x.kind ? esc(x.kind) : 'Club merch'}</span><strong>${peso(x.price)}</strong></div>
       ${open || mine.length ? `<button class="btn sm tap pobuy" data-a="sheet" data-v="po:${x.id}">${mine.length ? 'View order' : 'Order'}</button>` : ''}
-      ${D.admin ? `<div class="ua2"><button class="btn sm ghost tap" data-a="sheet" data-v="poAdmin:${x.id}">Orders${pend ? ` · ${pend}` : ''}</button><button class="btn sm ghost tap" data-a="sheet" data-v="poEdit:${x.id}">Edit</button></div>` : ''}</div>`; }).join('')}</div>${moreBtn('po', L.length, 4)}`;
+      ${pend ? `<button class="btn sm tap poconf" data-a="sheet" data-v="poAdmin:${x.id}">💳 ${pend} to confirm</button>` : ''}
+      ${D.admin ? `<div class="ua2"><button class="btn sm ghost tap" data-a="sheet" data-v="poAdmin:${x.id}">Orders</button><button class="btn sm ghost tap" data-a="sheet" data-v="poEdit:${x.id}">Edit</button></div>` : ''}</div>`; }).join('')}</div>${moreBtn('po', L.length, 4)}`;
 }
 function poHTML() {
   const o = U.sheet, x = (D.preorders || []).find(y => y.id === o.id); if (!x) return '<h2>Not found</h2>';
@@ -759,6 +762,23 @@ function annHTML() {
    ${U.sheet.panel === 'stk' ? `<div class="acpanel"><div class="stgrid">${STICKER_IDS.map(id => `<button class="tap" data-a="acSticker" data-v="${id}" aria-label="${id} sticker">${STICKERS[id]}</button>`).join('')}</div></div>` : ''}
    ${U.sheet.panel === 'gif' ? `<div class="acpanel"><input class="search" id="acGq" type="search" placeholder="Search GIFs" autocomplete="off" data-c="acGq" value="${esc(U.sheet.gq || '')}"><div class="gifgrid" id="acGg"><p class="sub">Loading…</p></div><small class="gpow">Powered by GIPHY</small></div>` : ''}</div>`;
 }
+const claimsFor = sid => D.admin ? (D.allClaims || []).filter(c => c.session_id === sid && c.status === 'pending') : [];
+const pthumb = id => D.proofUrl[id] ? `<button class="pthumb tap" data-a="proof" data-v="${id}" aria-label="View screenshot"><img src="${D.proofUrl[id]}" alt=""></button>` : '<span class="pthumb"></span>';
+function payRow({ id, name, amount, method, at, ref, ok, no, sub }) {
+  return `<div class="prow">${pthumb(id)}<div class="tx"><b>${esc(name)}</b><span>${peso(amount)} · ${payName(method)} · ${ago(at)}${sub ? ' · ' + esc(sub) : ''}</span><span class="ref">Ref ${esc(ref)}</span></div>
+    <div class="cbtns">${ok}${no}</div></div>`;
+}
+function pendBox(L, big) {
+  if (!L.length) return '';
+  return `<div class="pendbox ${big ? 'glass big' : ''}"><div class="pbh"><b>💳 ${L.length} payment${L.length === 1 ? '' : 's'} to confirm</b><span>Oldest first · tap the screenshot to check</span></div>
+  ${L.map(c => payRow({ id: c.id, name: P(c.player_id).name, amount: c.amount, method: c.method, at: c.created_at, ref: c.ref, ok: `<button class="btn sm tap" data-a="claimOk" data-v="${c.id}">Confirm</button>`, no: `<button class="btn sm ghost tap" data-a="sheet" data-v="reject:${c.id}">Reject</button>` })).join('')}</div>`;
+}
+function regPendBox(eid) {
+  const L = D.admin ? (D.regs || []).filter(r => r.event_id === eid && r.status === 'pending' && !/^FREE-/.test(r.ref || '')) : [];
+  if (!L.length) return '';
+  return `<div class="pendbox"><div class="pbh"><b>💳 ${L.length} registration${L.length === 1 ? '' : 's'} to confirm</b><span>Oldest first · tap the screenshot to check</span></div>
+  ${L.map(r => payRow({ id: r.id, name: entryName(r), amount: r.amount, method: r.method, at: r.created_at, ref: r.ref, sub: r.division, ok: `<button class="btn sm tap" data-a="regOk" data-v="${r.id}">Confirm</button>`, no: `<button class="btn sm ghost tap" data-a="regNo" data-v="${r.id}">Reject</button>` })).join('')}</div>`;
+}
 function sessCard(x) {
   const can = D.me && D.club.pay_mode !== 'paymongo' && payAvail().length;
 
@@ -770,10 +790,10 @@ function sessCard(x) {
     return `<div class="item glass evc upc"><div class="ic evday"><small>${fmtDate(d, { month: 'short' })}</small><b>${mnl(d).d}</b><small>${fmtDate(d, { weekday: 'short' })}</small></div>
       <div class="tx"><i class="stag">Open play</i><b>${esc(x.title)}</b><span class="utm"><svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>${tm(x.starts_at)}${x.ends_at ? ' – ' + tm(x.ends_at) : ''}</span>${x.venue ? `<span>${locLink(x.venue)}</span>` : ''}<span><button class="lnk tap" data-a="sheet" data-v="roster:${x.id}">${n}/${x.cap} joined · Players ›</button></span></div>
       <div class="uright">${mine || `<span class="pill ok">${x.fee ? peso(x.fee) : 'Free'}</span>`}</div>
-      <div class="ua">${D.admin ? `<button class="btn sm ghost tap" data-a="sheet" data-v="newSession:${x.id}">Edit</button><button class="x tap" data-a="delSess" data-v="${x.id}" aria-label="Delete this open play">×</button>` : ''}</div></div>`; 
+      <div class="ua">${D.admin ? `<button class="btn sm ghost tap" data-a="sheet" data-v="newSession:${x.id}">Edit</button><button class="x tap" data-a="delSess" data-v="${x.id}" aria-label="Delete this open play">×</button>` : ''}</div>${pendBox(claimsFor(x.id))}</div>`; 
 }
 function evCard(e) {
-  const d = pht(e.starts_on); return `<div class="item glass tap evc" role="button" tabindex="0" data-a="sheet" data-v="ev:${e.id}"><div class="ic evday"><small>${fmtDate(d, { month: 'short' })}</small><b>${mnl(d).d}</b><small>${fmtDate(d, { weekday: 'short' })}</small></div><div class="tx"><i class="stag ev">Event</i><b>${esc(e.name)}</b>${e.start_time ? `<span class="utm">${CLOCK}${evTime(e)}</span>` : ''}${e.location ? `<span>${locLink(e.location)}</span>` : ''}${(() => { const r = myReg(e.id); return r ? `<span>${r.status === 'confirmed' ? '<i class="paid">✓ Registered</i>' : '<i class="pend">Registration pending</i>'}</span>` : D.admin && e.reg_type === 'none' ? '<span><i class="pend">Registration off · tap Edit to turn it on</i></span>' : ''; })()}</div>${!myReg(e.id) && e.reg_type !== 'none' && evOpen(e) && D.me ? `<div class="uright"><button class="btn sm tap ubtn" data-a="sheet" data-v="ev:${e.id}"><small>Register</small>${e.fee ? peso(regAmount(e)) : 'Free'}</button></div>` : `<div class="uright">${e.fee ? `<span class="pill ok">${peso(e.fee)}</span>` : ''}${ic(I.arrow).replace('<svg', '<svg class="chev" width="16" height="16"')}</div>`}${D.admin ? `<div class="ua"><button class="btn sm ghost tap" data-a="sheet" data-v="evEdit:${e.id}">Edit</button><button class="x tap" data-a="delEvent" data-v="${e.id}" aria-label="Delete this event">×</button></div>` : ''}</div>`;
+  const d = pht(e.starts_on); return `<div class="item glass tap evc" role="button" tabindex="0" data-a="sheet" data-v="ev:${e.id}"><div class="ic evday"><small>${fmtDate(d, { month: 'short' })}</small><b>${mnl(d).d}</b><small>${fmtDate(d, { weekday: 'short' })}</small></div><div class="tx"><i class="stag ev">Event</i><b>${esc(e.name)}</b>${e.start_time ? `<span class="utm">${CLOCK}${evTime(e)}</span>` : ''}${e.location ? `<span>${locLink(e.location)}</span>` : ''}${(() => { const r = myReg(e.id); return r ? `<span>${r.status === 'confirmed' ? '<i class="paid">✓ Registered</i>' : '<i class="pend">Registration pending</i>'}</span>` : D.admin && e.reg_type === 'none' ? '<span><i class="pend">Registration off · tap Edit to turn it on</i></span>' : ''; })()}</div>${!myReg(e.id) && e.reg_type !== 'none' && evOpen(e) && D.me ? `<div class="uright"><button class="btn sm tap ubtn" data-a="sheet" data-v="ev:${e.id}"><small>Register</small>${e.fee ? peso(regAmount(e)) : 'Free'}</button></div>` : `<div class="uright">${e.fee ? `<span class="pill ok">${peso(e.fee)}</span>` : ''}${ic(I.arrow).replace('<svg', '<svg class="chev" width="16" height="16"')}</div>`}${D.admin ? `<div class="ua"><button class="btn sm ghost tap" data-a="sheet" data-v="evEdit:${e.id}">Edit</button><button class="x tap" data-a="delEvent" data-v="${e.id}" aria-label="Delete this event">×</button></div>` : ''}${regPendBox(e.id)}</div>`;
 }
 function scheduleHTML() {
   const ev = (D.events || []).map(e => ({ t: pht(e.starts_on).getTime(), k: 'event', h: () => evCard(e) }));
@@ -1543,8 +1563,8 @@ const act = {
     await loadAll(); closeSheet(); toast('Pre-order deleted', false);
   },
   poToggle: async () => { const x = D.preorders.find(y => y.id === U.sheet.id), open = x.status === 'open'; if (open && !confirm('Close orders? Members won’t be able to order anymore.')) return; const { error } = await sb.from('preorders').update({ status: open ? 'closed' : 'open' }).eq('id', x.id); if (error) return toast(error.message, true); await loadAll(); sheetRerender(); toast(open ? 'Orders closed' : 'Orders reopened', false); },
-  ordOk: async (v, b) => { b.disabled = true; const { error } = await sb.rpc('decide_order', { oid: v, ok: true }); if (error) { b.disabled = false; return toast(error.message, true); } await loadAll(); sheetRerender(); play('success'); toast('Order confirmed', false); },
-  ordNo: async v => { const why = prompt('Reason for rejecting (they’ll see this):', 'Not received'); if (why === null) return; const { error } = await sb.rpc('decide_order', { oid: v, ok: false, why }); if (error) return toast(error.message, true); await loadAll(); sheetRerender(); toast('Order rejected. They’ve been notified.', false); },
+  ordOk: async (v, b) => { b.disabled = true; const { error } = await sb.rpc('decide_order', { oid: v, ok: true }); if (error) { b.disabled = false; return toast(error.message, true); } await loadAll(); sheetRerender(); play('success'); update(false); toast('Order confirmed', false); },
+  ordNo: async v => { const why = prompt('Reason for rejecting (they’ll see this):', 'Not received'); if (why === null) return; const { error } = await sb.rpc('decide_order', { oid: v, ok: false, why }); if (error) return toast(error.message, true); await loadAll(); sheetRerender(); update(false); toast('Order rejected. They’ve been notified.', false); },
   poCopy: async () => {
     const x = D.preorders.find(y => y.id === U.sheet.id), ok = D.orders.filter(o => o.preorder_id === x.id && o.status === 'confirmed');
     const tally = {}; ok.forEach(o => o.items.forEach(j => { const k = `${j.cut} ${j.size}`; tally[k] = (tally[k] || 0) + 1; }));
@@ -1722,8 +1742,8 @@ const act = {
     } catch (x) { b.disabled = false; b.textContent = 'Send registration'; toast(x.message || 'Couldn’t send. Try again.', true); }
   },
   evCancel: async v => { if (!confirm('Cancel your registration?')) return; const { error } = await sb.from('event_regs').delete().eq('id', v); if (error) return toast(error.message, true); await loadAll(); await evLoad(); sheetRerender(); toast('Registration cancelled', false); },
-  regOk: async (v, b) => { b.disabled = true; const { error } = await sb.rpc('decide_reg', { rid: v, ok: true }); if (error) { b.disabled = false; return toast(error.message, true); } await loadAll(); sheetRerender(); play('success'); toast('Registration confirmed', false); },
-  regNo: async v => { const why = prompt('Reason for rejecting (they’ll see this):', 'Not received'); if (why === null) return; const { error } = await sb.rpc('decide_reg', { rid: v, ok: false, why }); if (error) return toast(error.message, true); await loadAll(); sheetRerender(); toast('Registration rejected. They’ve been notified.', false); },
+  regOk: async (v, b) => { b.disabled = true; const { error } = await sb.rpc('decide_reg', { rid: v, ok: true }); if (error) { b.disabled = false; return toast(error.message, true); } await loadAll(); sheetRerender(); play('success'); update(false); toast('Registration confirmed', false); },
+  regNo: async v => { const why = prompt('Reason for rejecting (they’ll see this):', 'Not received'); if (why === null) return; const { error } = await sb.rpc('decide_reg', { rid: v, ok: false, why }); if (error) return toast(error.message, true); await loadAll(); sheetRerender(); update(false); toast('Registration rejected. They’ve been notified.', false); },
   regCopy: async () => {
     const e = D.events.find(x => x.id === U.sheet.id), ok = (D.regs || []).filter(r => r.event_id === e.id && r.status === 'confirmed');
     const groups = e.divisions.length ? e.divisions.map(d => d.name) : [null];
