@@ -17,6 +17,7 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 const peso = n => '₱' + Number(n).toLocaleString('en-PH');
 const ic = d => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
 const I = {
+  qr: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><path d="M14 14h3v3h-3zM20 14v.01M14 20h.01M17 20h4v-3"/>',
   users: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.5 3.3-5.5 6.5-5.5s5.7 2 6.5 5.5"/><circle cx="17" cy="9" r="2.5"/><path d="M16.5 14.5c2.5 0 4.3 1.6 5 4.5"/>',
   cash: '<rect x="2.5" y="6" width="19" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/>',
   court: '<rect x="4" y="3" width="16" height="18" rx="2"/><path d="M4 12h16M12 3v5M12 16v5"/>',
@@ -66,6 +67,8 @@ async function loadAll() {
   D.session = se.data[0] || null; D.games = ga.data; D.ann = an.data; D.events = ev.data; D.admin = !!ad.data;
   D.me = D.players.find(p => p.user_id === D.user.id) || null;
   D.club = Object.fromEntries((cs.data || []).map(r => [r.key, r.value]));
+  D.paid = new Set();
+  if (D.session) { const { data: pd } = await sb.from('payments').select('player_id').eq('session_id', D.session.id).eq('status', 'paid'); (pd || []).forEach(r => D.paid.add(r.player_id)); }
   if (D.admin) {
     const [a, m, o] = await Promise.all([sb.from('admins').select('user_id'), sb.rpc('member_emails'), sb.rpc('is_owner')]);
     D.owner = !!o.data;
@@ -74,7 +77,15 @@ async function loadAll() {
   }
 }
 let reloadT = null;
-function scheduleReload() { clearTimeout(reloadT); reloadT = setTimeout(async () => { try { await loadAll(); if (!U.sheet) update(false); } catch (e) { console.error(e); } }, 150); }
+function scheduleReload() { clearTimeout(reloadT); reloadT = setTimeout(async () => { try { await loadAll(); await autoFill(); if (!U.sheet) update(false); } catch (e) { console.error(e); } }, 150); }
+// When someone joins by QR, the server adds them to the queue. An admin's app then puts them on any empty court.
+let filling = false;
+async function autoFill() {
+  if (!D.admin || !live() || filling) return;
+  const st = structuredClone(D.session.state); fill(st, ratings());
+  if (JSON.stringify(st.courts) === JSON.stringify(D.session.state.courts)) return;
+  filling = true; try { await mutate(s => fill(s, ratings())); } finally { filling = false; }
+}
 
 // ---------- helpers ----------
 const AVC = ['#023020', '#0b5136', '#1f7a52', '#2f5d48', '#3b6e3a', '#14432f'];
@@ -122,7 +133,8 @@ function home() {
      <div class="tile glass"><div class="lab">${ic(I.spot)}Your spot</div><b>${me ? esc(me.n) : '—'}</b><span class="s">${me ? 'checked in' : 'not joined yet'}</span></div>
     </div>
     ${me ? `<div class="goal"><div class="ic">${ic(I.check).replace('<svg', '<svg width="22" height="22"')}</div><div style="flex:1"><b>You’re in</b><span>${me.t}</span></div></div>`
-      : `<div class="item glass"><div class="ic">${ic(I.cash)}</div><div class="tx"><b>Pay ${peso(s.fee)} at the desk to join</b><span>An admin will check you in. Paying by QR Ph in the app is coming next.</span></div></div>`}`;
+      : s.fee > 0 && D.me ? `<button class="paycta tap" data-a="pay"><span class="ic">${ic(I.qr)}</span><span class="tx"><b>Pay ${peso(s.fee)} to join</b><span>Scan with GCash, Maya or any bank app</span></span>${ic(I.arrow).replace('<svg', '<svg width="20" height="20"')}</button><p class="sub" style="text-align:center;margin:10px 0 0">Or pay at the desk and an admin will check you in.</p>`
+      : `<div class="item glass"><div class="ic">${ic(I.cash)}</div><div class="tx"><b>${s.fee > 0 ? 'Pay ' + peso(s.fee) + ' at the desk to join' : 'Free to join'}</b><span>An admin will check you in.</span></div></div>`}`;
   } else {
     hero = `<div class="empty glass">${ic(I.cal).replace('<svg', '<svg width="34" height="34"')}<h2 style="margin:8px 0 4px;color:var(--ink)">No open play scheduled</h2><p style="margin:0">Check back soon for the next session.</p></div>`;
   }
@@ -155,7 +167,7 @@ function courts() {
     ${A ? `<button class="btn wide tap" data-a="scoreOpen" data-v="${i}">Enter score</button>` : ''}</article>`
     : `<article class="court glass empty"><div class="hd"><h3 style="color:var(--ink)">Court ${i + 1}</h3></div>Waiting for 4 players in the queue.</article>`).join('')}</div>
   </div><div class="c2"><div class="shead"><h2>Up next</h2><span>${S.q.length} waiting</span></div>
-  <div class="list">${S.q.length ? S.q.map((e, i) => `<div class="qrow glass ${isMe(e.id) ? 'mine' : ''}"><span class="n">${i + 1}</span>${av(e.id, 34)}<div class="tx"><b>${nm(e.id)}</b><span>${lvlOf(st[e.id]?.r ?? 3.2)}${e.tag ? ` · last game ${e.tag === 'W' ? 'won' : 'lost'}` : ''}</span></div>${A ? `<button class="x tap" aria-label="Remove from queue" data-a="rm" data-v="${e.id}">×</button>` : ''}</div>`).join('') : '<p class="sub">Nobody is waiting.</p>'}</div>
+  <div class="list">${S.q.length ? S.q.map((e, i) => `<div class="qrow glass ${isMe(e.id) ? 'mine' : ''}"><span class="n">${i + 1}</span>${av(e.id, 34)}<div class="tx"><b>${nm(e.id)}</b><span>${lvlOf(st[e.id]?.r ?? 3.2)}${e.tag ? ` · last game ${e.tag === 'W' ? 'won' : 'lost'}` : ''}</span></div>${A && D.paid?.has(e.id) ? '<span class="pill ok">Paid QR</span>' : ''}${A ? `<button class="x tap" aria-label="Remove from queue" data-a="rm" data-v="${e.id}">×</button>` : ''}</div>`).join('') : '<p class="sub">Nobody is waiting.</p>'}</div>
   ${A ? `<div class="shead"><h2>Check in players</h2><span>Paid at the desk</span></div>
    <div class="settings glass" style="padding:12px 14px">
     <input class="search" type="search" placeholder="Search members" data-c="search" value="${esc(U.q || '')}">
@@ -355,8 +367,20 @@ function showSaved(blob) {
 }
 
 // ---------- sheets ----------
+function payHTML() {
+  const o = U.sheet;
+  if (o.st === 'loading') return `<h2>Pay to join</h2><div class="payload"><span class="spin"></span><p>Making your QR code…</p></div>`;
+  if (o.st === 'error') return `<h2>Pay to join</h2><p>${esc(o.msg)}</p><button class="btn tap" data-a="pay">Try again</button>`;
+  if (o.st === 'expired') return `<h2>QR expired</h2><p>This code is no longer valid. If you already paid, wait a moment; it'll update by itself.</p><button class="btn tap" data-a="pay">Make a new QR</button>`;
+  return `<h2>Pay ${peso(o.amount / 100)}</h2><p>${esc(D.session.title)} · expires in <b id="payT">${payLeft()}</b></p>
+  <div class="qrbox"><img src="${o.qr}" alt="QR Ph code to pay ${peso(o.amount / 100)}"></div>
+  <ol class="paysteps"><li><b>Save the QR</b> to your photos</li><li>Open <b>GCash, Maya or your bank app</b> and choose Scan QR, then upload the saved image</li><li>Pay. You'll join the queue here automatically.</li></ol>
+  <div class="row2"><button class="btn ghost tap" data-a="saveQR">Save QR</button><button class="btn tap" data-a="payCheck">I've paid</button></div>
+  <p class="sub" style="text-align:center;margin:12px 0 0;font-size:12px">On another phone? Just scan the code on screen.</p>`;
+}
 function sheetHTML() {
   const k = U.sheet?.k;
+  if (k === 'pay') return payHTML();
   if (k === 'score') {
     const c = D.session.state.courts[U.sheet.ci]; if (!c) return '';
     return `<h2>Court ${U.sheet.ci + 1} score</h2><p>Games to ${D.session.state.T}${D.session.state.wb2 ? ', win by 2' : ''}.</p>
@@ -413,6 +437,7 @@ function openSheet(o) {
 }
 function closeSheet() {
   const sh = $('.sheet'), sc = $('.scrim');
+  stopPay();
   const done = () => { U.sheet = null; $('#layer').innerHTML = ''; if (!$('#chatv')) document.documentElement.classList.remove('lock'); update(false); };
   if (!sh || RM) return done();
   sh.animate([{ transform: 'translateY(0)' }, { transform: 'translateY(100%)' }], { duration: 300, easing: 'cubic-bezier(.4,0,1,1)', fill: 'forwards' });
@@ -567,7 +592,54 @@ async function saveCrop() {
 }
 function applyMode(m) { document.documentElement.dataset.mode = m; try { localStorage.setItem('iopc-mode', m); } catch (e) { } }
 
+function payLeft() { const ms = Math.max(0, new Date(U.sheet?.exp || 0) - Date.now()); return `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}`; }
+let payPoll = null, payTick = null;
+function stopPay() { clearInterval(payPoll); clearInterval(payTick); payPoll = payTick = null; }
+function paySheet() { const sh = $('.sheet'); if (sh && U.sheet?.k === 'pay') sh.innerHTML = '<div class="grab"></div>' + payHTML(); }
+async function payCall(body) {
+  const { data, error } = await sb.functions.invoke('pay', { body });
+  if (error) { let m = 'Couldn’t reach payments. Try again.'; try { m = (await error.context.json()).error || m; } catch (_) {} throw new Error(m); }
+  return data;
+}
+async function payDone() {
+  stopPay(); await loadAll(); closeSheet(); confetti(); toast('Paid! You’re in the queue'); }
+async function payCheck(manual) {
+  const o = U.sheet; if (!o || o.k !== 'pay' || !o.id) return;
+  try {
+    const r = await payCall({ action: 'status', payment_id: o.id });
+    if (U.sheet !== o) return;
+    if (r.status === 'paid') return payDone();
+    if (r.status === 'expired' || new Date(o.exp) < new Date()) { stopPay(); o.st = 'expired'; paySheet(); }
+    else if (manual) toast('Not received yet. It can take a few seconds.');
+  } catch (e) { if (manual) toast(e.message, true); }
+}
 const act = {
+  pay: async () => {
+    stopPay();
+    if (U.sheet?.k === 'pay') { U.sheet.st = 'loading'; paySheet(); } else openSheet({ k: 'pay', st: 'loading' });
+    const o = U.sheet;
+    try {
+      const r = await payCall({ action: 'start', session_id: D.session.id });
+      if (U.sheet !== o) return;
+      if (r.status === 'paid') return payDone();
+      Object.assign(o, { st: 'qr', id: r.payment_id, qr: r.qr, amount: r.amount, exp: r.expires_at }); paySheet();
+      payPoll = setInterval(() => payCheck(false), 4000);
+      payTick = setInterval(() => { const t = $('#payT'); if (t) t.textContent = payLeft(); if (new Date(o.exp) < new Date()) payCheck(false); }, 1000);
+    } catch (e) { if (U.sheet === o) { o.st = 'error'; o.msg = e.message; paySheet(); } }
+  },
+  payCheck: () => payCheck(true),
+  saveQR: async (v, b) => {
+    const o = U.sheet; if (!o?.qr) return;
+    const blob = await (await fetch(o.qr)).blob();
+    const file = new File([blob], 'insideout-pay-qr.png', { type: blob.type || 'image/png' });
+    if (navigator.canShare && navigator.canShare({ files: [file] }) && matchMedia('(pointer: coarse)').matches) {
+      try { await navigator.share({ files: [file] }); toast('Tap “Save Image”, then upload it in your wallet app'); } catch (e) {}
+    } else {
+      const u = URL.createObjectURL(blob), l = document.createElement('a');
+      l.href = u; l.download = file.name; document.body.append(l); l.click(); l.remove(); setTimeout(() => URL.revokeObjectURL(u), 4000);
+      toast('QR saved');
+    }
+  },
   tab: v => {
     if (U.tab === v) return;
     if (U.tab === 'chat' && chat && chat.isOpen()) chat.close(true);
@@ -848,7 +920,7 @@ async function boot(session) {
   if (!U.booted) {
     U.booted = true; render(true);
     const ch = sb.channel('club');
-    ['sessions', 'games', 'announcements', 'events', 'players'].forEach(t => ch.on('postgres_changes', { event: '*', schema: 'public', table: t }, scheduleReload));
+    ['sessions', 'games', 'announcements', 'events', 'players', 'payments'].forEach(t => ch.on('postgres_changes', { event: '*', schema: 'public', table: t }, scheduleReload));
     ch.subscribe();
     chat = createChat({ sb, D, U, P, av, esc, toast, $, RM, ic, I, render, openCrop });
     chat.subscribe(); chat.loadList().then(() => { if (U.tab === 'chat') render(false); openFromUrl(location.href); });

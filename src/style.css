@@ -642,3 +642,16 @@ html.lock,html.lock body{overflow:hidden;overscroll-behavior:none;height:100%}
 @media (min-width:760px){ .ptr{top:calc(84px + env(safe-area-inset-top))} }
 .rfb{display:none}
 @media (hover:hover) and (pointer:fine){ .rfb{display:grid} .rfb + .thm{margin-left:8px} }
+
+/* QR Ph payment */
+.paycta{display:flex;align-items:center;gap:14px;width:100%;text-align:left;padding:16px 18px;border-radius:22px;border:0;background:var(--acc);color:var(--on);font:inherit;cursor:pointer}
+.paycta .ic{width:44px;height:44px;border-radius:14px;display:grid;place-items:center;background:rgba(255,255,255,.18);flex:none}
+.paycta .ic svg{width:24px;height:24px}
+.paycta .tx{flex:1;display:flex;flex-direction:column;gap:2px}.paycta .tx b{font-size:17px}.paycta .tx span{font-size:13px;opacity:.85}
+.qrbox{background:#fff;border-radius:20px;padding:14px;margin:14px auto;width:min(260px,100%);box-shadow:0 2px 12px rgba(0,0,0,.08)}
+.qrbox img{display:block;width:100%;height:auto;image-rendering:pixelated}
+.paysteps{margin:0 0 16px;padding-left:20px;font-size:14px;line-height:1.5;color:var(--mute)}.paysteps b{color:var(--ink)}
+.payload{display:grid;place-items:center;gap:10px;padding:40px 0;color:var(--mute)}
+.spin{width:30px;height:30px;border-radius:50%;border:3px solid var(--line,rgba(0,0,0,.12));border-top-color:var(--acc);animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.sheet .row2 .btn{width:100%;justify-content:center}
