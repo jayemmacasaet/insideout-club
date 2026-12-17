@@ -816,3 +816,4 @@ button.mlog{cursor:pointer}
 .loc svg{color:var(--acc);flex:none}.loc span{text-decoration:underline;text-decoration-color:color-mix(in srgb,currentColor 35%,transparent);text-underline-offset:3px}
 .locl{margin-top:-6px}
 .form label small{font-weight:500;color:var(--mute)}
+.chips.kinds{flex-wrap:wrap;margin-top:6px}

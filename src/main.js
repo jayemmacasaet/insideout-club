@@ -468,7 +468,7 @@ function preorderCards() {
     const pend = D.admin ? (D.orders || []).filter(o => o.preorder_id === x.id && o.status === 'pending').length : 0;
     const open = poOpen(x);
     return `<div class="pocard glass">${x.images[0] ? `<button class="poimg tap" data-a="sheet" data-v="po:${x.id}" aria-label="View ${esc(x.title)}"><img src="${x.images[0]}" alt=""></button>` : ''}
-      <div class="tx"><b>${esc(x.title)}</b><span>${peso(x.price)} each · ${open ? (x.closes_at ? 'orders close ' + fmtDate(x.closes_at, { month: 'short', day: 'numeric' }) : 'orders open') : 'orders closed'}</span>
+      <div class="tx"><b>${esc(x.title)}</b><span>${x.kind ? esc(x.kind) + ' · ' : ''}${peso(x.price)} each · ${open ? (x.closes_at ? 'orders close ' + fmtDate(x.closes_at, { month: 'short', day: 'numeric' }) : 'orders open') : 'orders closed'}</span>
       ${mine.length ? `<span>${mine.map(o => `${o.items.length}× ${ordSt(o)}`).join(' · ')}</span>` : ''}</div>
       <div class="ua">${open || mine.length ? `<button class="btn sm tap" data-a="sheet" data-v="po:${x.id}">${mine.length ? 'View' : 'Order'}</button>` : ''}${D.admin ? `<button class="btn sm ghost tap" data-a="sheet" data-v="poAdmin:${x.id}">Orders${pend ? ` · ${pend}` : ''}</button>` : ''}</div></div>`; }).join('')}</div>`;
 }
@@ -501,21 +501,25 @@ function poHTML() {
     <button class="btn ghost wide tap" data-a="poBack">Back</button>`;
   }
   return `${x.images.length ? `<div class="pogal">${x.images.map(u => `<button class="tap" data-a="imgOpen" data-v="${esc(u)}"><img src="${u}" alt="${esc(x.title)} design"></button>`).join('')}</div>` : ''}
-  <h2>${esc(x.title)}</h2><p class="pomet">${peso(x.price)} each · ${open ? (x.closes_at ? 'orders close ' + fmtDate(x.closes_at, { weekday: 'short', month: 'short', day: 'numeric' }) : 'orders open') : 'orders closed'}</p>
+  <h2>${esc(x.title)}</h2><p class="pomet">${x.kind ? esc(x.kind) + ' · ' : ''}${peso(x.price)} each · ${open ? (x.closes_at ? 'orders close ' + fmtDate(x.closes_at, { weekday: 'short', month: 'short', day: 'numeric' }) : 'orders open') : 'orders closed'}</p>
   ${x.description ? `<p class="podesc">${esc(x.description)}</p>` : ''}
   ${x.size_chart ? `<button class="lnk tap" data-a="imgOpen" data-v="${esc(x.size_chart)}">View size chart ›</button>` : ''}
   ${mine.length ? `<div class="shead"><h2 style="font-size:15px">Your orders</h2></div><div class="list">${mine.map(k => `<div class="qrow glass"><div class="tx"><b>${k.items.length}× · ${peso(k.amount)}</b><span>${esc(itemsTxt(k.items))}</span><span>${ordSt(k)}</span></div>${k.status === 'pending' ? `<button class="btn sm ghost danger tap" data-a="poCancel" data-v="${k.id}">Cancel</button>` : ''}</div>`).join('')}</div>` : ''}
   ${open ? `<button class="btn wide tap" data-a="poStart" style="margin-top:14px">${mine.some(k => k.status !== 'rejected') ? 'Order more' : 'Order now'}</button>` : ''}`;
 }
 // Keep what the admin typed when the form re-draws (e.g. after adding a photo)
-function poDraft() { if (U.sheet?.k !== 'poNew' || !$('#pT')) return; U.sheet.d = { title: $('#pT').value, description: $('#pD').value, price: $('#pP').value, cd: $('#pC').value, cuts: $('#pCuts').value, sizes: $('#pSz').value }; }
+const PO_KINDS = ['Polo shirt', 'T-shirt', 'Sleeveless', 'Long sleeves', 'Shorts'];
+function poDraft() { if (U.sheet?.k !== 'poNew' || !$('#pT')) return; U.sheet.d = { kindOther: $('#pKo')?.value || '', title: $('#pT').value, description: $('#pD').value, price: $('#pP').value, cd: $('#pC').value, cuts: $('#pCuts').value, sizes: $('#pSz').value }; }
 function poNewHTML() {
   const o = U.sheet, x0 = o.id ? D.preorders.find(y => y.id === o.id) : null, dr = o.d;
   const x = dr ? { ...x0, title: dr.title, description: dr.description, price: dr.price, cuts: dr.cuts.split(','), sizes: dr.sizes.split(',') } : x0;
   const d = x0?.closes_at ? new Date(x0.closes_at) : null, dv = dr ? dr.cd : d ? `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` : '';
   return `<h2>${x0 ? 'Edit pre-order' : 'New pre-order'}</h2><p>Members order and pay upfront. You confirm each payment.</p>
   <label class="fld">Item name<input id="pT" maxlength="60" placeholder="Club jersey 2027" value="${esc(x?.title || '')}"></label>
-  <label class="fld">Details<textarea id="pD" maxlength="600" rows="3" placeholder="Fabric, release date, pickup info…">${esc(x?.description || '')}</textarea></label>
+  ${(() => { const k = o.kind !== undefined ? o.kind : (x0?.kind || ''), isO = k && !PO_KINDS.includes(k), sel = isO || o.kindO ? 'Other' : k;
+    return `<div class="fld">Type<div class="chips kinds">${[...PO_KINDS, 'Other'].map(t => `<button aria-pressed="${sel === t}" data-a="poKind" data-v="${t}">${t}</button>`).join('')}</div>
+    ${sel === 'Other' ? `<input id="pKo" maxlength="30" placeholder="e.g. Cap, towel, hoodie" value="${esc(dr?.kindOther ?? (isO ? k : ''))}" style="margin-top:8px">` : ''}</div>`; })()}
+  <label class="fld">Details (optional)<textarea id="pD" maxlength="600" rows="3" placeholder="Fabric, release date, pickup info…">${esc(x?.description || '')}</textarea></label>
   <div class="row2"><label class="fld">Price (₱)<input id="pP" type="number" min="1" value="${x?.price || ''}"></label><label class="fld">Orders close<input id="pC" type="date" value="${dv}"></label></div>
   <label class="fld">Cuts<input id="pCuts" value="${esc((x?.cuts || ["Men's", "Women's"]).map(t => t.trim()).join(', '))}"></label>
   <label class="fld">Sizes<input id="pSz" value="${esc((x?.sizes || ['XS', 'S', 'M', 'L', 'XL', '2XL', '3XL']).map(t => t.trim()).join(', '))}"></label>
@@ -1177,15 +1181,19 @@ const act = {
     } catch (x) { b.disabled = false; b.textContent = 'Send order and proof'; toast(x.message || 'Couldn’t send. Try again.', true); }
   },
   poCancel: async v => { if (!confirm('Cancel this order?')) return; const { error } = await sb.from('orders').delete().eq('id', v); if (error) return toast(error.message, true); await loadAll(); sheetRerender(); toast('Order cancelled', false); },
+  poKind: v => { poDraft(); if (v === 'Other') { U.sheet.kindO = true; U.sheet.kind = ''; } else { U.sheet.kindO = false; U.sheet.kind = v; } sheetRerender(); if (v === 'Other') $('#pKo')?.focus(); },
   poImgDel: v => { poDraft(); U.sheet.imgs.splice(+v, 1); sheetRerender(); },
   poChartDel: () => { poDraft(); U.sheet.chart = null; sheetRerender(); },
   poSave: async () => {
     const o = U.sheet, title = $('#pT').value.trim(), price = parseInt($('#pP').value, 10), cd = $('#pC').value;
     const cuts = $('#pCuts').value.split(',').map(t => t.trim()).filter(Boolean), sizes = $('#pSz').value.split(',').map(t => t.trim()).filter(Boolean);
     if (title.length < 2) return err('Give it a name.');
+    const x0 = o.id ? D.preorders.find(y => y.id === o.id) : null, kRaw = o.kind !== undefined ? o.kind : (x0?.kind || '');
+    const kind = (o.kindO || (kRaw && !PO_KINDS.includes(kRaw))) ? (($('#pKo')?.value || '').trim()) : kRaw;
+    if (!kind) return err('Pick a type (polo shirt, T-shirt, shorts…) or type your own under Other.');
     if (!(price > 0)) return err('Enter a price.');
     if (!cuts.length || !sizes.length) return err('Add at least one cut and one size.');
-    const row = { title, description: $('#pD').value.trim() || null, price, cuts, sizes, images: o.imgs, size_chart: o.chart, closes_at: cd ? new Date(cd + 'T23:59:00').toISOString() : null };
+    const row = { kind, title, description: $('#pD').value.trim() || null, price, cuts, sizes, images: o.imgs, size_chart: o.chart, closes_at: cd ? new Date(cd + 'T23:59:00').toISOString() : null };
     const { error } = o.id ? await sb.from('preorders').update(row).eq('id', o.id) : await sb.from('preorders').insert(row);
     if (error) return err(error.message);
     await loadAll(); closeSheet(); toast(o.id ? 'Pre-order updated' : 'Pre-order posted', false);
