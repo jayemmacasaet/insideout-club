@@ -817,3 +817,4 @@ button.mlog{cursor:pointer}
 .locl{margin-top:-6px}
 .form label small{font-weight:500;color:var(--mute)}
 .chips.kinds{flex-wrap:wrap;margin-top:6px}
+.set.lvls .chips button{white-space:nowrap;padding-left:4px;padding-right:4px}
