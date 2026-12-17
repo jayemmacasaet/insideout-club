@@ -8,14 +8,15 @@ export const MODES = {
   king: ['King of court', 'Winners stay on for up to 3 games; challengers come from the queue.']
 };
 
+// Each level starts at the bottom of its range: Rookie 2.0–2.49, Novice 2.5–2.99, Intermediate 3.0–3.99, Advanced 4.0+
 export const LEVELS = [
-  ['R', 'Rookie', 'Brand new, still learning the rules and scoring', 2.5],
-  ['N', 'Novice', 'Knows the rules, rallies are getting longer', 3.0],
-  ['I', 'Intermediate', 'Consistent rallies, dinks and third shots', 3.5],
-  ['A', 'Advanced', 'Strong resets and placement, tournament experience', 4.2]
+  ['R', 'Rookie', 'Brand new, still learning the rules and scoring', 2.0],
+  ['N', 'Novice', 'Knows the rules, rallies are getting longer', 2.5],
+  ['I', 'Intermediate', 'Consistent rallies, dinks and third shots', 3.0],
+  ['A', 'Advanced', 'Strong resets and placement, tournament experience', 4.0]
 ];
 
-export const lvlOf = r => (r < 2.75 ? 'Rookie' : r < 3.25 ? 'Novice' : r < 3.85 ? 'Intermediate' : 'Advanced');
+export const lvlOf = r => (r < 2.5 ? 'Rookie' : r < 3.0 ? 'Novice' : r < 4.0 ? 'Intermediate' : 'Advanced');
 const DEFAULT_R = 3.2;
 
 function blank(r0) { return { w: 0, l: 0, pf: 0, pa: 0, g: 0, r: r0, r0 }; }
