@@ -977,3 +977,5 @@ button.mlog{cursor:pointer}
 .sheet{max-height:calc(var(--vvh,100dvh) - env(safe-area-inset-top) - 14px)}
 @media (min-width:760px){.sheet{max-height:min(88vh,calc(var(--vvh,100dvh) - env(safe-area-inset-top) - 40px))}}
 .sheet > .shx{position:sticky;top:4px;right:auto;display:grid;margin:0 -8px -36px auto;background:color-mix(in srgb,var(--sheet) 70%,var(--glass2));-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);box-shadow:0 2px 10px rgba(0,0,0,.18)}
+.pocard{flex-wrap:wrap}
+.pocard .ua2{flex-basis:100%;display:flex;gap:6px;padding-left:76px}

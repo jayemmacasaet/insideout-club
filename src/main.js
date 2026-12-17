@@ -488,7 +488,8 @@ function preorderCards() {
     return `<div class="pocard glass">${x.images[0] ? `<button class="poimg tap" data-a="sheet" data-v="po:${x.id}" aria-label="View ${esc(x.title)}"><img src="${x.images[0]}" alt=""></button>` : ''}
       <div class="tx"><b>${esc(x.title)}</b><span>${x.kind ? esc(x.kind) + ' · ' : ''}${peso(x.price)} each · ${open ? (x.closes_at ? 'orders close ' + fmtDate(x.closes_at, { month: 'short', day: 'numeric' }) : 'orders open') : 'orders closed'}</span>
       ${mine.length ? `<span>${mine.map(o => `${o.items.length}× ${ordSt(o)}`).join(' · ')}</span>` : ''}</div>
-      <div class="ua">${open || mine.length ? `<button class="btn sm tap" data-a="sheet" data-v="po:${x.id}">${mine.length ? 'View' : 'Order'}</button>` : ''}${D.admin ? `<button class="btn sm ghost tap" data-a="sheet" data-v="poAdmin:${x.id}">Orders${pend ? ` · ${pend}` : ''}</button>` : ''}</div></div>`; }).join('')}</div>`;
+      <div class="ua">${open || mine.length ? `<button class="btn sm tap" data-a="sheet" data-v="po:${x.id}">${mine.length ? 'View' : 'Order'}</button>` : ''}</div>
+      ${D.admin ? `<div class="ua2"><button class="btn sm ghost tap" data-a="sheet" data-v="poAdmin:${x.id}">Orders${pend ? ` · ${pend}` : ''}</button><button class="btn sm ghost tap" data-a="sheet" data-v="poEdit:${x.id}">Edit</button></div>` : ''}</div>`; }).join('')}</div>`;
 }
 function poHTML() {
   const o = U.sheet, x = (D.preorders || []).find(y => y.id === o.id); if (!x) return '<h2>Not found</h2>';
