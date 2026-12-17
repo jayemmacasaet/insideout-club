@@ -750,3 +750,16 @@ button.mlog{cursor:pointer}
 .pill{padding:4px 10px;min-height:0;font-size:12px;font-weight:650;line-height:1.3;flex:none;box-shadow:none;filter:none}
 .pill.ok{background:color-mix(in srgb,var(--acc) 14%,transparent);color:var(--acc)}
 .pill::before,.pill::after{display:none!important}
+/* QR loading bar */
+.qrbox.qload{position:relative;display:block;height:auto;min-height:0;box-sizing:border-box}
+.qrbox.qload:not(.ok){aspect-ratio:1/1}
+.qload img{opacity:0;transition:opacity .35s ease}
+.qload.ok img{opacity:1}
+.qload .qbar,.qload .qtxt{position:absolute;left:24px;right:24px;transition:opacity .25s}
+.qload .qbar{top:calc(50% - 3px);height:6px;border-radius:99px;background:rgba(0,0,0,.08);overflow:hidden}
+.qload .qbar i{position:absolute;inset:0;width:40%;border-radius:inherit;background:var(--acc);animation:qbar 1.1s ease-in-out infinite}
+.qload .qtxt{top:calc(50% + 14px);text-align:center;font-size:12.5px;font-weight:600;color:#555}
+.qload.ok .qbar,.qload.ok .qtxt{opacity:0;pointer-events:none}
+.qload.bad .qbar{display:none}.qload.bad .qtxt::after{content:' Couldn’t load. Check your connection.'}
+@keyframes qbar{0%{transform:translateX(-110%)}100%{transform:translateX(260%)}}
+@media (prefers-reduced-motion:reduce){.qload .qbar i{animation:none;width:100%;opacity:.5}}

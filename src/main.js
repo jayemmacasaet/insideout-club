@@ -77,6 +77,7 @@ async function loadAll() {
   D.session = D.open[0] || D.lastClosed; D.upcoming = D.open.slice(1); D.games = ga.data; D.ann = an.data; D.events = ev.data; D.admin = !!ad.data;
   D.me = D.players.find(p => p.user_id === D.user.id) || null;
   D.club = Object.fromEntries((cs.data || []).map(r => [r.key, r.value]));
+  ['qr_gcash', 'qr_maya', 'qr_maribank'].forEach(k => { if (D.club[k] && !preQR[k + D.club[k]]) { const im = new Image(); im.src = D.club[k]; preQR[k + D.club[k]] = im; } });
   D.paid = new Set(); D.claims = []; D.allClaims = []; D.myClaim = null; D.proofUrl = {};
   if (D.session) {
     const ids = D.open.length ? D.open.map(x => x.id) : [D.session.id];
@@ -441,6 +442,7 @@ function showSaved(blob) {
 }
 
 // ---------- sheets ----------
+const preQR = {};
 const PAYM = [['gcash', 'GCash'], ['maya', 'Maya'], ['maribank', 'MariBank']];
 const payName = m => (PAYM.find(x => x[0] === m) || PAYM[0])[1];
 const payAvail = () => PAYM.filter(([k]) => D.club['qr_' + k]);
@@ -467,7 +469,7 @@ function mpayHTML() {
   const o = U.sheet, ss = sessById(o.sid) || D.session, av = payAvail(), m = o.m && D.club['qr_' + o.m] ? o.m : (av[0] || PAYM[0])[0], qr = D.club['qr_' + m], nm = payName(m);
   return `<h2>Pay ${peso(ss.fee)}</h2><p>${esc(ss.title)} · ${sessWhen(ss)}. Pay the exact amount, then send your proof. Your spot is held as soon as you send it.</p>
   ${av.length > 1 ? `<div class="chips mtog">${av.map(([k, l]) => `<button aria-pressed="${m === k}" data-a="mpayM" data-v="${k}">${l}</button>`).join('')}</div>` : ''}
-  <div class="qrbox"><img src="${qr}" alt="Club ${nm} QR code"></div>
+  <div class="qrbox qload"><div class="qbar" role="progressbar" aria-label="Loading QR code"><i></i></div><span class="qtxt">Loading QR code…</span><img src="${qr}" alt="Club ${nm} QR code" onload="this.parentNode.classList.add('ok')" onerror="this.parentNode.classList.add('bad')"></div>
   <button class="btn ghost wide tap" data-a="saveQR" style="margin-bottom:18px">Save QR to photos</button>
   <label class="fld">Reference number<input id="mRef" autocomplete="off" autocapitalize="characters" placeholder="From your payment receipt" value="${esc(o.ref || '')}"></label>
   <label class="fld">Screenshot of the receipt
