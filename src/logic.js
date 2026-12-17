@@ -127,7 +127,7 @@ export function fill(state, st) {
   while (state.courts.length < state.nc) state.courts.push(null);
   while (state.courts.length > state.nc) {
     const c = state.courts.pop();
-    if (c) state.q.unshift(...[...c.a, ...c.b].map(id => ({ id, tag: '', since: NOW() })));
+    if (c) state.q.unshift(...[...c.a, ...c.b].filter(Boolean).map(id => ({ id, tag: '', since: NOW() })));
   }
   state.next = (state.next || []).filter(m => validNext(state, m));
   state.courts = state.courts.map(c => {
