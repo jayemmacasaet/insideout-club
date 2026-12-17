@@ -823,3 +823,10 @@ button.mlog{cursor:pointer}
 .evd .r{display:flex;justify-content:space-between;align-items:center;padding:10px 0;border-top:1px solid var(--hair)}
 .evd .r:first-child{border-top:0}.evd .r span{color:var(--mute)}
 .form textarea{font:inherit;font-size:16px;padding:12px 14px;border-radius:14px;border:1px solid var(--hair);background:var(--field);color:var(--ink);resize:vertical}
+/* Event cards: each line on its own row, quiet location */
+.evc .tx{min-width:0;display:flex;flex-direction:column;gap:3px}
+.evc .tx > span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.evc .tx .loc{font-size:12.5px;font-weight:500;color:var(--mute);gap:4px}
+.evc .tx .loc span{text-decoration:none}
+.evc .tx .loc svg{width:12px;height:12px}
+.up .tx .loc{font-size:12.5px;font-weight:500;gap:4px}.up .tx .loc span{text-decoration:none}.up .tx .loc svg{width:12px;height:12px}
