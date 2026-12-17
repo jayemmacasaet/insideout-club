@@ -517,7 +517,8 @@ function poHTML() {
   ${x.description ? `<p class="podesc">${esc(x.description)}</p>` : ''}
   ${x.size_chart ? `<button class="lnk tap" data-a="imgOpen" data-v="${esc(x.size_chart)}">View size chart ›</button>` : ''}
   ${mine.length ? `<div class="shead"><h2 style="font-size:15px">Your orders</h2></div><div class="list">${mine.map(k => `<div class="qrow glass"><div class="tx"><b>${k.items.length}× · ${peso(k.amount)}</b><span>${esc(itemsTxt(k.items))}</span><span>${ordSt(k)}</span></div>${k.status === 'pending' ? `<button class="btn sm ghost danger tap" data-a="poCancel" data-v="${k.id}">Cancel</button>` : ''}</div>`).join('')}</div>` : ''}
-  ${open ? `<button class="btn wide tap" data-a="poStart" style="margin-top:14px">${mine.some(k => k.status !== 'rejected') ? 'Order more' : 'Order now'}</button>` : ''}`;
+  ${open ? `<button class="btn wide tap" data-a="poStart" style="margin-top:14px">${mine.some(k => k.status !== 'rejected') ? 'Order more' : 'Order now'}</button>` : ''}
+  ${D.admin ? `<div class="row2" style="margin-top:10px"><button class="btn ghost tap" data-a="sheet" data-v="poEdit:${x.id}">Edit</button><button class="btn ghost tap" data-a="sheet" data-v="poAdmin:${x.id}">Orders</button></div>` : ''}`;
 }
 // Keep what the admin typed when the form re-draws (e.g. after adding a photo)
 const PO_KINDS = ['Polo shirt', 'T-shirt', 'Sleeveless', 'Long sleeves', 'Shorts'];
