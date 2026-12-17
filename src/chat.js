@@ -10,8 +10,9 @@ export function createChat(ctx) {
   const uidName = uid => { const p = D.players.find(x => x.user_id === uid); return p ? p.name : 'Member'; };
   const uidPlayer = uid => D.players.find(x => x.user_id === uid);
   const avU = (uid, sz) => { const p = uidPlayer(uid); return p ? av(p.id, sz) : `<span class="av" style="width:${sz}px;height:${sz}px;background:#0b5136">?</span>`; };
-  const fmtT = d => new Date(d).toLocaleTimeString('en-PH', { hour: 'numeric', minute: '2-digit' });
-  const dayLabel = d => { const x = new Date(d), t = new Date(), y = new Date(); y.setDate(t.getDate() - 1); const same = (a, b) => a.toDateString() === b.toDateString(); return same(x, t) ? 'Today' : same(x, y) ? 'Yesterday' : x.toLocaleDateString('en-PH', { weekday: 'short', month: 'short', day: 'numeric' }); };
+  const TZ = 'Asia/Manila', ymdM = v => new Date(v).toLocaleDateString('en-CA', { timeZone: TZ });
+  const fmtT = d => new Date(d).toLocaleTimeString('en-PH', { hour: 'numeric', minute: '2-digit', timeZone: TZ });
+  const dayLabel = d => { const k = ymdM(d); return k === ymdM(Date.now()) ? 'Today' : k === ymdM(Date.now() - 864e5) ? 'Yesterday' : new Date(d).toLocaleDateString('en-PH', { weekday: 'short', month: 'short', day: 'numeric', timeZone: TZ }); };
   const title = c => c.kind === 'general' ? 'General' : c.kind === 'admins' ? 'Admins' : uidName(c.other);
   const preview = c => {
     if (!c.last_at) return c.kind === 'general' ? 'Say hi to the club 👋' : c.kind === 'admins' ? 'Admins only' : 'No messages yet';

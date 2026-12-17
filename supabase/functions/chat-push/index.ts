@@ -21,9 +21,12 @@ async function vapid() {
   return { pub: pub!, priv: priv! };
 }
 
-// Send one notification to a list of users
-async function pushTo(users: string[], title: string, body: string, tag: string, url: string, urgent = false) {
+// Send one notification to a list of users, and keep a copy in their in-app inbox (link = what to open in the app)
+async function pushTo(users: string[], title: string, body: string, tag: string, url: string, urgent = false, link = '', kind = 'info') {
+  users = [...new Set(users.filter(Boolean))];
   if (!users.length) return 0;
+  await db.from('notifications').insert(users.map(user_id => ({ user_id, title, body, link: link || null, kind })));
+  if (link) url = '/?open=' + encodeURIComponent(link);
   const { data: subs } = await db.from('push_subscriptions').select('*').in('user_id', users);
   const k = await vapid();
   webpush.setVapidDetails('mailto:insideoutpickleclub@gmail.com', k.pub, k.priv);
@@ -50,11 +53,11 @@ async function claimPush(id: string, event: string) {
   let sent = 0;
   if (event === 'new') {
     const admins = ((await db.from('admins').select('user_id')).data || []).map(r => r.user_id).filter(u => u !== c.user_id);
-    sent = await pushTo(admins, 'Payment to confirm', `${who} paid ₱${c.amount} via ${how} · Ref ${c.ref}`, 'claim-' + c.id, '/?pay=review', true);
+    sent = await pushTo(admins, 'Payment to confirm', `${who} paid ₱${c.amount} via ${how} · Ref ${c.ref}`, 'claim-' + c.id, '/?pay=review', true, 'tab:home', 'pay');
   } else if (event === 'confirmed') {
-    sent = await pushTo([c.user_id], 'You’re in! 🎉', 'Your payment was confirmed. You’re in the queue.', 'claim-' + c.id, '/');
+    sent = await pushTo([c.user_id], 'You’re in! 🎉', 'Your payment was confirmed. You’re in the queue.', 'claim-' + c.id, '/', false, 'tab:home', 'pay');
   } else if (event === 'rejected') {
-    sent = await pushTo([c.user_id], 'Payment not confirmed', c.reason ? `Reason: ${c.reason}. Tap to try again.` : 'Tap to see why and try again.', 'claim-' + c.id, '/');
+    sent = await pushTo([c.user_id], 'Payment not confirmed', c.reason ? `Reason: ${c.reason}. Tap to try again.` : 'Tap to see why and try again.', 'claim-' + c.id, '/', false, 'tab:home', 'pay');
   }
   return json({ sent });
 }
@@ -75,10 +78,10 @@ Deno.serve(async req => {
     const n = (o.items || []).length, what = `${n} × ${po?.title || 'item'}`;
     if (payload.event === 'new') {
       const admins = ((await db.from('admins').select('user_id')).data || []).map(r => r.user_id).filter(u => u !== o.user_id);
-      return json({ sent: await pushTo(admins, 'Order to confirm', `${p?.name || 'A member'} ordered ${what} · \u20b1${o.amount} · Ref ${o.ref}`, 'order-' + o.id, '/?tab=home', true) });
+      return json({ sent: await pushTo(admins, 'Order to confirm', `${p?.name || 'A member'} ordered ${what} · \u20b1${o.amount} · Ref ${o.ref}`, 'order-' + o.id, '/?tab=home', true, 'poAdmin:' + o.preorder_id, 'order') });
     }
-    if (payload.event === 'confirmed') return json({ sent: await pushTo([o.user_id], 'Order confirmed ✓', `Your ${what} order is confirmed. We’ll let you know when it’s ready.`, 'order-' + o.id, '/') });
-    if (payload.event === 'rejected') return json({ sent: await pushTo([o.user_id], 'Order not confirmed', o.reason ? `Reason: ${o.reason}. Tap to try again.` : 'Tap to see why and try again.', 'order-' + o.id, '/') });
+    if (payload.event === 'confirmed') return json({ sent: await pushTo([o.user_id], 'Order confirmed ✓', `Your ${what} order is confirmed. We’ll let you know when it’s ready.`, 'order-' + o.id, '/', false, 'po:' + o.preorder_id, 'order') });
+    if (payload.event === 'rejected') return json({ sent: await pushTo([o.user_id], 'Order not confirmed', o.reason ? `Reason: ${o.reason}. Tap to try again.` : 'Tap to see why and try again.', 'order-' + o.id, '/', false, 'po:' + o.preorder_id, 'order') });
     return json({ skipped: true });
   }
   if (payload.reg_id) {
@@ -91,17 +94,35 @@ Deno.serve(async req => {
     const who = (p?.name || 'A member') + (partner ? ' & ' + partner : ''), ev = e?.name || 'the event';
     if (payload.event === 'new') {
       const admins = ((await db.from('admins').select('user_id')).data || []).map(x => x.user_id).filter(u => u !== r.user_id);
-      return json({ sent: await pushTo(admins, 'Registration to confirm', `${who} · ${ev}${r.division ? ' · ' + r.division : ''} · \u20b1${r.amount} · Ref ${r.ref}`, 'reg-' + r.id, '/?tab=home', true) });
+      return json({ sent: await pushTo(admins, 'Registration to confirm', `${who} · ${ev}${r.division ? ' · ' + r.division : ''} · \u20b1${r.amount} · Ref ${r.ref}`, 'reg-' + r.id, '/?tab=home', true, 'evAdmin:' + r.event_id, 'event') });
     }
-    if (payload.event === 'confirmed') return json({ sent: await pushTo([r.user_id], 'You’re registered! 🏆', `${ev}${r.division ? ' · ' + r.division : ''}. See you there!`, 'reg-' + r.id, '/') });
-    if (payload.event === 'rejected') return json({ sent: await pushTo([r.user_id], 'Registration not confirmed', r.reason ? `Reason: ${r.reason}. Tap to try again.` : 'Tap to see why and try again.', 'reg-' + r.id, '/') });
+    if (payload.event === 'confirmed') return json({ sent: await pushTo([r.user_id], 'You’re registered! 🏆', `${ev}${r.division ? ' · ' + r.division : ''}. See you there!`, 'reg-' + r.id, '/', false, 'ev:' + r.event_id, 'event') });
+    if (payload.event === 'rejected') return json({ sent: await pushTo([r.user_id], 'Registration not confirmed', r.reason ? `Reason: ${r.reason}. Tap to try again.` : 'Tap to see why and try again.', 'reg-' + r.id, '/', false, 'ev:' + r.event_id, 'event') });
     return json({ skipped: true });
   }
   if (payload.call_id) {
     const { data: c } = await db.from('calls').select('*').eq('id', payload.call_id).maybeSingle();
     if (!c) return json({ skipped: true });
     const users = ((await db.from('players').select('user_id').in('id', c.player_ids)).data || []).map(r => r.user_id).filter(Boolean);
-    return json({ sent: await pushTo(users, c.title, c.body || '', 'call-' + c.id, '/?tab=courts', true) });
+    return json({ sent: await pushTo(users, c.title, c.body || '', 'call-' + c.id, '/?tab=courts', true, 'tab:courts', 'call') });
+  }
+  if (payload.ann_id) {
+    const { data: a } = await db.from('announcements').select('*').eq('id', payload.ann_id).maybeSingle();
+    if (!a) return json({ skipped: true });
+    const users = ((await db.from('players').select('user_id').not('user_id', 'is', null)).data || []).map(r => r.user_id).filter(u => u !== a.created_by);
+    const body = (a.body || '').replace(/\s+/g, ' ').slice(0, 140);
+    return json({ sent: await pushTo(users, '📢 ' + a.title, body || 'New update from the club', 'ann-' + a.id, '/', true, 'ann:' + a.id, 'update') });
+  }
+  if (payload.comment_id) {
+    const { data: c } = await db.from('announcement_comments').select('*').eq('id', payload.comment_id).maybeSingle();
+    if (!c) return json({ skipped: true });
+    const { data: a } = await db.from('announcements').select('id,title,created_by').eq('id', c.ann_id).maybeSingle();
+    if (!a) return json({ skipped: true });
+    const others = ((await db.from('announcement_comments').select('user_id').eq('ann_id', a.id)).data || []).map(r => r.user_id);
+    const users = [a.created_by, ...others].filter(u => u && u !== c.user_id);
+    const { data: p } = await db.from('players').select('name').eq('user_id', c.user_id).maybeSingle();
+    const what = c.kind === 'text' ? (c.body || '') : ({ sticker: 'sent a sticker', gif: 'sent a GIF', image: '📷 sent a photo', video: '🎬 sent a video' } as Record<string, string>)[c.kind] || 'commented';
+    return json({ sent: await pushTo(users, `${p?.name || 'A member'} commented on “${a.title}”`, what.slice(0, 140), 'ann-' + a.id, '/', false, 'ann:' + a.id, 'comment') });
   }
   const { message_id } = payload;
 

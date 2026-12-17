@@ -16,6 +16,11 @@ const $ = s => document.querySelector(s);
 const RM = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const peso = n => '₱' + Number(n).toLocaleString('en-PH');
+// Everything in the app runs on Philippine time, whatever the phone is set to
+const TZ = 'Asia/Manila';
+const _mp = new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+const mnl = v => { const o = {}; _mp.formatToParts(new Date(v ?? Date.now())).forEach(x => { o[x.type] = x.value; }); return { y: +o.year, m: +o.month, d: +o.day, h: +o.hour % 24, mi: +o.minute, ymd: `${o.year}-${o.month}-${o.day}`, hm: `${String(+o.hour % 24).padStart(2, '0')}:${o.minute}` }; };
+const pht = (day, time) => new Date(`${day}T${time || '00:00'}:00+08:00`);
 const ic = d => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
 const I = {
   qr: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><path d="M14 14h3v3h-3zM20 14v.01M14 20h.01M17 20h4v-3"/>',
@@ -46,7 +51,7 @@ const MODE_IC = { fcfs: I.queue, skill: I.target, balanced: I.scale, wvl: I.swap
 
 // ---------- data ----------
 const D = { owner: false, admins: [], emails: {}, user: null, me: null, admin: false, players: [], pm: {}, session: null, games: [], ann: [], events: [], club: {} };
-const U = { tab: 'home', stab: 'night', sheet: null, flash: null, busy: false, booted: false, asMember: (() => { try { return !!sessionStorage.getItem('asMember'); } catch (x) { return false; } })() };
+const U = { more: {}, tab: 'home', stab: 'night', sheet: null, flash: null, busy: false, booted: false, asMember: (() => { try { return !!sessionStorage.getItem('asMember'); } catch (x) { return false; } })() };
 // Opened from a notification: jump to the right tab
 try { const t = new URLSearchParams(location.search).get('tab'); if (['home', 'courts', 'stand', 'awards'].includes(t)) U.tab = t; } catch (_) {}
 const P = id => D.pm[id] || { id, name: 'Player', rating0: null };
@@ -57,15 +62,15 @@ const myClaimFor = sid => (D.allClaims || []).filter(c => c.session_id === sid &
 // Awards use tonight's session once it has games; until then, the last closed session
 const aSess = () => (D.session && D.games.some(g => g.session_id === D.session.id)) ? D.session : (D.lastClosed || D.session);
 const aGames = () => { const x = aSess(); return x ? D.games.filter(g => g.session_id === x.id) : []; };
-const isToday = iso => new Date(iso).toDateString() === new Date().toDateString();
+const isToday = iso => mnl(iso).ymd === mnl().ymd;
 
 async function loadAll() {
-  const today = new Date(); const ymd = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+  const ymd = mnl().ymd;
   const [pl, se, ga, an, ev, ad, cs, sc] = await Promise.all([
     sb.from('players').select('*').order('name'),
     sb.from('sessions').select('*').eq('status', 'open').order('starts_at'),
     sb.from('games').select('*').order('created_at'),
-    sb.from('announcements').select('*').order('created_at', { ascending: false }).limit(8),
+    sb.from('announcements').select('*').order('pinned', { ascending: false }).order('created_at', { ascending: false }).limit(30),
     sb.from('events').select('*').gte('starts_on', ymd).order('starts_on').limit(8),
     sb.rpc('is_admin'),
     sb.from('club_settings').select('*'),
@@ -78,6 +83,7 @@ async function loadAll() {
   D.session = D.open[0] || D.lastClosed; D.upcoming = D.open.slice(1); D.games = ga.data; D.ann = an.data; D.events = (ev.data || []).map(e => ({ ...e, divisions: e.divisions || [], reg_type: e.reg_type || 'none', fee_per: e.fee_per || 'player' })); D.admin = !!ad.data;
   D.me = D.players.find(p => p.user_id === D.user.id) || null;
   D.club = Object.fromEntries((cs.data || []).map(r => [r.key, r.value]));
+  { const { data: nf } = await sb.from('notifications').select('*').order('created_at', { ascending: false }).limit(50); D.notifs = nf || []; }
   { const ids = (D.ann || []).map(a => a.id); const [{ data: ac }, { data: ah }] = ids.length ? await Promise.all([sb.from('announcement_comments').select('*').in('ann_id', ids).order('created_at'), sb.from('announcement_hearts').select('*').in('ann_id', ids).order('created_at')]) : [{ data: [] }, { data: [] }]; D.acom = ac || []; D.ahearts = ah || [];
     D.cUrl = D.cUrl || {}; const need = D.acom.filter(c => c.media_path && !D.cUrl[c.media_path]).map(c => c.media_path);
     if (need.length) { const { data: su } = await sb.storage.from('comments').createSignedUrls(need, 60 * 60 * 6); (su || []).forEach((x, i) => { if (x.signedUrl) D.cUrl[need[i]] = x.signedUrl; }); } }
@@ -151,12 +157,12 @@ const cnt = (n, suf = '') => `<span data-count="${n}" data-suf="${suf}">${n}${su
 const isMe = id => D.me && id === D.me.id;
 const nm = id => `${esc(P(id).name)}${isMe(id) ? ' (you)' : ''}`;
 function ratings() { const st = replay(D.players, D.games); st.__hist = history(sessGames()); return st; }
-function fmtDate(iso, opt) { return new Date(iso).toLocaleString('en-PH', opt); }
+function fmtDate(iso, opt) { return new Date(iso).toLocaleString('en-PH', { ...opt, timeZone: TZ }); }
 const mapUrl = v => 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(v);
 const PIN = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>';
 const locOf = n => n ? (D.locs || []).find(l => l.name.trim().toLowerCase() === String(n).trim().toLowerCase()) : null;
 const MAPRX = /^https:\/\/(maps\.app\.goo\.gl\/|goo\.gl\/maps\/|(www\.)?google\.[a-z.]+\/maps|maps\.google\.[a-z.]+\/)/i;
-const evTime = e => { if (!e.start_time) return ''; const f = t => new Date(`${e.starts_on}T${t}`).toLocaleTimeString('en-PH', { hour: 'numeric', minute: '2-digit' }); return f(e.start_time) + (e.end_time ? ' – ' + f(e.end_time) : ''); };
+const evTime = e => { if (!e.start_time) return ''; const f = t => fmtDate(pht(e.starts_on, t.slice(0, 5)), { hour: 'numeric', minute: '2-digit' }); return f(e.start_time) + (e.end_time ? ' – ' + f(e.end_time) : ''); };
 const CLOCK = '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>';
 const DIVS = ['Novice Doubles', 'Intermediate Doubles', 'Advanced Doubles', 'Mixed Doubles', 'Men’s Doubles', 'Women’s Doubles', 'Open Doubles', 'Singles'];
 const locPhoto = n => locOf(n)?.photo || null;
@@ -209,11 +215,14 @@ function home() {
   ${live() ? '' : '<p class="sub">Inside Out Pickle Club</p>'}
   <div class="cols"><div class="c1">${hero}
   ${D.admin ? `<div class="createrow"><button class="btn create tap" data-a="sheet" data-v="create"><span class="plus">+</span>Create</button>${live() ? `<button class="btn ghost tap" data-a="sheet" data-v="newSession:${s.id}">Edit open play</button>` : ''}</div>` : ''}
+  ${(() => { const h = annHot(); return h.length ? `<div class="list hot">${h.map(annCard).join('')}</div>` : ''; })()}
   ${scheduleHTML()}
   ${preorderCards()}
   ${approvals}
-  </div><div class="c2">${D.ann.length || D.admin ? `<div class="shead"><h2>Updates</h2>${D.ann.length ? `<span>${D.ann.length} posted</span>` : ''}</div>
-  <div class="list">${D.ann.length ? D.ann.map(annCard).join('') : '<p class="sub">No updates yet. Post one from Create when there’s news.</p>'}</div>` : ''}
+  </div><div class="c2">${(() => { const h = annHot(), r = D.ann.filter(a => !h.includes(a)), sh = U.more.ann ? r : r.slice(0, 3);
+    if (!r.length && !(D.admin && !D.ann.length)) return '';
+    return `<div class="shead"><h2>Updates</h2>${D.ann.length ? `<span>${D.ann.length} posted</span>` : ''}</div>
+  <div class="list">${r.length ? sh.map(annCard).join('') : '<p class="sub">No updates yet. Post one from Create when there’s news.</p>'}</div>${moreBtn('ann', r.length, 3)}`; })()}
   </div></div>`;
 }
 
@@ -301,7 +310,7 @@ function stand() {
   <p class="sub" style="margin-top:14px;font-size:12px">Ratings start from each player’s self-rated level and adjust after every game.</p>`;
 }
 
-const fmtDay = d => new Date(d || Date.now()).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+const fmtDay = d => new Date(d || Date.now()).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: TZ });
 // Everything the Awards tab can show for the latest session: cover, awards, podium, standings
 function deck() {
   const AS = aSess(); if (!AS) return [];
@@ -485,7 +494,7 @@ const ordSt = o => o.status === 'confirmed' ? '<i class="paid">✓ Confirmed</i>
 function preorderCards() {
   const L = (D.preorders || []).filter(x => poOpen(x) || D.admin || (D.orders || []).some(o => o.preorder_id === x.id && o.user_id === D.user.id));
   if (!L.length) return '';
-  return `<div class="shead"><h2>Pre-orders</h2><span>Club merch</span></div><div class="pogrid">${L.map(x => {
+  return `<div class="shead"><h2>Pre-orders</h2><span>Club merch</span></div><div class="pogrid">${(U.more.po ? L : L.slice(0, 4)).map(x => {
     const mine = (D.orders || []).filter(o => o.preorder_id === x.id && o.user_id === D.user.id && o.status !== 'rejected');
     const pend = D.admin ? (D.orders || []).filter(o => o.preorder_id === x.id && o.status === 'pending').length : 0;
     const open = poOpen(x);
@@ -493,7 +502,7 @@ function preorderCards() {
     return `<div class="pocard glass"><button class="poimg tap" data-a="sheet" data-v="po:${x.id}" aria-label="View ${esc(x.title)}">${x.images[0] ? `<img src="${x.images[0]}" alt="" loading="lazy">` : ic(I.shirt)}${st ? `<i class="pobadge ${open ? '' : 'off'}">${st}</i>` : ''}${mine.length ? '<i class="pobadge mine">Ordered</i>' : ''}${x.images.length > 1 ? `<i class="pocount">${x.images.length} photos</i>` : ''}</button>
       <div class="tx"><b>${esc(x.title)}</b><span>${x.kind ? esc(x.kind) : 'Club merch'}</span><strong>${peso(x.price)}</strong></div>
       ${open || mine.length ? `<button class="btn sm tap pobuy" data-a="sheet" data-v="po:${x.id}">${mine.length ? 'View order' : 'Order'}</button>` : ''}
-      ${D.admin ? `<div class="ua2"><button class="btn sm ghost tap" data-a="sheet" data-v="poAdmin:${x.id}">Orders${pend ? ` · ${pend}` : ''}</button><button class="btn sm ghost tap" data-a="sheet" data-v="poEdit:${x.id}">Edit</button></div>` : ''}</div>`; }).join('')}</div>`;
+      ${D.admin ? `<div class="ua2"><button class="btn sm ghost tap" data-a="sheet" data-v="poAdmin:${x.id}">Orders${pend ? ` · ${pend}` : ''}</button><button class="btn sm ghost tap" data-a="sheet" data-v="poEdit:${x.id}">Edit</button></div>` : ''}</div>`; }).join('')}</div>${moreBtn('po', L.length, 4)}`;
 }
 function poHTML() {
   const o = U.sheet, x = (D.preorders || []).find(y => y.id === o.id); if (!x) return '<h2>Not found</h2>';
@@ -537,7 +546,7 @@ function poDraft() { if (U.sheet?.k !== 'poNew' || !$('#pT')) return; U.sheet.d 
 function poNewHTML() {
   const o = U.sheet, x0 = o.id ? D.preorders.find(y => y.id === o.id) : null, dr = o.d;
   const x = dr ? { ...x0, title: dr.title, description: dr.description, price: dr.price, cuts: dr.cuts.split(','), sizes: dr.sizes.split(',') } : x0;
-  const d = x0?.closes_at ? new Date(x0.closes_at) : null, dv = dr ? dr.cd : d ? `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` : '';
+  const dv = dr ? dr.cd : x0?.closes_at ? mnl(x0.closes_at).ymd : '';
   return `<h2>${x0 ? 'Edit pre-order' : 'New pre-order'}</h2><p>Members order and pay upfront. You confirm each payment.</p>
   <label class="fld">Item name<input id="pT" maxlength="60" placeholder="Club jersey 2027" value="${esc(x?.title || '')}"></label>
   ${(() => { const k = o.kind !== undefined ? o.kind : (x0?.kind || ''), isO = k && !PO_KINDS.includes(k), sel = isO || o.kindO ? 'Other' : k;
@@ -571,7 +580,7 @@ function poAdminHTML() {
   <div class="row2" style="margin-top:10px"><button class="btn ghost tap" data-a="sheet" data-v="poEdit:${x.id}">Edit</button><button class="btn ghost tap" data-a="poToggle">${x.status === 'open' ? 'Close orders' : 'Reopen orders'}</button></div>`;
 }
 // ===== Event registration =====
-const evOpen = e => e.reg_type !== 'none' && e.starts_on >= new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10);
+const evOpen = e => e.reg_type !== 'none' && e.starts_on >= mnl().ymd;
 const myReg = eid => (D.regs || []).filter(r => r.event_id === eid && r.user_id === D.user.id && r.status !== 'rejected').pop() || null;
 const entryName = r => P(r.player_id).name + (r.partner_id ? ' & ' + P(r.partner_id).name : r.partner_name ? ' & ' + r.partner_name : '');
 const regAmount = e => e.reg_type === 'pairs' && e.fee_per === 'player' ? e.fee * 2 : e.fee;
@@ -582,7 +591,7 @@ function partnerList() {
 }
 function evHTML() {
   const o = U.sheet, e = D.events.find(x => x.id === o.id); if (!e) return '<h2>Event not found</h2>';
-  const d = new Date(e.starts_on + 'T00:00:00'), en = o.entries || [], mine = myReg(e.id), open = evOpen(e);
+  const d = pht(e.starts_on), en = o.entries || [], mine = myReg(e.id), open = evOpen(e);
   const feeTxt = !e.fee ? 'Free' : e.reg_type === 'pairs' ? `${peso(e.fee)} per ${e.fee_per}` : peso(e.fee);
   if (o.step === 'form') {
     return `<h2>Register</h2><p>${esc(e.name)} · ${e.reg_type === 'pairs' ? 'pairs' : 'solo'}</p>
@@ -608,7 +617,7 @@ function evHTML() {
   const groups = e.divisions.length ? e.divisions : [{ name: null, cap: null }];
   const pendN = D.admin ? (D.regs || []).filter(r => r.event_id === e.id && r.status === 'pending').length : 0;
   const eph = locPhoto(e.location);
-  return `${eph ? `<div class="evban" style="background-image:url('${esc(eph)}')"></div>` : ''}<div class="evhead"><div class="evdate"><small>${d.toLocaleString('en-PH', { month: 'short' })}</small><b>${d.getDate()}</b><small>${d.toLocaleString('en-PH', { weekday: 'short' })}</small></div><div><h2>${esc(e.name)}</h2><p>${d.toLocaleDateString('en-PH', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}${e.start_time ? '<br>' + evTime(e) : ''}</p></div></div>
+  return `${eph ? `<div class="evban" style="background-image:url('${esc(eph)}')"></div>` : ''}<div class="evhead"><div class="evdate"><small>${fmtDate(d, { month: 'short' })}</small><b>${mnl(d).d}</b><small>${fmtDate(d, { weekday: 'short' })}</small></div><div><h2>${esc(e.name)}</h2><p>${fmtDate(d, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}${e.start_time ? '<br>' + evTime(e) : ''}</p></div></div>
   <div class="evd glass">${e.location ? `<div class="r">${locLink(e.location)}</div>` : ''}<div class="r"><span>Fee</span><b>${feeTxt}</b></div>${e.reg_type !== 'none' ? `<div class="r"><span>Registration</span><b>${e.reg_type === 'pairs' ? 'Pairs' : 'Solo'}${open ? '' : ' · closed'}</b></div>` : ''}</div>
   ${e.info ? `<p class="podesc">${esc(e.info)}</p>` : ''}
   ${mine ? `<div class="goal ${mine.status === 'confirmed' ? '' : 'held'}" style="margin:12px 0"><div style="flex:1"><b>${mine.status === 'confirmed' ? 'You’re registered' : 'Registration pending'}</b><span>${mine.division ? esc(mine.division) + ' · ' : ''}${esc(entryName(mine))}${mine.status === 'pending' ? ' · waiting for payment check' : ''}</span></div>${mine.status === 'pending' || /^FREE-/.test(mine.ref) ? `<button class="btn sm ghost tap" data-a="evCancel" data-v="${mine.id}">Cancel</button>` : ''}</div>`
@@ -664,8 +673,8 @@ const byUser = uid => uid ? D.players.find(p => p.user_id === uid) : null;
 function ago(iso) {
   const t = new Date(iso), m = (Date.now() - t) / 60000;
   if (m < 1) return 'Just now'; if (m < 60) return Math.floor(m) + 'm ago'; if (m < 60 * 6) return Math.floor(m / 60) + 'h ago';
-  const d0 = new Date(); d0.setHours(0, 0, 0, 0); const tm = fmtDate(iso, { hour: 'numeric', minute: '2-digit' });
-  if (t >= d0) return 'Today ' + tm; if (t >= d0 - 864e5) return 'Yesterday ' + tm;
+  const tm = fmtDate(iso, { hour: 'numeric', minute: '2-digit' }), k = mnl(iso).ymd;
+  if (k === mnl().ymd) return 'Today ' + tm; if (k === mnl(Date.now() - 864e5).ymd) return 'Yesterday ' + tm;
   if (m < 60 * 24 * 6) return fmtDate(iso, { weekday: 'short' }) + ' ' + tm;
   return fmtDate(iso, { month: 'short', day: 'numeric' }) + ' · ' + tm;
 }
@@ -707,16 +716,38 @@ async function acPost(row, snd) {
   const ta = $('#acTxt'); if (ta) U.sheet.draft = ta.value;
   await loadAll(); sheetRerender(); update(false); const sh = $('.sheet'); if (sh) sh.scrollTop = sh.scrollHeight; return true;
 }
+const annFresh = a => Date.now() - Date.parse(a.created_at) < 864e5;
+const annHot = () => (D.ann || []).filter(a => a.pinned || annFresh(a));
+const PIN2 = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4h6l-1 5 3 3v2H7v-2l3-3zM12 14v6"/></svg>';
+const moreBtn = (k, n, lim) => n > lim ? `<button class="morebtn tap" data-a="more" data-v="${k}">${U.more[k] ? 'Show less' : `See all ${n}`}<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" style="transform:rotate(${U.more[k] ? 180 : 0}deg)"><path d="M6 9l6 6 6-6"/></svg></button>` : '';
+function nBadge() {
+  const b = $('#nbadge'); if (!b) return; const n = (D.notifs || []).filter(x => !x.read_at).length;
+  b.hidden = !n; b.textContent = n > 9 ? '9+' : n; $('#bell')?.setAttribute('aria-label', n ? `Notifications, ${n} unread` : 'Notifications');
+}
+const NICON = { update: '📢', comment: '💬', pay: '💳', order: '👕', event: '🏆', call: '🏓', info: '🔔' };
+function inboxHTML() {
+  const L = D.notifs || [], un = L.filter(x => !x.read_at).length;
+  return `<h2>Notifications</h2><p>${un ? `${un} unread` : 'You’re all caught up.'}</p>
+  ${un ? `<button class="btn sm ghost tap nall" data-a="nAll">Mark all as read</button>` : ''}
+  <div class="nlist">${L.map(n => `<button class="nrow tap ${n.read_at ? '' : 'un'}" data-a="nOpen" data-v="${n.id}"><span class="nic">${NICON[n.kind] || NICON.info}</span><span class="ntx"><b>${esc(n.title)}</b>${n.body ? `<span>${esc(n.body)}</span>` : ''}<small>${ago(n.created_at)}</small></span>${n.read_at ? '' : '<i class="ndot"></i>'}</button>`).join('') || '<div class="nempty"><b>No notifications yet</b><span>New updates, comments, payments and court calls will show up here.</span></div>'}</div>`;
+}
+function openLink(link) {
+  if (!link) return;
+  if (link.startsWith('tab:')) { const t = link.slice(4); if (U.sheet) closeSheet(); if (TABS.includes(t) || t === 'me') { U.tab = t; render(true); window.scrollTo(0, 0); } return; }
+  if (link.startsWith('ann:') && !D.ann.some(a => a.id === +link.slice(4))) return toast('That update was removed', false);
+  if (U.tab !== 'home') { U.tab = 'home'; render(false); }
+  act.sheet(link);
+}
 function annCard(a) {
   const cs = (D.acom || []).filter(c => c.ann_id === a.id), last = cs[cs.length - 1], lp = last && byUser(last.user_id);
-  return `<div class="annc glass tap" role="button" tabindex="0" data-a="sheet" data-v="ann:${a.id}"><div class="anh">${annWho(a, 34)}${D.admin ? `<button class="x tap" aria-label="Delete update" data-a="delAnn" data-v="${a.id}">×</button>` : ''}</div>
+  return `<div class="annc glass tap ${a.pinned ? 'pinned' : ''}" role="button" tabindex="0" data-a="sheet" data-v="ann:${a.id}">${a.pinned ? `<span class="antag pin">${PIN2}Pinned</span>` : annFresh(a) ? '<span class="antag new">New</span>' : ''}<div class="anh">${annWho(a, 34)}${D.admin ? `<button class="x tap anpin ${a.pinned ? 'on' : ''}" aria-label="${a.pinned ? 'Unpin' : 'Pin to top'}" data-a="annPin" data-v="${a.id}">${PIN2}</button><button class="x tap" aria-label="Delete update" data-a="delAnn" data-v="${a.id}">×</button>` : ''}</div>
     <h3>${esc(a.title)}</h3>${a.body ? `<p>${esc(a.body)}</p>` : ''}
     <div class="anf">${heartBtn(a.id)}<span class="anc"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1.1-4.6A8 8 0 1 1 21 12z"/></svg>${cs.length ? `${cs.length} comment${cs.length === 1 ? '' : 's'}` : 'Comment'}</span>${last ? `<span class="anl"><b>${esc(lp ? lp.name.split(' ')[0] : 'Member')}:</b> ${esc(cPrev(last))}</span>` : ''}</div></div>`;
 }
 function annHTML() {
   const a = D.ann.find(x => x.id === U.sheet.id); if (!a) return '<h2>Update removed</h2><button class="btn wide ghost tap" data-a="close">Close</button>';
   const cs = (D.acom || []).filter(c => c.ann_id === a.id);
-  return `<div class="anh big">${annWho(a, 40)}</div><h2 class="anT">${esc(a.title)}</h2>${a.body ? `<p class="anB">${esc(a.body)}</p>` : ''}
+  return `<div class="anh big">${annWho(a, 40)}</div>${D.admin ? `<button class="btn sm ghost tap anpinb" data-a="annPin" data-v="${a.id}">${PIN2}${a.pinned ? 'Unpin' : 'Pin to top'}</button>` : ''}<h2 class="anT">${esc(a.title)}</h2>${a.body ? `<p class="anB">${esc(a.body)}</p>` : ''}
   <div class="anrx">${heartBtn(a.id)}<span id="likedBy">${likedBy(a.id)}</span></div>
   <div class="shead"><h2 style="font-size:15px">Comments</h2><span>${cs.length}</span></div>
   <div class="acl" id="acl">${cs.map(c => { const p = byUser(c.user_id); return `<div class="acm">${p ? av(p.id, 30) : '<span class="anclub" style="width:30px;height:30px"></span>'}<div class="acb"><div><b>${esc(p ? p.name : 'Member')}</b><span>${ago(c.created_at)}</span></div>${cBody(c)}</div>${c.user_id === D.user.id || D.admin ? `<button class="x tap" aria-label="Delete comment" data-a="annDelC" data-v="${c.id}">×</button>` : ''}</div>`; }).join('') || '<p class="sub" style="margin:2px 0 6px">No comments yet. Be the first.</p>'}</div>
@@ -736,26 +767,26 @@ function sessCard(x) {
     const mine = joined ? '<span class="pill ok">You’re in</span>' : c && c.status === 'pending' ? '<span class="pill">Spot held</span>'
       : x.fee > 0 && can && n + pend < x.cap ? `<button class="btn sm tap ubtn" data-a="sheet" data-v="mpay:${x.id}"><small>Pay</small>${peso(x.fee)}</button>` : n + pend >= x.cap ? '<span class="pill">Full</span>' : '';
     const tm = o => fmtDate(o, { hour: 'numeric', minute: '2-digit' });
-    return `<div class="item glass evc upc"><div class="ic evday"><small>${d.toLocaleString('en-PH', { month: 'short' })}</small><b>${d.getDate()}</b><small>${d.toLocaleString('en-PH', { weekday: 'short' })}</small></div>
+    return `<div class="item glass evc upc"><div class="ic evday"><small>${fmtDate(d, { month: 'short' })}</small><b>${mnl(d).d}</b><small>${fmtDate(d, { weekday: 'short' })}</small></div>
       <div class="tx"><i class="stag">Open play</i><b>${esc(x.title)}</b><span class="utm"><svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>${tm(x.starts_at)}${x.ends_at ? ' – ' + tm(x.ends_at) : ''}</span>${x.venue ? `<span>${locLink(x.venue)}</span>` : ''}<span><button class="lnk tap" data-a="sheet" data-v="roster:${x.id}">${n}/${x.cap} joined · Players ›</button></span></div>
       <div class="uright">${mine || `<span class="pill ok">${x.fee ? peso(x.fee) : 'Free'}</span>`}</div>
       <div class="ua">${D.admin ? `<button class="btn sm ghost tap" data-a="sheet" data-v="newSession:${x.id}">Edit</button><button class="x tap" data-a="delSess" data-v="${x.id}" aria-label="Delete this open play">×</button>` : ''}</div></div>`; 
 }
 function evCard(e) {
-  const d = new Date(e.starts_on + 'T00:00:00'); return `<div class="item glass tap evc" role="button" tabindex="0" data-a="sheet" data-v="ev:${e.id}"><div class="ic evday"><small>${d.toLocaleString('en-PH', { month: 'short' })}</small><b>${d.getDate()}</b><small>${d.toLocaleString('en-PH', { weekday: 'short' })}</small></div><div class="tx"><i class="stag ev">Event</i><b>${esc(e.name)}</b>${e.start_time ? `<span class="utm">${CLOCK}${evTime(e)}</span>` : ''}${e.location ? `<span>${locLink(e.location)}</span>` : ''}${(() => { const r = myReg(e.id); return r ? `<span>${r.status === 'confirmed' ? '<i class="paid">✓ Registered</i>' : '<i class="pend">Registration pending</i>'}</span>` : D.admin && e.reg_type === 'none' ? '<span><i class="pend">Registration off · tap Edit to turn it on</i></span>' : ''; })()}</div>${!myReg(e.id) && e.reg_type !== 'none' && evOpen(e) && D.me ? `<div class="uright"><button class="btn sm tap ubtn" data-a="sheet" data-v="ev:${e.id}"><small>Register</small>${e.fee ? peso(regAmount(e)) : 'Free'}</button></div>` : `<div class="uright">${e.fee ? `<span class="pill ok">${peso(e.fee)}</span>` : ''}${ic(I.arrow).replace('<svg', '<svg class="chev" width="16" height="16"')}</div>`}${D.admin ? `<div class="ua"><button class="btn sm ghost tap" data-a="sheet" data-v="evEdit:${e.id}">Edit</button><button class="x tap" data-a="delEvent" data-v="${e.id}" aria-label="Delete this event">×</button></div>` : ''}</div>`;
+  const d = pht(e.starts_on); return `<div class="item glass tap evc" role="button" tabindex="0" data-a="sheet" data-v="ev:${e.id}"><div class="ic evday"><small>${fmtDate(d, { month: 'short' })}</small><b>${mnl(d).d}</b><small>${fmtDate(d, { weekday: 'short' })}</small></div><div class="tx"><i class="stag ev">Event</i><b>${esc(e.name)}</b>${e.start_time ? `<span class="utm">${CLOCK}${evTime(e)}</span>` : ''}${e.location ? `<span>${locLink(e.location)}</span>` : ''}${(() => { const r = myReg(e.id); return r ? `<span>${r.status === 'confirmed' ? '<i class="paid">✓ Registered</i>' : '<i class="pend">Registration pending</i>'}</span>` : D.admin && e.reg_type === 'none' ? '<span><i class="pend">Registration off · tap Edit to turn it on</i></span>' : ''; })()}</div>${!myReg(e.id) && e.reg_type !== 'none' && evOpen(e) && D.me ? `<div class="uright"><button class="btn sm tap ubtn" data-a="sheet" data-v="ev:${e.id}"><small>Register</small>${e.fee ? peso(regAmount(e)) : 'Free'}</button></div>` : `<div class="uright">${e.fee ? `<span class="pill ok">${peso(e.fee)}</span>` : ''}${ic(I.arrow).replace('<svg', '<svg class="chev" width="16" height="16"')}</div>`}${D.admin ? `<div class="ua"><button class="btn sm ghost tap" data-a="sheet" data-v="evEdit:${e.id}">Edit</button><button class="x tap" data-a="delEvent" data-v="${e.id}" aria-label="Delete this event">×</button></div>` : ''}</div>`;
 }
 function scheduleHTML() {
-  const ev = (D.events || []).map(e => ({ t: new Date(e.starts_on + 'T00:00:00').getTime(), k: 'event', h: () => evCard(e) }));
+  const ev = (D.events || []).map(e => ({ t: pht(e.starts_on).getTime(), k: 'event', h: () => evCard(e) }));
   const pl = (D.upcoming || []).map(x => ({ t: new Date(x.starts_at).getTime(), k: 'play', h: () => sessCard(x) }));
   const all = [...pl, ...ev].sort((a, b) => a.t - b.t);
   if (!all.length) return '';
   return `<div class="shead"><h2>Schedule</h2><span>${all.length} coming up</span></div><div id="sched">${schedList(all)}</div>`;
 }
 function schedList(all) {
-  if (!all) all = [...(D.upcoming || []).map(x => ({ t: new Date(x.starts_at).getTime(), k: 'play', h: () => sessCard(x) })), ...(D.events || []).map(e => ({ t: new Date(e.starts_on + 'T00:00:00').getTime(), k: 'event', h: () => evCard(e) }))].sort((a, b) => a.t - b.t);
+  if (!all) all = [...(D.upcoming || []).map(x => ({ t: new Date(x.starts_at).getTime(), k: 'play', h: () => sessCard(x) })), ...(D.events || []).map(e => ({ t: pht(e.starts_on).getTime(), k: 'event', h: () => evCard(e) }))].sort((a, b) => a.t - b.t);
   const f = U.sched || 'all', L = all.filter(i => f === 'all' || i.k === f), n = k => all.filter(i => i.k === k).length;
   return `<div class="chips schips">${[['all', 'All', all.length], ['play', 'Open plays', n('play')], ['event', 'Events', n('event')]].map(([k, l, c]) => `<button aria-pressed="${f === k}" data-a="schedF" data-v="${k}">${l}${c ? ` <small>${c}</small>` : ''}</button>`).join('')}</div>
-  <div class="list">${L.map(i => i.h()).join('') || `<p class="sub" style="margin:6px 2px">${f === 'event' ? 'No events coming up.' : 'No other open plays scheduled.'}</p>`}</div>`;
+  <div class="list">${(U.more.sched ? L : L.slice(0, 4)).map(i => i.h()).join('') || `<p class="sub" style="margin:6px 2px">${f === 'event' ? 'No events coming up.' : 'No other open plays scheduled.'}</p>`}</div>${moreBtn('sched', L.length, 4)}`;
 }
 function manualPayCard(s) {
   const c = myClaimFor(s.id);
@@ -849,8 +880,8 @@ function sheetHTML() {
   }
   if (k === 'newSession') {
     const s = U.sheet.sid ? sessById(U.sheet.sid) : null, d = s ? new Date(s.starts_at) : new Date(), pad = n => String(n).padStart(2, '0');
-    const day = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`, t0 = s ? `${pad(d.getHours())}:${pad(d.getMinutes())}` : '18:00';
-    const e = s && s.ends_at ? new Date(s.ends_at) : null, t1 = e ? `${pad(e.getHours())}:${pad(e.getMinutes())}` : '22:00';
+    const day = mnl(d).ymd, t0 = s ? mnl(d).hm : '18:00';
+    const t1 = s && s.ends_at ? mnl(s.ends_at).hm : '22:00';
     return `<h2>${s ? 'Edit open play' : 'New open play'}</h2><p>${s ? 'Changes show on everyone’s phone right away.' : 'Players see it on Home as soon as you save.'}</p>
     <div class="form"><label>Title<input id="fTitle" type="text" maxlength="40" value="${esc(s ? s.title : 'Open play')}"></label>
      ${(locInit(s ? s.venue : D.club.venue, false), '')}<div class="fld">Location<div id="locPick">${locPickHTML()}</div></div>
@@ -877,6 +908,7 @@ function sheetHTML() {
   if (k === 'evAdmin') return evAdminHTML();
   if (k === 'newEvent') return evFormHTML();
   if (k === 'locs') return locsHTML();
+  if (k === 'inbox') return inboxHTML();
   if (k === 'ann') return annHTML();
   if (k === 'locEdit') return locEditHTML();
   return '';
@@ -955,6 +987,7 @@ function shell() {
   <header><span class="mk m-badge badge" role="img" aria-label="Inside Out badge"></span><span class="mk m-word word" role="img" aria-label="Inside Out Pickle Club"></span>
    <button class="thm glass tap rfb" data-a="refresh" aria-label="Refresh"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5"/></svg></button>
    <button class="thm glass tap" data-a="theme" aria-label="Switch light or dark mode"><svg class="moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${I.moon}</svg><svg class="sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg></button>
+   <button class="thm glass tap bell" id="bell" data-a="sheet" data-v="inbox" aria-label="Notifications"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10 21a2 2 0 0 0 4 0"/></svg><i class="nbadge" id="nbadge" hidden></i></button>
    <button class="hav tap" id="hav" data-a="tab" data-v="me" aria-label="Your profile"></button></header>
   <main id="view"></main>
   <nav class="tabs glass" aria-label="Sections"><span class="ind" id="ind"></span>
@@ -971,6 +1004,7 @@ function render(enter) {
   const ti = TABS.indexOf(U.tab), ind = $('#ind'); if (ind) { ind.style.setProperty('--ti', Math.max(0, ti)); ind.style.transform = ''; ind.style.opacity = ti < 0 ? 0 : 1; } v.dataset.tab = U.tab;
   if (chat) chat.badge();
   $('#hav').innerHTML = D.me ? av(D.me.id, 44) : '';
+  nBadge();
   let bn = $('#asm');
   if (D.realAdmin && U.asMember) { if (!bn) { bn = document.createElement('div'); bn.id = 'asm'; bn.className = 'asm glass'; document.body.append(bn); } bn.innerHTML = `<span><b>Member view</b></span><button class="btn sm tap" data-a="asMember">Back to admin</button>`; }
   else bn?.remove();
@@ -1497,7 +1531,7 @@ const act = {
     if (!kind) return err('Pick a type (polo shirt, T-shirt, shorts…) or type your own under Other.');
     if (!(price > 0)) return err('Enter a price.');
     if (!cuts.length || !sizes.length) return err('Add at least one cut and one size.');
-    const row = { kind, title, description: $('#pD').value.trim() || null, price, cuts, sizes, images: o.imgs, photo_shape: o.shape || D.preorders.find(y => y.id === o.id)?.photo_shape || '4/5', size_chart: o.chart, closes_at: cd ? new Date(cd + 'T23:59:00').toISOString() : null };
+    const row = { kind, title, description: $('#pD').value.trim() || null, price, cuts, sizes, images: o.imgs, photo_shape: o.shape || D.preorders.find(y => y.id === o.id)?.photo_shape || '4/5', size_chart: o.chart, closes_at: cd ? pht(cd, '23:59').toISOString() : null };
     const { error } = o.id ? await sb.from('preorders').update(row).eq('id', o.id) : await sb.from('preorders').insert(row);
     if (error) return err(error.message);
     await loadAll(); closeSheet(); toast(o.id ? 'Pre-order updated' : 'Pre-order posted', false);
@@ -1542,6 +1576,22 @@ const act = {
   dvAdd: v => { evDraft(); U.sheet.d.dv.push({ name: v, cap: 16 }); U.sheet.dvPick = false; dvRefresh(); if (!v) setTimeout(() => { const r = document.querySelectorAll('.dvrow .dvn'); r[r.length - 1]?.focus(); }, 0); },
   dvDel: v => { evDraft(); U.sheet.d.dv.splice(+v, 1); dvRefresh(); },
   dvStep: v => { evDraft(); const [i, k] = v.split(':').map(Number), x = U.sheet.d.dv[i]; const nc = Math.max(0, (parseInt(x.cap, 10) || 0) + k); x.cap = nc || ''; dvRefresh(); },
+  nOpen: async v => {
+    const n = (D.notifs || []).find(x => x.id === +v); if (!n) return;
+    if (!n.read_at) { n.read_at = new Date().toISOString(); nBadge(); sb.from('notifications').update({ read_at: n.read_at }).eq('id', n.id).then(() => {}); }
+    if (n.link) { stopPay(); U.sheet = null; $('#layer').innerHTML = ''; document.documentElement.classList.remove('lock'); openLink(n.link); } else sheetRerender();
+  },
+  nAll: async () => {
+    const t = new Date().toISOString(); (D.notifs || []).forEach(n => { if (!n.read_at) n.read_at = t; });
+    nBadge(); sheetRerender(); play('tick');
+    await sb.from('notifications').update({ read_at: t }).is('read_at', null);
+  },
+  annPin: async v => {
+    const a = D.ann.find(x => x.id === +v); if (!a) return;
+    const { error } = await sb.from('announcements').update({ pinned: !a.pinned }).eq('id', a.id); if (error) return toast(error.message, true);
+    play('tick'); await loadAll(); if (U.sheet?.k === 'ann') sheetRerender(); render(false); toast(a.pinned ? 'Unpinned' : 'Pinned to the top of Home', false);
+  },
+  more: v => { U.more[v] = !U.more[v]; play('tick'); if (v === 'sched') { const el = $('#sched'); if (el) { el.innerHTML = schedList(); return; } } render(false); },
   annHeart: async v => {
     const id = +v, mine = annHearts(id).some(h => h.user_id === D.user.id);
     const paint = () => { document.querySelectorAll(`[data-a=annHeart][data-v="${id}"]`).forEach(b => { b.outerHTML = heartBtn(id); }); const lb = $('#likedBy'); if (lb) lb.textContent = likedBy(id); };
@@ -1592,7 +1642,7 @@ const act = {
     const title = $('#fTitle').value.trim() || 'Open play', day = $('#fDay').value, t0 = $('#fT0').value, t1 = $('#fT1').value;
     const nc = Math.max(1, Math.min(6, parseInt($('#fCourts').value, 10) || 4)), fee = Math.max(0, parseInt($('#fFee').value, 10) || 0), cap = Math.max(1, parseInt($('#fCap').value, 10) || 32);
     if (!day || !t0) return err('Pick a date and start time.');
-    const starts = new Date(`${day}T${t0}`), ends = t1 ? new Date(`${day}T${t1}`) : null;
+    const starts = pht(day, t0); let ends = t1 ? pht(day, t1) : null; if (ends && ends <= starts) ends = new Date(ends.getTime() + 864e5);
     const sid = U.sheet.sid, ex = sid ? sessById(sid) : null;
     if (ex) {
       const isCur = D.session && sid === D.session.id;
@@ -1924,6 +1974,8 @@ function loginScreen(msg) {
 }
 function openFromUrl(u) {
   try {
+    const op = new URL(u, location.origin).searchParams.get('open');
+    if (op) { history.replaceState(null, '', '/'); (D.notifs || []).filter(n => n.link === op && !n.read_at).forEach(n => { n.read_at = new Date().toISOString(); sb.from('notifications').update({ read_at: n.read_at }).eq('id', n.id).then(() => {}); }); nBadge(); return openLink(op); }
     const cid = new URL(u, location.origin).searchParams.get('chat'); if (!cid || !chat) return;
     history.replaceState(null, '', '/');
     if (chat.isOpen()) chat.close();
@@ -1947,6 +1999,11 @@ async function boot(session) {
       if (!D.me || !(c.player_ids || []).includes(D.me.id)) return;
       play('success'); try { navigator.vibrate && navigator.vibrate([200, 100, 200]); } catch (_) {}
       callBanner(c.title, c.body);
+    });
+    ch.on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'notifications', filter: `user_id=eq.${D.user.id}` }, ({ new: n }) => {
+      if (!D.notifs || D.notifs.some(x => x.id === n.id)) return; D.notifs.unshift(n); nBadge(); play('ping');
+      const b = $('#bell'); if (b) { b.classList.remove('ring'); void b.offsetWidth; b.classList.add('ring'); }
+      if (U.sheet?.k === 'inbox') sheetRerender();
     });
     ch.subscribe();
     chat = createChat({ sb, D, U, P, av, esc, toast, $, RM, ic, I, render, openCrop });
