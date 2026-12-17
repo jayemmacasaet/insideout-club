@@ -635,3 +635,7 @@ html.lock,html.lock body{overflow:hidden;overscroll-behavior:none;height:100%}
 .set.lvls{flex-wrap:wrap}
 .set.lvls .chips{flex-basis:100%;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin:2px 0 6px}
 .set.lvls .chips button{padding:8px 4px;font-size:13px;white-space:nowrap}
+
+.sheet{overscroll-behavior:contain;-webkit-overflow-scrolling:touch;touch-action:pan-y}
+.scrim{overscroll-behavior:none;touch-action:none}
+.scrim .sheet{touch-action:pan-y}

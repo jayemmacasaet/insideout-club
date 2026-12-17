@@ -407,11 +407,13 @@ function memberRows() {
 function openSheet(o) {
   U.sheet = o;
   $('#layer').innerHTML = `<div class="scrim" data-a="scrim"><div class="sheet" role="dialog" aria-modal="true"><div class="grab"></div>${sheetHTML()}</div></div>`;
-  $('#layer input')?.focus();
+  document.documentElement.classList.add('lock');
+  // On phones and tablets, don't pop the keyboard up straight away
+  if (!matchMedia('(pointer: coarse)').matches) $('#layer input')?.focus();
 }
 function closeSheet() {
   const sh = $('.sheet'), sc = $('.scrim');
-  const done = () => { U.sheet = null; $('#layer').innerHTML = ''; update(false); };
+  const done = () => { U.sheet = null; $('#layer').innerHTML = ''; if (!$('#chatv')) document.documentElement.classList.remove('lock'); update(false); };
   if (!sh || RM) return done();
   sh.animate([{ transform: 'translateY(0)' }, { transform: 'translateY(100%)' }], { duration: 300, easing: 'cubic-bezier(.4,0,1,1)', fill: 'forwards' });
   sc.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 300, fill: 'forwards' }).onfinish = done;
@@ -804,7 +806,8 @@ async function refreshAll(showToast) {
     if (kb) { r.style.setProperty('--vvh', vv.height + 'px'); r.style.setProperty('--vvt', vv.offsetTop + 'px'); }
     else { r.style.removeProperty('--vvh'); r.style.removeProperty('--vvt'); }
   };
-  vv.addEventListener('resize', upd); vv.addEventListener('scroll', upd); upd();
+  // React only when the keyboard opens or closes (resize), not while scrolling, so nothing moves the wrong way
+  vv.addEventListener('resize', upd); upd();
   document.addEventListener('focusin', e => {
     const f = e.target; if (!f.matches || !f.matches('input,textarea') || !f.closest('.sheet')) return;
     setTimeout(() => { upd(); f.scrollIntoView({ block: 'center', behavior: RM ? 'auto' : 'smooth' }); }, 350);
