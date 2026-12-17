@@ -933,3 +933,5 @@ button.mlog{cursor:pointer}
 /* photo card: text block hugs the bottom-left, more photo above */
 .hero.photo{min-height:240px;justify-content:flex-end;padding:18px 88px 16px 18px}
 .hero.photo .play{right:16px;bottom:16px}
+/* bigger fee pill on event and coming-up cards */
+.evc > .pill{font-size:15px;font-weight:700;padding:6px 13px;letter-spacing:.01em}
