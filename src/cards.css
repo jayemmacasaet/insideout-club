@@ -89,3 +89,8 @@
 .ed.cov .wr i{flex:1;border-bottom:1px dotted color-mix(in srgb,var(--ink) 30%,transparent);transform:translateY(-2px)}
 .ed.cov .wr b{font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:55%;color:var(--hi)}
 .ed.cov.r45 .ehero{height:58%}.ed.cov.r45 .wl{margin-top:8px;gap:5px}.ed.cov.r45 .wr{font-size:8px}
+
+/* Room for letters that dip below the line (J, Q, g, y) */
+.ed .big .l:last-child{padding-bottom:.04em}
+.ed .big.desc .l:last-child{padding-bottom:.3em}
+.ed .big + .why,.ed .big + .sts{margin-top:4px}

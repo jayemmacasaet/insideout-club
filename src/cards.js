@@ -43,7 +43,7 @@ const foot = m => `<div class="ft"><span>${CLUB_HANDLE}</span><span>${[m.date, m
 const court = (m, dark) => m.court ? `<div class="ecourt">${img(pick(m.court, dark))}<i></i></div>` : '';
 const face = (p, bw) => p.photo ? img(pick(p.photo, bw)) : `<span class="ini">${esc(initials(p.name))}</span>`;
 const lines = t => { const s = String(t).toUpperCase(), w = s.split(/\s+/); return s.length <= 13 || w.length < 2 ? [s] : w.length >= 3 ? [w[0], w.slice(1).join(' ')] : w; };
-const big = t => `<h3 class="big">${lines(t).map(l => `<span class="l">${esc(l)}</span>`).join('')}</h3>`;
+const big = t => `<h3 class="big${/[JQ]/.test(lines(t).slice(-1)[0] || '') ? ' desc' : ''}">${lines(t).map(l => `<span class="l">${esc(l)}</span>`).join('')}</h3>`;
 const cls = (x, r, dark) => `ed ${x}${r === '45' ? ' r45' : ''}${dark ? ' dk' : ''}`;
 const handles = ps => { const h = ps.map(p => p.ig).filter(Boolean).map(x => '@' + String(x).replace(/^@/, '')); return h.length ? `<p class="hdl">${esc(h.join('  ·  '))}</p>` : ''; };
 

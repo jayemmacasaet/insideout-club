@@ -1107,7 +1107,7 @@ const act = {
   myCard: () => {
     const all = ratings(), s0 = all[D.me.id] || { g: 0, w: 0, r: D.me.rating0 ?? 3.2 };
     const why = D.me.rating0 == null ? 'Inside Out member' : lvlOf(s0.r) + ' player';
-    showStory(0, [{ k: 'member', label: 'Member card', who: D.me.name, ids: [D.me.id], session: null, a: { title: 'Member card', why, stats: [[String(s0.g), 'Games'], [String(s0.w), 'Wins'], [(+s0.r).toFixed(2), 'Rating']] } }]);
+    showStory(0, [{ k: 'member', label: 'Member card', who: D.me.name, ids: [D.me.id], session: null, a: { title: 'Member card', why, stats: [[String(s0.g), 'Games'], [s0.g ? Math.round(s0.w / s0.g * 100) + '%' : '–', 'Win rate'], [(+s0.r).toFixed(2), 'Rating']] } }]);
   },
   storyNav: v => showStory(+v),
   storyVar: (v, b) => { SV = v; const sv = b.closest('.svar'); sv.dataset.v = v === 'light' ? 'light' : 'dark'; sv.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x.dataset.v === v)); drawStory(); },
