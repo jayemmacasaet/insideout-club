@@ -7,7 +7,16 @@ export const setSfx = on => { try { localStorage.setItem(KEY, on ? 'on' : 'off')
 function ctx() {
   if (!ac) {
     const A = window.AudioContext || window.webkitAudioContext; if (!A) return null;
-    ac = new A(); master = ac.createGain(); master.gain.value = .55; master.connect(ac.destination);
+    ac = new A(); master = ac.createGain(); master.gain.value = .55;
+    // gentle low-pass + a soft, short room so sounds feel warm instead of beepy
+    const lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 6500; lp.Q.value = .5;
+    master.connect(lp); lp.connect(ac.destination);
+    try {
+      const len = Math.floor(ac.sampleRate * .9), ir = ac.createBuffer(2, len, ac.sampleRate);
+      for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3.2); }
+      const cv = ac.createConvolver(), wet = ac.createGain(); cv.buffer = ir; wet.gain.value = .16;
+      lp.connect(cv); cv.connect(wet); wet.connect(ac.destination);
+    } catch (e) { }
   }
   if (ac.state === 'suspended') ac.resume();
   return ac;
@@ -24,27 +33,33 @@ function tone(f, t0, dur, { type = 'sine', vol = .2, f2 = null, attack = .005 } 
   o.connect(g); g.connect(master); o.start(t0); o.stop(t0 + dur + .02);
 }
 
+// soft mallet voice: pure tone + a quick-fading overtone, like a tiny marimba / glass
+function mallet(f, t0, dur, vol = .08, f2 = null) {
+  tone(f, t0, dur, { vol, f2, attack: .004 });
+  tone(f * 4, t0, dur * .22, { vol: vol * .22, f2: f2 ? f2 * 4 : null, attack: .002 });
+  tone(f * 2, t0, dur * .45, { vol: vol * .18, attack: .003 });
+}
 const SOUNDS = {
-  // soft "pop" when refresh finishes
-  refresh: t => { tone(520, t, .09, { vol: .12, f2: 780 }); tone(1040, t + .05, .12, { vol: .06 }); },
-  // gentle tick (pull threshold, toggles)
-  tick: t => tone(1400, t, .04, { vol: .06, type: 'triangle' }),
-  // message sent: quick rising blip
-  send: t => tone(600, t, .12, { vol: .1, f2: 1200 }),
-  // message received: soft two notes
-  receive: t => { tone(880, t, .14, { vol: .09 }); tone(1175, t + .09, .2, { vol: .08 }); },
-  // success / payment done / awards: bright arpeggio
-  success: t => { [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => tone(f, t + i * .075, .35, { vol: .11, type: 'triangle' })); tone(2093, t + .3, .5, { vol: .03 }); },
-  // heart: bubbly pop that rises, with a sparkle
-  heart: t => { tone(520, t, .09, { vol: .11, f2: 880, type: 'triangle' }); tone(1320, t + .07, .16, { vol: .06 }); tone(1760, t + .12, .22, { vol: .035 }); },
+  // soft click for taps and toggles (like a phone keyboard, not a beep)
+  tick: t => { noise(t, .016, { vol: .07, freq: 2400, q: .9 }); tone(260, t, .035, { vol: .045, f2: 140, attack: .001 }); },
+  // refresh finished: two soft rising notes
+  refresh: t => { mallet(784, t, .22, .06); mallet(1175, t + .07, .3, .05); },
+  // message sent: airy swoosh + soft note
+  send: t => { noise(t, .09, { vol: .035, freq: 3200, q: .6, type: 'highpass' }); mallet(1318.5, t + .03, .22, .045); },
+  // message received: two gentle notes, falling
+  receive: t => { mallet(1174.7, t, .3, .055); mallet(880, t + .1, .4, .05); },
+  // success / payment / awards: warm major arpeggio that rings out
+  success: t => { [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => mallet(f, t + i * .07, i === 3 ? .7 : .35, .055)); },
+  // heart: bubbly little lift
+  heart: t => { mallet(987.8, t, .18, .055, 1174.7); mallet(1480, t + .07, .3, .035); },
   // un-heart: soft drop
-  unheart: t => tone(700, t, .08, { vol: .06, f2: 420, type: 'triangle' }),
-  // comment posted: whoosh up + bright two-note chime
-  comment: t => { tone(500, t, .1, { vol: .08, f2: 1100 }); tone(1046.5, t + .09, .18, { vol: .08, type: 'triangle' }); tone(1568, t + .16, .26, { vol: .06, type: 'triangle' }); },
+  unheart: t => mallet(659.3, t, .16, .035, 523.3),
+  // comment posted: two bright soft notes
+  comment: t => { noise(t, .07, { vol: .03, freq: 3000, q: .6, type: 'highpass' }); mallet(1046.5, t + .03, .25, .05); mallet(1568, t + .11, .4, .04); },
   // someone else commented while you're reading
-  ping: t => { tone(1175, t, .12, { vol: .07 }); tone(1568, t + .08, .18, { vol: .05 }); },
-  // error: low double buzz
-  error: t => { tone(220, t, .1, { vol: .1, type: 'square' }); tone(196, t + .12, .14, { vol: .08, type: 'square' }); },
+  ping: t => { mallet(1568, t, .3, .04); mallet(2093, t + .07, .35, .025); },
+  // error: low, soft "uh-uh" instead of a buzz
+  error: t => { mallet(392, t, .16, .07); mallet(311.1, t + .13, .25, .06); },
 };
 export function play(name) {
   if (!sfxOn()) return;
