@@ -135,7 +135,7 @@ export function fill(state, st) {
     let t = null;
     if (state.next.length) { t = state.next.shift(); take(state, [...t.a, ...t.b]); t = { a: t.a, b: t.b }; }
     else t = pickFour(state, st);
-    return t ? { ...t, streak: 0, t0: NOW() } : null;
+    return t ? { ...t, streak: 0, t0: null } : null;
   });
   return planNext(state, st);
 }
@@ -184,7 +184,7 @@ export function afterGame(state, ci, sa, sb, st) {
     if (streak < 3 && state.q.length >= 2) {
       state.q.push(...lose.map(id => ({ id, tag: 'L', since: NOW() })));
       const ch = state.q.slice(0, 2).map(e => e.id); take(state, ch);
-      state.courts[ci] = { a: win, b: ch, streak, t0: NOW() };
+      state.courts[ci] = { a: win, b: ch, streak, t0: null };
       return fill(state, st);
     }
   }

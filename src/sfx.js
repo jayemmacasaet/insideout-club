@@ -44,6 +44,8 @@ const SOUNDS = {
   tick: t => { noise(t, .016, { vol: .07, freq: 2400, q: .9 }); tone(260, t, .035, { vol: .045, f2: 140, attack: .001 }); },
   // refresh finished: two soft rising notes
   refresh: t => { mallet(784, t, .22, .06); mallet(1175, t + .07, .3, .05); },
+  // game started: two bright rising notes
+  start: t => { mallet(783.99, t, .2, .06); mallet(1174.7, t + .09, .45, .06); },
   // message sent: airy swoosh + soft note
   send: t => { noise(t, .09, { vol: .035, freq: 3200, q: .6, type: 'highpass' }); mallet(1318.5, t + .03, .22, .045); },
   // message received: two gentle notes, falling

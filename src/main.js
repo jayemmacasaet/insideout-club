@@ -230,6 +230,7 @@ function home() {
 }
 
 const clock = ms => { const t = Math.max(0, Math.floor(ms / 1000)), h = Math.floor(t / 3600), m = Math.floor(t / 60) % 60, x = t % 60; return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(x).padStart(2, '0'); };
+const PLAY = '<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l11-6.5a1 1 0 0 0 0-1.72l-11-6.5A1 1 0 0 0 8 5.5z"/></svg>';
 const CN = i => (String(D.session?.state?.cnames?.[i] ?? '').trim()) || 'Court ' + (i + 1);
 const since = iso => iso ? clock(Date.now() - Date.parse(iso)) : '';
 const BELL = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10 21a2 2 0 0 0 4 0"/></svg>';
@@ -254,12 +255,13 @@ function courts() {
     : `<button class="slot add tap" data-a="sheet" data-v="cslot:${ci}:${t}:${pos}"><span class="plus">+</span><span class="sltx"><b>Add player</b><small>Pick or auto-fill</small></span></button>`;
   const courtCard = (c, i) => {
     if (!c) return `<article class="court glass empty"><div class="hd"><h3 style="color:var(--ink)">${esc(CN(i))}</h3>${A && S.nc > 1 ? `<button class="cx tap" data-a="cDel" data-v="${i}" aria-label="Remove this court">×</button>` : ''}</div>Waiting for 4 players in the queue.</article>`;
-    const full = [...c.a, ...c.b].every(Boolean), ed = A && U.cedit === i;
-    return `<article class="court glass cc ${U.flash === i ? 'flash' : ''} ${ed ? 'editing' : ''}"><div class="hd"><h3>${esc(CN(i))}</h3><span class="ctime" data-t0="${c.t0 || ''}">${c.t0 ? since(c.t0) : 'Live'}</span>${S.mode === 'king' && c.streak ? `<span class="pill ok">${c.streak} win streak</span>` : ''}
+    const full = [...c.a, ...c.b].every(Boolean), ed = A && U.cedit === i, rdy = !c.t0;
+    return `<article class="court glass cc ${U.flash === i ? 'flash' : ''} ${ed ? 'editing' : ''} ${rdy ? 'ready' : ''}"><div class="hd"><h3>${esc(CN(i))}</h3>${rdy ? '<span class="pill rdy">Ready</span>' : `<span class="ctime" data-t0="${c.t0}">${since(c.t0)}</span>`}${S.mode === 'king' && c.streak ? `<span class="pill ok">${c.streak} win streak</span>` : ''}
       ${A ? `${ed ? '' : `<button class="cx tap" data-a="callCourt" data-v="${i}" aria-label="Call players to ${CN(i)}">${BELL}</button>`}<button class="cx tap ${ed ? 'on' : ''}" data-a="cEdit" data-v="${i}" aria-label="${ed ? 'Done editing' : 'Edit players'}">${ed ? '✓' : PEN}</button>${ed || S.nc < 2 ? '' : `<button class="cx tap" data-a="cDel" data-v="${i}" aria-label="Remove this court">×</button>`}` : ''}</div>
     ${ed ? `<label class="cnm"><span>Court name</span><input type="text" maxlength="24" placeholder="Court ${i + 1}" value="${esc(S.cnames?.[i] || '')}" data-c="cname" data-i="${i}" enterkeyhint="done"></label><div class="slots"><div class="sl t1"><span class="tl">Team 1</span>${c.a.map((id, p) => slot(i, 'a', p, id)).join('')}</div><div class="sl t2"><span class="tl">Team 2</span>${c.b.map((id, p) => slot(i, 'b', p, id)).join('')}</div></div>
       <div class="edbar">${full ? '' : `<button class="btn sm tap" data-a="cFill" data-v="${i}">Auto-fill open spots</button>`}<button class="btn sm ghost tap" data-a="cEdit" data-v="${i}">Done</button></div><button class="lnk tap cclr" data-a="cancelGame" data-v="${i}">Send all 4 back to the queue</button>`
-      : `${teamRow(c.a, 'c' + i, 1, A && full ? i + ':a' : '')}<div class="cvs"><span>vs</span></div>${teamRow(c.b, 'c' + i, 2, A && full ? i + ':b' : '')}${note(c)}
+      : `${teamRow(c.a, 'c' + i, 1, A && full && !rdy ? i + ':a' : '')}<div class="cvs"><span>vs</span></div>${teamRow(c.b, 'c' + i, 2, A && full && !rdy ? i + ':b' : '')}${note(c)}
+    ${rdy && full ? (A ? `<button class="btn wide tap startg" data-a="cStart" data-v="${i}">${PLAY} Start game</button><p class="rdyh">Timer starts when you tap Start. Use the pencil to swap players first.</p>` : `<div class="rnote rdyn"><b>▶</b>Head to the court. The game starts soon.</div>`) : ''}
     ${!full ? `<div class="rnote"><b>!</b>${A ? 'An open spot needs a player. Tap the pencil to add one.' : 'Waiting for one more player.'}</div>` : ''}`}</article>`;
   };
   const nextCard = (m, i) => `<article class="court glass cc nextc"><div class="hd"><h3>Up next ${i + 1}</h3>
@@ -271,6 +273,7 @@ function courts() {
     if (!me || !S.checked.includes(me)) return '';
     const ci = S.courts.findIndex(c => c && [...c.a, ...c.b].includes(me));
     if (ci >= 0) { const c = S.courts[ci], mine = c.a.includes(me) ? c.a : c.b, opp = c.a.includes(me) ? c.b : c.a, pt = mine.find(x => x && x !== me);
+      if (!c.t0) return `<div class="whr up"><div class="wi">🔔</div><div class="wtx"><b>You’re up on ${CN(ci)}!</b><span>Head to the court${pt ? ' with ' + esc(P(pt).name.split(' ')[0]) : ''}. The game starts soon.</span></div></div>`;
       return `<div class="whr on"><div class="wi">🏓</div><div class="wtx"><b>You’re on ${CN(ci)}</b><span>${pt ? 'With ' + esc(P(pt).name.split(' ')[0]) + ' · ' : ''}vs ${opp.filter(Boolean).map(x => esc(P(x).name.split(' ')[0])).join(' & ') || '…'}</span></div>${c.t0 ? `<span class="wclk" data-t0="${c.t0}">${since(c.t0)}</span>` : ''}</div>`; }
     const ni = next.findIndex(m => [...m.a, ...m.b].includes(me));
     if (ni >= 0) return `<div class="whr up"><div class="wi">🔔</div><div class="wtx"><b>You’re up next${ni ? ' (match ' + (ni + 1) + ')' : ''}</b><span>Get ready, you’ll play when a court frees up.</span></div></div>`;
@@ -291,6 +294,7 @@ function courts() {
   const liveHTML = `${where}${modeLine}
   <div class="shead"><h2>Courts</h2>${A && S.nc < 6 ? `<button class="btn sm ghost tap" data-a="nc" data-v="1">+ Add court</button>` : `<span>${S.nc} in use</span>`}</div>
   <div class="courts">${S.courts.map(courtCard).join('')}</div>
+  ${A ? (() => { const r = S.courts.filter(c => c && !c.t0 && [...c.a, ...c.b].every(Boolean)).length; return r > 1 ? `<button class="btn wide tap startg" data-a="cStartAll" style="margin-top:12px">${PLAY} Start all ${r} ready courts</button>` : ''; })() : ''}
   ${next.length || A ? `<div class="shead"><h2>Up next</h2>${A ? `<button class="btn sm ghost tap" data-a="rebuild" data-v="all">${REB} Refresh</button>` : `<span>Next on court</span>`}</div>
   <div class="courts">${next.length ? next.map(nextCard).join('') : '<p class="sub">Needs 4 more players waiting.</p>'}</div>` : ''}
   ${waitHTML}${queueHTML}`;
@@ -1558,6 +1562,14 @@ const act = {
   },
   callCourt: v => { const c = D.session.state.courts[+v]; if (c) sendCall([...c.a, ...c.b].filter(Boolean), `You’re up on ${CN(+v)}! 🏓`, 'Head to the court now.'); },
   callNext: v => { const m = (D.session.state.next || [])[+v]; if (m) sendCall([...m.a, ...m.b], 'Get ready, you’re up next', 'Your match starts when the next court frees up.'); },
+  cStart: async v => {
+    const i = +v; if (D.session.state.courts[i]?.t0) return;
+    if (await mutate(s => { const c = s.courts[i]; if (c && !c.t0) c.t0 = new Date().toISOString(); })) { play('start'); toast(`${CN(i)}: game on!`, false); }
+  },
+  cStartAll: async () => {
+    const t = new Date().toISOString();
+    if (await mutate(s => s.courts.forEach(c => { if (c && !c.t0 && [...c.a, ...c.b].every(Boolean)) c.t0 = t; }))) { play('start'); toast('All ready courts started', false); }
+  },
   cancelGame: async v => {
     const ci = +v; if (!confirm(`Cancel the game on ${CN(ci)}? The 4 players go back to the front of the queue.`)) return;
     if (await mutate(s => { const c = s.courts[ci]; if (!c) return; s.q.unshift(...[...c.a, ...c.b].filter(Boolean).map(id => ({ id, tag: '', since: new Date().toISOString() }))); s.courts[ci] = null; fill(s, ratings()); })) { toast('Game cancelled', false); update(false); }

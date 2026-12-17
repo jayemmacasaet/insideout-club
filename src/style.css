@@ -1222,3 +1222,10 @@ img.acmedia{object-fit:cover}
 .cnm input{font-size:16px;font-weight:600;letter-spacing:0;text-transform:none;padding:11px 14px;border-radius:14px;border:1px solid var(--hair);background:var(--field);color:var(--ink)}
 .cclr{display:block;margin:10px auto 0;font-size:12px;color:var(--mute)}
 .slot > span:not(.sltx){display:inline-grid;place-items:center}
+/* court "ready" state: preview the matchup, timer starts on Start */
+.pill.rdy{background:color-mix(in srgb,var(--acc) 22%,transparent);color:var(--acc);margin-left:auto;font-weight:800;letter-spacing:.06em;text-transform:uppercase;font-size:11px;padding:5px 10px;animation:bl 1.6s ease-in-out infinite}
+:root[data-mode=light] .pill.rdy{color:color-mix(in srgb,var(--acc) 55%,#1a2a00)}
+.court.ready{border:1.5px dashed color-mix(in srgb,var(--acc) 55%,transparent)}
+.startg{margin-top:12px;gap:8px;display:flex;align-items:center;justify-content:center}
+.rdyh{margin:8px 0 0;text-align:center;font-size:12px;color:var(--mute)}
+.rdyn b{background:var(--acc);color:var(--on)}
