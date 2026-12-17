@@ -853,3 +853,5 @@ button.mlog{cursor:pointer}
 .item .ic.evday{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;line-height:1}
 .item .ic.evday b{margin:0;line-height:.95}
 .item .ic.evday small{line-height:1}
+.hloc{position:relative;margin:4px 0 2px;font-size:14px}
+.hloc .loc{font-weight:600}.hloc .loc span{text-decoration:none}

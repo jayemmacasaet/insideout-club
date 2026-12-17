@@ -170,7 +170,7 @@ function home() {
   let hero;
   if (live()) {
     const S = s.state, n = S.checked.length;
-    hero = `<section class="hero glass">${courtArt}${isToday(s.starts_at) ? '<span class="mk m-ton script" role="img" aria-label="Tonight"></span>' : `<span class="hnext">Next · ${fmtDate(s.starts_at, { weekday: 'long', month: 'short', day: 'numeric' })}</span>`}<h2>${esc(s.title)}</h2><div class="meta">${S.nc} court${S.nc === 1 ? '' : 's'} · ${MODES[S.mode][0]} games</div>
+    hero = `<section class="hero glass">${courtArt}${isToday(s.starts_at) ? '<span class="mk m-ton script" role="img" aria-label="Tonight"></span>' : `<span class="hnext">Next · ${fmtDate(s.starts_at, { weekday: 'long', month: 'short', day: 'numeric' })}</span>`}<h2>${esc(s.title)}</h2>${s.venue ? `<div class="hloc">${locLink(s.venue)}</div>` : ''}<div class="meta">${S.nc} court${S.nc === 1 ? '' : 's'} · ${MODES[S.mode][0]} games</div>
     <button class="play tap" aria-label="See courts" data-a="tab" data-v="courts">${ic(I.arrow).replace('<svg', '<svg width="24" height="24"')}</button></section>
     <div class="grid2">
      <div class="tile glass tap" data-a="sheet" data-v="roster:${s.id}" role="button" aria-label="See who joined"><div class="lab">${ic(I.users)}Slots filled<span class="see">See all ›</span></div><b>${cnt(n)}<small> / ${s.cap}</small></b><div class="pbar"><i style="width:${Math.min(100, n / s.cap * 100)}%"></i></div></div>
@@ -191,7 +191,7 @@ function home() {
     <div class="tx"><b>${esc(P(c.player_id).name)}</b><span>${peso(c.amount)} · ${payName(c.method)} · ${fmtDate(c.created_at, { hour: 'numeric', minute: '2-digit' })}${c.session_id !== D.session?.id && sessById(c.session_id) ? ` · for ${fmtDate(sessById(c.session_id).starts_at, { month: 'short', day: 'numeric' })}` : ''}</span><span class="ref">Ref ${esc(c.ref)}</span></div>
     <div class="cbtns"><button class="btn sm tap" data-a="claimOk" data-v="${c.id}">Confirm</button><button class="btn sm ghost tap" data-a="sheet" data-v="reject:${c.id}">Reject</button></div></div>`).join('')}</div>` : '';
   return `<h1 class="title">Let’s <span class="ser">Play</span></h1>
-  <p class="sub">${live() ? sessWhen(s) : 'Inside Out Pickle Club'}</p>${live() && s.venue ? `<p class="sub locl">${locLink(s.venue)}</p>` : ''}
+  <p class="sub">${live() ? sessWhen(s) : 'Inside Out Pickle Club'}</p>
   <div class="cols"><div class="c1">${hero}
   ${D.admin ? `<div class="createrow"><button class="btn create tap" data-a="sheet" data-v="create"><span class="plus">+</span>Create</button>${live() ? `<button class="btn ghost tap" data-a="sheet" data-v="newSession:${s.id}">Edit open play</button>` : ''}</div>` : ''}
   ${preorderCards()}
