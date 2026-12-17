@@ -607,3 +607,19 @@ html.lock,html.lock body{overflow:hidden;overscroll-behavior:none;height:100%}
 
 @media (min-width:760px){ .chrow.on{outline:2px solid var(--acc);outline-offset:-2px} html.lock,html.lock body{overflow:auto;height:auto} }
 @media (min-width:760px){ .chatv{top:77px;height:calc(100% - 77px)} html.kb .chatv{top:var(--vvt,77px);height:var(--vvh,calc(100% - 77px))} }
+/* wide screens: full-width top bar, navigation stays at the bottom (overrides the side rail) */
+@media (min-width:760px){
+  #app{padding:0 0 120px}
+  header{padding:14px 32px}
+  nav.tabs{grid-template-columns:repeat(5,1fr)!important;grid-auto-rows:auto;left:50%;top:auto;bottom:calc(18px + env(safe-area-inset-bottom));transform:translateX(-50%);width:460px;max-width:calc(100% - 36px);border-radius:99px;padding:6px}
+  nav.tabs .ind{left:6px;right:auto;top:6px;bottom:6px;width:calc((100% - 12px)/5);height:auto;border-radius:99px;transform:translateX(calc(var(--ti,0)*100%))}
+  nav.tabs button{height:56px;border-radius:99px}
+  nav.tabs button .nb{left:calc(50% + 6px);top:4px}
+  main[data-tab=chat]{margin:0;max-width:420px;padding:28px 24px 120px 32px}
+  .chatv{left:420px;top:77px;bottom:96px;height:auto;border-bottom:1px solid var(--hair);border-radius:0 0 0 24px}
+  html.kb .chatv{top:var(--vvt,77px);bottom:auto;height:var(--vvh,auto)}
+}
+@media (min-width:760px) and (max-width:1023px){
+  main[data-tab=chat]{max-width:340px}
+  .chatv{left:340px}
+}
