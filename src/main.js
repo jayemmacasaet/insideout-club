@@ -140,7 +140,7 @@ function ratings() { const st = replay(D.players, D.games); st.__hist = history(
 function fmtDate(iso, opt) { return new Date(iso).toLocaleString('en-PH', opt); }
 const mapUrl = v => 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(v);
 const PIN = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>';
-const locLink = v => v ? `<a class="loc tap" href="${mapUrl(v)}" target="_blank" rel="noopener">${PIN}<span>${esc(v)}</span></a>` : '';
+const locLink = v => v ? `<a class="loc tap" href="${mapUrl(v)}" target="_blank" rel="noopener" onclick="event.stopPropagation()">${PIN}<span>${esc(v)}</span></a>` : '';
 function sessWhen(s) {
   const d = fmtDate(s.starts_at, { weekday: 'short', month: 'short', day: 'numeric' });
   const t = fmtDate(s.starts_at, { hour: 'numeric', minute: '2-digit' });
@@ -194,7 +194,7 @@ function home() {
   </div><div class="c2"><div class="shead"><h2>Updates</h2></div>
   <div class="list">${D.ann.length ? D.ann.map((a, i) => `<div class="item glass"><div class="ic">${ic([I.bell, I.shirt, I.trophy][i % 3])}</div><div class="tx"><b>${esc(a.title)}</b><span>${fmtDate(a.created_at, { month: 'short', day: 'numeric' })}${a.body ? ' · ' + esc(a.body) : ''}</span></div>${D.admin ? `<button class="x tap" aria-label="Delete update" data-a="delAnn" data-v="${a.id}">×</button>` : ''}</div>`).join('') : '<p class="sub">No updates yet.</p>'}</div>
   <div class="shead"><h2>Upcoming events</h2></div>
-  <div class="list">${D.events.length ? D.events.map(e => { const d = new Date(e.starts_on + 'T00:00:00'); return `<div class="item glass"><div class="ic"><b>${d.getDate()}</b><small>${d.toLocaleString('en-PH', { month: 'short' })}</small></div><div class="tx"><b>${esc(e.name)}</b>${e.info ? `<span>${esc(e.info)}</span>` : ''}${e.location ? `<span>${locLink(e.location)}</span>` : ''}</div>${e.fee ? `<span class="pill ok">${peso(e.fee)}</span>` : ''}${D.admin ? `<button class="x tap" aria-label="Delete event" data-a="delEvent" data-v="${e.id}">×</button>` : ''}</div>`; }).join('') : '<p class="sub">No events yet.</p>'}</div></div></div>`;
+  <div class="list">${D.events.length ? D.events.map(e => { const d = new Date(e.starts_on + 'T00:00:00'); return `<div class="item glass tap evc" role="button" tabindex="0" data-a="sheet" data-v="ev:${e.id}"><div class="ic"><b>${d.getDate()}</b><small>${d.toLocaleString('en-PH', { month: 'short' })}</small></div><div class="tx"><b>${esc(e.name)}</b>${e.info ? `<span>${esc(e.info)}</span>` : ''}${e.location ? `<span>${locLink(e.location)}</span>` : ''}</div>${e.fee ? `<span class="pill ok">${peso(e.fee)}</span>` : ''}${ic(I.arrow).replace('<svg', '<svg class="chev" width="16" height="16"')}</div>`; }).join('') : '<p class="sub">No events yet.</p>'}</div></div></div>`;
 }
 
 const clock = ms => { const t = Math.max(0, Math.floor(ms / 1000)), h = Math.floor(t / 3600), m = Math.floor(t / 60) % 60, x = t % 60; return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(x).padStart(2, '0'); };
@@ -673,7 +673,16 @@ function sheetHTML() {
     <div class="list" id="mList">${memberRows()}</div>
     <button class="btn wide ghost tap" data-a="close">Done</button>`;
   if (k === 'newAnn') return `<h2>Post an update</h2><p>Everyone sees it on Home.</p><div class="form"><label>Headline<input id="fT" type="text" maxlength="80"></label><label>Details<textarea id="fB" rows="3" maxlength="300"></textarea></label></div><p class="err" id="err"></p><button class="btn wide tap" data-a="saveAnn">Post</button><button class="btn wide ghost tap" data-a="close">Cancel</button>`;
-  if (k === 'newEvent') return `<h2>Add an event</h2><p>Shows under Upcoming events.</p><div class="form"><label>Name<input id="fN" type="text" maxlength="60"></label><label>Details<input id="fI" type="text" maxlength="120"></label><label>Location (optional)<input id="fL" type="text" maxlength="80" placeholder="e.g. Court One, Digos City"></label><div class="row2"><label>Date<input id="fD" type="date"></label><label>Fee (₱)<input id="fF" type="number" min="0" value="0"></label></div></div><p class="err" id="err"></p><button class="btn wide tap" data-a="saveEvent">Add event</button><button class="btn wide ghost tap" data-a="close">Cancel</button>`;
+  if (k === 'ev') {
+    const e = D.events.find(x => x.id === U.sheet.id); if (!e) return '<h2>Event not found</h2>';
+    const d = new Date(e.starts_on + 'T00:00:00');
+    return `<h2>${esc(e.name)}</h2><p>${d.toLocaleDateString('en-PH', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}</p>
+    <div class="evd glass">${e.location ? `<div class="r">${locLink(e.location)}</div>` : ''}<div class="r"><span>Fee</span><b>${e.fee ? peso(e.fee) : 'Free'}</b></div></div>
+    ${e.info ? `<p class="podesc">${esc(e.info)}</p>` : ''}
+    ${D.admin ? `<div class="row2" style="margin-top:14px"><button class="btn ghost tap" data-a="sheet" data-v="evEdit:${e.id}">Edit</button><button class="btn ghost danger tap" data-a="delEvent" data-v="${e.id}">Delete</button></div>` : ''}`;
+  }
+  if (k === 'newEvent') { const e = U.sheet.id ? D.events.find(x => x.id === U.sheet.id) : null;
+    return `<h2>${e ? 'Edit event' : 'Add an event'}</h2><p>Shows under Upcoming events.</p><div class="form"><label>Name<input id="fN" type="text" maxlength="60" value="${esc(e?.name || '')}"></label><label>Details (optional)<textarea id="fI" maxlength="600" rows="3">${esc(e?.info || '')}</textarea></label><label>Location (optional)<input id="fL" type="text" maxlength="80" placeholder="e.g. Court One, Digos City" value="${esc(e?.location || '')}"></label><div class="row2"><label>Date<input id="fD" type="date" value="${e?.starts_on || ''}"></label><label>Fee (₱)<input id="fF" type="number" min="0" value="${e?.fee ?? 0}"></label></div></div><p class="err" id="err"></p><button class="btn wide tap" data-a="saveEvent">${e ? 'Save changes' : 'Add event'}</button><button class="btn wide ghost tap" data-a="close">Cancel</button>`; }
   return '';
 }
 function memberRows() {
@@ -1001,6 +1010,8 @@ const act = {
     if (v.startsWith('poAdmin:')) return openSheet({ k: 'poAdmin', id: v.slice(8) });
     if (v.startsWith('poEdit:')) { const x = D.preorders.find(y => y.id === v.slice(7)); return openSheet({ k: 'poNew', id: x.id, imgs: [...x.images], chart: x.size_chart }); }
     if (v === 'poNew') return openSheet({ k: 'poNew', imgs: [], chart: null });
+    if (v.startsWith('ev:')) return openSheet({ k: 'ev', id: +v.slice(3) });
+    if (v.startsWith('evEdit:')) return openSheet({ k: 'newEvent', id: +v.slice(7) });
     if (v.startsWith('roster:')) { U.rq = ''; return openSheet({ k: 'roster', sid: v.slice(7) }); }
     if (v.startsWith('mpay:')) return openSheet({ k: 'mpay', sid: v.slice(5) });
     if (v.startsWith('newSession:')) return openSheet({ k: 'newSession', sid: v.slice(11) });
@@ -1265,8 +1276,8 @@ const act = {
   },
   saveAnn: async () => { const t = $('#fT').value.trim(); if (!t) return err('Add a headline.'); const { error } = await sb.from('announcements').insert({ title: t, body: $('#fB').value.trim() || null }); if (error) return err(error.message); await loadAll(); closeSheet(); toast('Update posted'); },
   delAnn: async v => { const { error } = await sb.from('announcements').delete().eq('id', +v); if (error) return toast(error.message); await loadAll(); update(false); },
-  saveEvent: async () => { const n = $('#fN').value.trim(), d = $('#fD').value; if (!n || !d) return err('Add a name and date.'); const { error } = await sb.from('events').insert({ name: n, info: $('#fI').value.trim() || null, location: ($('#fL')?.value || '').trim() || null, starts_on: d, fee: Math.max(0, parseInt($('#fF').value, 10) || 0) }); if (error) return err(error.message); await loadAll(); closeSheet(); toast('Event added'); },
-  delEvent: async v => { const { error } = await sb.from('events').delete().eq('id', +v); if (error) return toast(error.message); await loadAll(); update(false); },
+  saveEvent: async () => { const n = $('#fN').value.trim(), d = $('#fD').value; if (!n || !d) return err('Add a name and date.'); const row = { name: n, info: $('#fI').value.trim() || null, location: ($('#fL')?.value || '').trim() || null, starts_on: d, fee: Math.max(0, parseInt($('#fF').value, 10) || 0) }; const { error } = U.sheet.id ? await sb.from('events').update(row).eq('id', U.sheet.id) : await sb.from('events').insert(row); if (error) return err(error.message); await loadAll(); closeSheet(); toast('Event added'); },
+  delEvent: async v => { const e = D.events.find(x => x.id === +v); if (!confirm(`Delete “${e ? e.name : 'this event'}”?`)) return; if (U.sheet) closeSheet(); const { error } = await sb.from('events').delete().eq('id', +v); if (error) return toast(error.message); await loadAll(); update(false); },
   // profile
   toggleAdmin: async v => {
     const p = D.players.find(x => x.user_id === v), on = D.admins.includes(v);

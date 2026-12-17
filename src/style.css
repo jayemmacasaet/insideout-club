@@ -818,3 +818,8 @@ button.mlog{cursor:pointer}
 .form label small{font-weight:500;color:var(--mute)}
 .chips.kinds{flex-wrap:wrap;margin-top:6px}
 .set.lvls .chips button{white-space:nowrap;padding-left:4px;padding-right:4px}
+.evc{cursor:pointer}.evc .chev{color:var(--mute);flex:none}
+.evd{border-radius:16px;padding:4px 14px;margin:4px 0 10px}
+.evd .r{display:flex;justify-content:space-between;align-items:center;padding:10px 0;border-top:1px solid var(--hair)}
+.evd .r:first-child{border-top:0}.evd .r span{color:var(--mute)}
+.form textarea{font:inherit;font-size:16px;padding:12px 14px;border-radius:14px;border:1px solid var(--hair);background:var(--field);color:var(--ink);resize:vertical}
