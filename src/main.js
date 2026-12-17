@@ -366,7 +366,7 @@ function me() {
    <div class="set"><span class="ic">${ic(I.trophy)}</span><label for="dupr">DUPR ID<small>Optional, for rated play later</small></label><input id="dupr" type="text" maxlength="12" placeholder="e.g. 4KX92M" value="${esc(p.dupr_id || '')}" data-c="dupr"></div>
   </div>
   <div class="shead"><h2>Preferences</h2></div><div class="settings glass">
-   <div class="set"><span class="ic">${ic(I.moon)}</span><label>Appearance</label><div class="chips"><button aria-pressed="${!dark}" data-a="themeSet" data-v="light">Light</button><button aria-pressed="${dark}" data-a="themeSet" data-v="dark">Dark</button></div></div>
+   <div class="set"><span class="ic">${ic(I.moon)}</span><label>Appearance<small>${modePref() === 'system' ? 'Matches your phone’s setting' : modePref() === 'dark' ? 'Always dark' : 'Always light'}</small></label><div class="chips">${[['light', 'Light'], ['dark', 'Dark'], ['system', 'System']].map(([k, l]) => `<button aria-pressed="${modePref() === k}" data-a="themeSet" data-v="${k}">${l}</button>`).join('')}</div></div>
    <div class="set"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5L6 9H3v6h3l5 4zM15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg></span><label>Sounds<small>Subtle effects for refresh, messages and wins</small></label><div class="chips"><button aria-pressed="${sfxOn()}" data-a="sfxSet" data-v="on">On</button><button aria-pressed="${!sfxOn()}" data-a="sfxSet" data-v="off">Off</button></div></div>
    <div class="set"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10 21a2 2 0 0 0 4 0"/></svg></span><label>Notifications<small id="nsub">${notifSub()}</small></label><div class="chips" id="nchips">${notifChips()}</div></div>
   </div>
@@ -1017,7 +1017,6 @@ function shell() {
   $('#root').innerHTML = `<div id="app">
   <header><span class="mk m-badge badge" role="img" aria-label="Inside Out badge"></span><span class="mk m-word word" role="img" aria-label="Inside Out Pickle Club"></span>
    <button class="thm glass tap rfb" data-a="refresh" aria-label="Refresh"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5"/></svg></button>
-   <button class="thm glass tap" data-a="theme" aria-label="Switch light or dark mode"><svg class="moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${I.moon}</svg><svg class="sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg></button>
    <button class="thm glass tap bell" id="bell" data-a="sheet" data-v="inbox" aria-label="Notifications"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10 21a2 2 0 0 0 4 0"/></svg><i class="nbadge" id="nbadge" hidden></i></button>
    <button class="hav tap" id="hav" data-a="tab" data-v="me" aria-label="Your profile"></button></header>
   <main id="view"></main>
@@ -1213,7 +1212,12 @@ async function saveCrop() {
   URL.revokeObjectURL(c.u); CR = null;
   await loadAll(); closeSheet(); toast('Photo updated');
 }
-function applyMode(m) { document.documentElement.dataset.mode = m; try { localStorage.setItem('iopc-mode', m); } catch (e) { } }
+// Appearance: 'light', 'dark' or 'system' (follows the phone)
+const DARKQ = matchMedia('(prefers-color-scheme: dark)');
+const modePref = () => { try { return localStorage.getItem('iopc-mode') || 'system'; } catch (e) { return 'system'; } };
+const resolveMode = p => p === 'system' ? (DARKQ.matches ? 'dark' : 'light') : p;
+function applyMode(m) { try { localStorage.setItem('iopc-mode', m); } catch (e) { } document.documentElement.dataset.mode = resolveMode(m); }
+DARKQ.addEventListener?.('change', () => { if (modePref() === 'system') { document.documentElement.dataset.mode = resolveMode('system'); if (U.tab === 'me') render(false); } });
 
 function payLeft() { const ms = Math.max(0, new Date(U.sheet?.exp || 0) - Date.now()); return `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}`; }
 // Take a player fully out of a session's state (court spot gets the next person waiting)
@@ -1338,8 +1342,8 @@ const act = {
   },
   refresh: async (v, b) => { if (!RM) b.animate([{ transform: 'rotate(0)' }, { transform: 'rotate(360deg)' }], { duration: 700, easing: 'cubic-bezier(.4,0,.2,1)' }); await refreshAll(true); },
   theme: (v, b) => {
-    const next = document.documentElement.dataset.mode === 'dark' ? 'light' : 'dark';
-    if (RM || !document.startViewTransition) return applyMode(next);
+    const next = v || (document.documentElement.dataset.mode === 'dark' ? 'light' : 'dark');
+    if (resolveMode(next) === (document.documentElement.dataset.mode || 'light') || RM || !document.startViewTransition) return applyMode(next);
     const r = b.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2, R = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y)), h = document.documentElement;
     h.classList.add('vt-mode');
     try {
@@ -1356,7 +1360,7 @@ const act = {
     } else { try { await disablePush(sb); } catch (e) { } U.pushOn = false; toast('Notifications are off'); }
     render(false);
   },
-  themeSet: (v, b) => { if ((document.documentElement.dataset.mode || 'light') === v) return; act.theme(v, b); setTimeout(() => render(false), 700); },
+  themeSet: (v, b) => { if (modePref() === v) return; const same = resolveMode(v) === (document.documentElement.dataset.mode || 'light'); act.theme(v, b); setTimeout(() => render(false), same ? 0 : 700); },
   stab: v => { if (U.stab === v) return; U.stab = v; render(true); },
   sheet: v => {
     if (v.startsWith('po:')) return openSheet({ k: 'po', id: v.slice(3), step: 'view' });

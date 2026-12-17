@@ -1119,3 +1119,5 @@ img.acmedia{object-fit:cover}
 .pogrid .pobuy + .poconf{margin-top:-2px}
 .prow.flash{animation:pflash 1.8s ease 2}
 @keyframes pflash{0%,100%{box-shadow:0 0 0 0 transparent}30%{box-shadow:0 0 0 3px #f5a524,0 0 24px rgba(245,165,36,.55)}}
+.thm.bell{margin-left:auto}
+@media (hover:hover) and (pointer:fine){ .rfb + .thm.bell{margin-left:8px} }
