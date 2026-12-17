@@ -51,34 +51,44 @@ try { const t = new URLSearchParams(location.search).get('tab'); if (['home', 'c
 const P = id => D.pm[id] || { id, name: 'Player', rating0: null };
 const sessGames = () => D.session ? D.games.filter(g => g.session_id === D.session.id) : [];
 const live = () => D.session && D.session.status === 'open';
+const sessById = id => (D.open || []).find(x => x.id === id) || (D.session && D.session.id === id ? D.session : null);
+const myClaimFor = sid => (D.allClaims || []).filter(c => c.session_id === sid && c.user_id === D.user.id).pop() || null;
+// Awards use tonight's session once it has games; until then, the last closed session
+const aSess = () => (D.session && D.games.some(g => g.session_id === D.session.id)) ? D.session : (D.lastClosed || D.session);
+const aGames = () => { const x = aSess(); return x ? D.games.filter(g => g.session_id === x.id) : []; };
+const isToday = iso => new Date(iso).toDateString() === new Date().toDateString();
 
 async function loadAll() {
   const today = new Date(); const ymd = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
-  const [pl, se, ga, an, ev, ad, cs] = await Promise.all([
+  const [pl, se, ga, an, ev, ad, cs, sc] = await Promise.all([
     sb.from('players').select('*').order('name'),
-    sb.from('sessions').select('*').order('starts_at', { ascending: false }).limit(1),
+    sb.from('sessions').select('*').eq('status', 'open').order('starts_at'),
     sb.from('games').select('*').order('created_at'),
     sb.from('announcements').select('*').order('created_at', { ascending: false }).limit(8),
     sb.from('events').select('*').gte('starts_on', ymd).order('starts_on').limit(8),
     sb.rpc('is_admin'),
-    sb.from('club_settings').select('*')
+    sb.from('club_settings').select('*'),
+    sb.from('sessions').select('*').eq('status', 'closed').order('starts_at', { ascending: false }).limit(1)
   ]);
   const err = [pl, se, ga, an, ev].find(x => x.error);
   if (err) throw err.error;
   D.players = pl.data; D.pm = Object.fromEntries(pl.data.map(p => [p.id, p]));
-  D.session = se.data[0] || null; D.games = ga.data; D.ann = an.data; D.events = ev.data; D.admin = !!ad.data;
+  D.open = se.data || []; D.lastClosed = (sc.data || [])[0] || null;
+  D.session = D.open[0] || D.lastClosed; D.upcoming = D.open.slice(1); D.games = ga.data; D.ann = an.data; D.events = ev.data; D.admin = !!ad.data;
   D.me = D.players.find(p => p.user_id === D.user.id) || null;
   D.club = Object.fromEntries((cs.data || []).map(r => [r.key, r.value]));
-  D.paid = new Set(); D.claims = []; D.myClaim = null; D.proofUrl = {};
+  D.paid = new Set(); D.claims = []; D.allClaims = []; D.myClaim = null; D.proofUrl = {};
   if (D.session) {
+    const ids = D.open.length ? D.open.map(x => x.id) : [D.session.id];
     const [pd, cl] = await Promise.all([
       sb.from('payments').select('player_id').eq('session_id', D.session.id).eq('status', 'paid'),
-      sb.from('pay_claims').select('*').eq('session_id', D.session.id).order('created_at')]);
+      sb.from('pay_claims').select('*').in('session_id', ids).order('created_at')]);
     (pd.data || []).forEach(r => D.paid.add(r.player_id));
-    D.claims = cl.data || [];
+    D.allClaims = cl.data || [];
+    D.claims = D.allClaims.filter(c => c.session_id === D.session.id);
     (D.claims).filter(c => c.status === 'confirmed').forEach(c => D.paid.add(c.player_id));
-    D.myClaim = D.claims.filter(c => c.user_id === D.user.id).pop() || null;
-    const pend = D.claims.filter(c => c.status === 'pending' && c.proof_path);
+    D.myClaim = myClaimFor(D.session.id);
+    const pend = D.allClaims.filter(c => c.status === 'pending' && c.proof_path);
     if (D.admin && pend.length) {
       const { data: su } = await sb.storage.from('proofs').createSignedUrls(pend.map(c => c.proof_path), 3600);
       (su || []).forEach((x, i) => { if (x.signedUrl) D.proofUrl[pend[i].id] = x.signedUrl; });
@@ -141,7 +151,7 @@ function home() {
   let hero;
   if (live()) {
     const S = s.state, n = S.checked.length;
-    hero = `<section class="hero glass">${courtArt}<span class="mk m-ton script" role="img" aria-label="Tonight"></span><h2>${esc(s.title)}</h2><div class="meta">${S.nc} court${S.nc === 1 ? '' : 's'} · ${MODES[S.mode][0]} games</div>
+    hero = `<section class="hero glass">${courtArt}${isToday(s.starts_at) ? '<span class="mk m-ton script" role="img" aria-label="Tonight"></span>' : `<span class="hnext">Next · ${fmtDate(s.starts_at, { weekday: 'long', month: 'short', day: 'numeric' })}</span>`}<h2>${esc(s.title)}</h2><div class="meta">${S.nc} court${S.nc === 1 ? '' : 's'} · ${MODES[S.mode][0]} games</div>
     <button class="play tap" aria-label="See courts" data-a="tab" data-v="courts">${ic(I.arrow).replace('<svg', '<svg width="24" height="24"')}</button></section>
     <div class="grid2">
      <div class="tile glass"><div class="lab">${ic(I.users)}Slots filled</div><b>${cnt(n)}<small> / ${s.cap}</small></b><div class="pbar"><i style="width:${Math.min(100, n / s.cap * 100)}%"></i></div></div>
@@ -156,18 +166,20 @@ function home() {
   } else {
     hero = `<div class="empty glass">${ic(I.cal).replace('<svg', '<svg width="34" height="34"')}<h2 style="margin:8px 0 4px;color:var(--ink)">No open play scheduled</h2><p style="margin:0">Check back soon for the next session.</p></div>`;
   }
-  const pend = D.admin && live() ? D.claims.filter(c => c.status === 'pending') : [];
+  const pend = D.admin ? (D.allClaims || []).filter(c => c.status === 'pending') : [];
   const approvals = pend.length ? `<div class="shead" id="approvals"><h2>Approve payments</h2><span>${pend.length} waiting · oldest first</span></div>
   <div class="list">${pend.map(c => `<div class="claim glass">${D.proofUrl[c.id] ? `<button class="pthumb tap" data-a="proof" data-v="${c.id}" aria-label="View screenshot"><img src="${D.proofUrl[c.id]}" alt=""></button>` : `<span class="pthumb"></span>`}
-    <div class="tx"><b>${esc(P(c.player_id).name)}</b><span>${peso(c.amount)} · ${payName(c.method)} · ${fmtDate(c.created_at, { hour: 'numeric', minute: '2-digit' })}</span><span class="ref">Ref ${esc(c.ref)}</span></div>
+    <div class="tx"><b>${esc(P(c.player_id).name)}</b><span>${peso(c.amount)} · ${payName(c.method)} · ${fmtDate(c.created_at, { hour: 'numeric', minute: '2-digit' })}${c.session_id !== D.session?.id && sessById(c.session_id) ? ` · for ${fmtDate(sessById(c.session_id).starts_at, { month: 'short', day: 'numeric' })}` : ''}</span><span class="ref">Ref ${esc(c.ref)}</span></div>
     <div class="cbtns"><button class="btn sm tap" data-a="claimOk" data-v="${c.id}">Confirm</button><button class="btn sm ghost tap" data-a="sheet" data-v="reject:${c.id}">Reject</button></div></div>`).join('')}</div>` : '';
   return `<h1 class="title">Let’s <span class="ser">Play</span></h1>
   <p class="sub">${live() ? sessWhen(s) : 'Inside Out Pickle Club'}</p>
   <div class="cols"><div class="c1">${hero}
   ${D.admin ? `<div class="shead"><h2>Admin</h2><span>Only admins see this</span></div><div class="adminbar">
-    <button class="btn tap" data-a="sheet" data-v="newSession">${live() ? 'Edit session' : 'New open play'}</button>
+    <button class="btn tap" data-a="sheet" data-v="newSession">New open play</button>
+    ${live() ? `<button class="btn ghost tap" data-a="sheet" data-v="newSession:${s.id}">Edit current</button>` : ''}
     <button class="btn ghost tap" data-a="sheet" data-v="newAnn">Post update</button>
     <button class="btn ghost tap" data-a="sheet" data-v="newEvent">Add event</button></div>` : ''}
+  ${upcomingHTML()}
   ${approvals}
   </div><div class="c2"><div class="shead"><h2>Updates</h2></div>
   <div class="list">${D.ann.length ? D.ann.map((a, i) => `<div class="item glass"><div class="ic">${ic([I.bell, I.shirt, I.trophy][i % 3])}</div><div class="tx"><b>${esc(a.title)}</b><span>${fmtDate(a.created_at, { month: 'short', day: 'numeric' })}${a.body ? ' · ' + esc(a.body) : ''}</span></div>${D.admin ? `<button class="x tap" aria-label="Delete update" data-a="delAnn" data-v="${a.id}">×</button>` : ''}</div>`).join('') : '<p class="sub">No updates yet.</p>'}</div>
@@ -210,7 +222,7 @@ function courts() {
   ${next.length || A ? `<div class="shead"><h2>Up next</h2>${A ? `<button class="btn sm ghost tap" data-a="rebuild" data-v="all">${REB} Refresh</button>` : `<span>Next on court</span>`}</div>
   <div class="courts">${next.length ? next.map(nextCard).join('') : '<p class="sub">Needs 4 more players waiting.</p>'}</div>` : ''}
   </div><div class="c2"><div class="shead"><h2>Queue</h2><span>${S.q.length} waiting</span></div>
-  <div class="list">${S.q.length ? S.q.map((e, i) => `<div class="qrow glass ${isMe(e.id) ? 'mine' : ''}"><span class="n">${i + 1}</span>${av(e.id, 34)}<div class="tx"><b>${nm(e.id)}</b><span>${lv(e.id)} · ${gp[e.id] || 0} game${gp[e.id] === 1 ? '' : 's'}${e.since ? ` · waiting <i class="wt" data-since="${e.since}">${since(e.since)}</i>` : ''}</span></div>${inNext.has(e.id) ? '<span class="pill">Up next</span>' : ''}${A && D.paid?.has(e.id) ? '<span class="pill ok">Paid QR</span>' : ''}${A ? `<button class="x tap" aria-label="Remove from queue" data-a="rm" data-v="${e.id}">×</button>` : ''}</div>`).join('') : '<p class="sub">Nobody is waiting.</p>'}</div>
+  <div class="list">${S.q.length ? S.q.map((e, i) => `<div class="qrow glass ${isMe(e.id) ? 'mine' : ''}"><span class="n">${i + 1}</span>${av(e.id, 34)}<div class="tx"><b>${nm(e.id)}</b><span>${lv(e.id)} · ${gp[e.id] || 0} game${gp[e.id] === 1 ? '' : 's'}${e.since ? (() => { const w = Date.parse(D.session.starts_at) > Date.parse(e.since) ? D.session.starts_at : e.since; return Date.parse(w) < Date.now() ? ` · waiting <i class="wt" data-since="${w}">${since(w)}</i>` : ''; })() : ''}</span></div>${inNext.has(e.id) ? '<span class="pill">Up next</span>' : ''}${A && D.paid?.has(e.id) ? '<span class="pill ok">Paid QR</span>' : ''}${A ? `<button class="x tap" aria-label="Remove from queue" data-a="rm" data-v="${e.id}">×</button>` : ''}</div>`).join('') : '<p class="sub">Nobody is waiting.</p>'}</div>
   ${A ? `<div class="shead"><h2>Check in players</h2><span>Paid at the desk</span></div>
    <div class="settings glass" style="padding:12px 14px">
     <input class="search" type="search" placeholder="Search members" data-c="search" value="${esc(U.q || '')}">
@@ -260,20 +272,20 @@ function stand() {
 const fmtDay = d => new Date(d || Date.now()).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
 // Everything the Awards tab can show for the latest session: cover, awards, podium, standings
 function deck() {
-  if (!D.session) return [];
-  const sg = sessGames(), first = sg[0];
+  const AS = aSess(); if (!AS) return [];
+  const sg = aGames(), first = sg[0];
   if (!sg.length) return [];
-  const prior = D.games.filter(g => g.session_id !== D.session.id && g.created_at < first.created_at);
+  const prior = D.games.filter(g => g.session_id !== AS.id && g.created_at < first.created_at);
   const res = sessionAwards(D.players, prior, sg), out = [];
   const nm = ids => ids.map(id => P(id).name).join(' & ');
-  if (res.awards.length) out.push({ k: 'cover', label: 'Session cover', who: D.session.title || 'Open play', why: 'First slide: every winner of the night', ids: [], res });
+  if (res.awards.length) out.push({ k: 'cover', label: 'Session cover', who: AS.title || 'Open play', why: 'First slide: every winner of the night', ids: [], res });
   res.awards.forEach(a => out.push({ k: 'award', label: a.title, who: nm(a.ids), why: a.why, ids: a.ids, a }));
   if (res.podium) out.push({ k: 'podium', label: 'The podium', who: nm(res.podium.map(p => p.id)), why: 'Top three, ranked on 4+ games', ids: res.podium.map(p => p.id), res });
   if (res.rows.length) out.push({ k: 'board', label: 'Standings', who: `${res.rows.length} players`, why: 'Full results for the session', ids: [], res });
   return out;
 }
 function summaryHTML() {
-  const s = D.session, G = sessGames(); if (!s || !G.length) return '';
+  const s = aSess(), G = aGames(); if (!s || !G.length) return '';
   const t = x => Date.parse(x), first = Math.min(...G.map(g => t(g.started_at || g.created_at))), lastT = Math.max(...G.map(g => t(g.created_at)));
   const timed = G.filter(g => g.started_at), avgG = timed.length ? timed.reduce((a, g) => a + (t(g.created_at) - t(g.started_at)), 0) / timed.length : 0;
   const S = s.state || {}, avgW = S.wn ? S.wsum / S.wn : 0;
@@ -287,7 +299,7 @@ function summaryHTML() {
 function awards() {
   const A = deck();
   const icon = it => it.k === 'cover' ? I.cal : it.k === 'board' ? (I.chart || I.list || I.trophy) : it.k === 'podium' ? (I.crown || I.trophy) : I.trophy;
-  return `<h1 class="title">${live() ? 'Tonight’s' : 'Latest'} <span class="ser">Awards</span></h1>
+  return `<h1 class="title">${live() && aSess() === D.session ? 'Tonight’s' : 'Latest'} <span class="ser">Awards</span></h1>
   <p class="sub">Tap a card to see it and save it for your story or feed</p>
   ${D.admin && live() ? `<button class="btn wide tap" data-a="sheet" data-v="closeSess" style="margin-bottom:14px">Close session and announce awards</button>` : ''}
   ${summaryHTML()}
@@ -329,7 +341,7 @@ let CUR = [], SV = null, SR = '916';
 const photoOf = id => prepPhoto(P(id).photo_url);
 const person = async id => ({ name: P(id).name, ig: P(id).instagram, photo: await photoOf(id) });
 async function cardHTML(it, opt) {
-  const s = it.session || D.session;
+  const s = it.session || aSess();
   const meta = { session: s ? (s.title || 'Open play') : 'Open play', venue: (s && s.venue) || D.club.venue || '', date: fmtDay(s && s.starts_at), court: await prepPhoto(D.club.court_photo) };
   if (it.k === 'member') { const p = await person(it.ids[0]); return awardCard({ ...it.a, title: p.name, tag: 'Member card', meta: { ...meta, session: 'Season 2026' }, people: [p] }, opt); }
   if (it.k === 'award') return awardCard({ ...it.a, meta, people: await Promise.all(it.a.ids.map(person)) }, opt);
@@ -430,15 +442,27 @@ function showSaved(blob) {
 const PAYM = [['gcash', 'GCash'], ['maya', 'Maya'], ['maribank', 'MariBank']];
 const payName = m => (PAYM.find(x => x[0] === m) || PAYM[0])[1];
 const payAvail = () => PAYM.filter(([k]) => D.club['qr_' + k]);
+function upcomingHTML() {
+  const U2 = D.upcoming || []; if (!U2.length) return '';
+  const can = D.me && D.club.pay_mode !== 'paymongo' && payAvail().length;
+  return `<div class="shead"><h2>Coming up</h2><span>${U2.length} scheduled</span></div><div class="list">${U2.map(x => {
+    const d = new Date(x.starts_at), n = (x.state?.checked || []).length, c = myClaimFor(x.id), joined = D.me && (x.state?.checked || []).includes(D.me.id);
+    const pend = (D.allClaims || []).filter(k => k.session_id === x.id && k.status === 'pending').length;
+    const mine = joined ? '<span class="pill ok">You’re in</span>' : c && c.status === 'pending' ? '<span class="pill">Spot held</span>'
+      : x.fee > 0 && can && n + pend < x.cap ? `<button class="btn sm tap" data-a="sheet" data-v="mpay:${x.id}">Pay ${peso(x.fee)}</button>` : n + pend >= x.cap ? '<span class="pill">Full</span>' : '';
+    return `<div class="up glass"><div class="ic"><b>${d.getDate()}</b><small>${d.toLocaleString('en-PH', { month: 'short' })}</small></div>
+      <div class="tx"><b>${esc(x.title)}</b><span>${fmtDate(x.starts_at, { weekday: 'short', hour: 'numeric', minute: '2-digit' })}${x.venue ? ' · ' + esc(x.venue) : ''}</span><span>${n}/${x.cap} joined${x.fee ? ' · ' + peso(x.fee) : ' · Free'}</span></div>
+      <div class="ua">${mine}${D.admin ? `<button class="btn sm ghost tap" data-a="sheet" data-v="newSession:${x.id}">Edit</button><button class="x tap" data-a="delSess" data-v="${x.id}" aria-label="Delete this open play">×</button>` : ''}</div></div>`; }).join('')}</div>`;
+}
 function manualPayCard(s) {
-  const c = D.myClaim;
+  const c = myClaimFor(s.id);
   if (c && c.status === 'pending') return `<div class="goal held"><div class="ic">${ic(I.check).replace('<svg', '<svg width="22" height="22"')}</div><div style="flex:1"><b>Spot held</b><span>Waiting for an admin to confirm your ${peso(c.amount)} ${payName(c.method)} payment · Ref ${esc(c.ref)}. We’ll notify you.</span></div></div>`;
   const rej = c && c.status === 'rejected' ? `<div class="item glass" style="margin-bottom:10px"><div class="ic">${ic(I.cash)}</div><div class="tx"><b>Payment not confirmed</b><span>${c.reason ? 'Reason: ' + esc(c.reason) + '. ' : ''}Check your payment and send it again.</span></div></div>` : '';
-  return `${rej}<button class="paycta tap" data-a="sheet" data-v="mpay"><span class="ic">${ic(I.qr)}</span><span class="tx"><b>Pay ${peso(s.fee)} to join</b><span>${payAvail().map(x => x[1]).join(', ')} · your spot is held once you send proof</span></span>${ic(I.arrow).replace('<svg', '<svg width="20" height="20"')}</button><p class="sub" style="text-align:center;margin:10px 0 0">Or pay at the desk and an admin will check you in.</p>`;
+  return `${rej}<button class="paycta tap" data-a="sheet" data-v="mpay:${s.id}"><span class="ic">${ic(I.qr)}</span><span class="tx"><b>Pay ${peso(s.fee)} to join</b><span>${payAvail().map(x => x[1]).join(', ')} · your spot is held once you send proof</span></span>${ic(I.arrow).replace('<svg', '<svg width="20" height="20"')}</button><p class="sub" style="text-align:center;margin:10px 0 0">Or pay at the desk and an admin will check you in.</p>`;
 }
 function mpayHTML() {
-  const o = U.sheet, av = payAvail(), m = o.m && D.club['qr_' + o.m] ? o.m : (av[0] || PAYM[0])[0], qr = D.club['qr_' + m], nm = payName(m);
-  return `<h2>Pay ${peso(D.session.fee)}</h2><p>Pay the exact amount, then send your proof below. Your spot is held as soon as you send it.</p>
+  const o = U.sheet, ss = sessById(o.sid) || D.session, av = payAvail(), m = o.m && D.club['qr_' + o.m] ? o.m : (av[0] || PAYM[0])[0], qr = D.club['qr_' + m], nm = payName(m);
+  return `<h2>Pay ${peso(ss.fee)}</h2><p>${esc(ss.title)} · ${sessWhen(ss)}. Pay the exact amount, then send your proof. Your spot is held as soon as you send it.</p>
   ${av.length > 1 ? `<div class="chips mtog">${av.map(([k, l]) => `<button aria-pressed="${m === k}" data-a="mpayM" data-v="${k}">${l}</button>`).join('')}</div>` : ''}
   <div class="qrbox"><img src="${qr}" alt="Club ${nm} QR code"></div>
   <button class="btn ghost wide tap" data-a="saveQR" style="margin-bottom:18px">Save QR to photos</button>
@@ -448,7 +472,7 @@ function mpayHTML() {
   <button class="btn wide tap" data-a="mpaySend" style="margin-top:14px">Send proof and hold my spot</button>`;
 }
 function rejectHTML() {
-  const c = D.claims.find(x => x.id === U.sheet.cid); if (!c) return '<h2>Already handled</h2>';
+  const c = (D.allClaims || []).find(x => x.id === U.sheet.cid); if (!c) return '<h2>Already handled</h2>';
   return `<h2>Reject payment</h2><p>${esc(P(c.player_id).name)} · ${peso(c.amount)} · Ref ${esc(c.ref)}. They’ll be notified with your reason and can try again.</p>
   <div class="chips rchips">${['Not received', 'Wrong amount', 'Unclear screenshot'].map(r => `<button data-a="rjPick" data-v="${r}">${r}</button>`).join('')}</div>
   <label class="fld">Reason<input id="rjWhy" maxlength="120" placeholder="Not received"></label>
@@ -510,7 +534,7 @@ function sheetHTML() {
     <p class="err" id="err"></p><button class="btn wide tap" id="saveBtn" data-a="saveScore">Save and call next group</button><button class="btn wide ghost tap" data-a="close">Cancel</button>`;
   }
   if (k === 'newSession') {
-    const s = live() ? D.session : null, d = s ? new Date(s.starts_at) : new Date(), pad = n => String(n).padStart(2, '0');
+    const s = U.sheet.sid ? sessById(U.sheet.sid) : null, d = s ? new Date(s.starts_at) : new Date(), pad = n => String(n).padStart(2, '0');
     const day = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`, t0 = s ? `${pad(d.getHours())}:${pad(d.getMinutes())}` : '18:00';
     const e = s && s.ends_at ? new Date(s.ends_at) : null, t1 = e ? `${pad(e.getHours())}:${pad(e.getMinutes())}` : '22:00';
     return `<h2>${s ? 'Edit open play' : 'New open play'}</h2><p>${s ? 'Changes show on everyone’s phone right away.' : 'Players see it on Home as soon as you save.'}</p>
@@ -519,7 +543,7 @@ function sheetHTML() {
      <div class="row2"><label>Date<input id="fDay" type="date" value="${day}"></label><label>Courts<input id="fCourts" type="number" min="1" max="6" value="${s ? s.state.nc : 4}"></label></div>
      <div class="row2"><label>Starts<input id="fT0" type="time" value="${t0}"></label><label>Ends<input id="fT1" type="time" value="${t1}"></label></div>
      <div class="row2"><label>Fee (₱)<input id="fFee" type="number" min="0" value="${s ? s.fee : 150}"></label><label>Slots<input id="fCap" type="number" min="1" value="${s ? s.cap : 32}"></label></div></div>
-    ${!s && D.session && D.session.state?.checked?.length ? `<div class="settings glass" style="margin-top:12px"><div class="set"><span class="ic">${ic(I.users)}</span><label>Start with same players<small>Check in the ${D.session.state.checked.length} players from “${esc(D.session.title)}” and keep its mode and scoring</small></label><button class="sw" role="switch" aria-checked="${!!U.samePl}" aria-label="Start with same players" data-a="samePl"></button></div></div>` : ''}
+    ${!s && (D.lastClosed || D.session) && (D.lastClosed || D.session).state?.checked?.length ? `<div class="settings glass" style="margin-top:12px"><div class="set"><span class="ic">${ic(I.users)}</span><label>Start with same players<small>Check in the ${(D.lastClosed || D.session).state.checked.length} players from “${esc((D.lastClosed || D.session).title)}” and keep its mode and scoring</small></label><button class="sw" role="switch" aria-checked="${!!U.samePl}" aria-label="Start with same players" data-a="samePl"></button></div></div>` : ''}
     <p class="err" id="err"></p><button class="btn wide tap" data-a="saveSession">${s ? 'Save changes' : 'Create open play'}</button><button class="btn wide ghost tap" data-a="close">Cancel</button>`;
   }
   if (k === 'closeSess') return `<h2>Close <span class="ser">session</span></h2><p>Awards are worked out from tonight’s games and shown to everyone.</p>
@@ -808,6 +832,8 @@ const act = {
   themeSet: (v, b) => { if ((document.documentElement.dataset.mode || 'light') === v) return; act.theme(v, b); setTimeout(() => render(false), 700); },
   stab: v => { if (U.stab === v) return; U.stab = v; render(true); },
   sheet: v => {
+    if (v.startsWith('mpay:')) return openSheet({ k: 'mpay', sid: v.slice(5) });
+    if (v.startsWith('newSession:')) return openSheet({ k: 'newSession', sid: v.slice(11) });
     if (v.startsWith('pmove:')) { const [, where, id] = v.split(':'); return openSheet({ k: 'pmove', where, id }); }
     if (v.startsWith('gedit:')) return openSheet({ k: 'gedit', gid: +v.slice(6) });
     if (v.startsWith('reject:')) return openSheet({ k: 'reject', cid: v.slice(7) }); openSheet({ k: v }); },
@@ -819,8 +845,9 @@ const act = {
     if (!o.file) return toast('Add a screenshot of your receipt.', true);
     b.disabled = true; b.textContent = 'Sending…';
     try {
-      const path = await uploadPhoto(o.file, `${D.user.id}/${D.session.id}-${Date.now()}.jpg`, 1400, 'proofs');
-      const { error } = await sb.from('pay_claims').insert({ session_id: D.session.id, player_id: D.me.id, method: (o.m && D.club['qr_' + o.m] ? o.m : payAvail()[0][0]), ref, proof_path: path });
+      const sid = o.sid || D.session.id;
+      const path = await uploadPhoto(o.file, `${D.user.id}/${sid}-${Date.now()}.jpg`, 1400, 'proofs');
+      const { error } = await sb.from('pay_claims').insert({ session_id: sid, player_id: D.me.id, method: (o.m && D.club['qr_' + o.m] ? o.m : payAvail()[0][0]), ref, proof_path: path });
       if (error) throw new Error(error.code === '23505' ? (/ref/.test(error.message) ? 'That reference number was already used.' : 'You already sent a payment for this open play.') : error.message);
       await loadAll(); closeSheet(); play('success'); toast('Spot held! We’ll notify you once it’s confirmed', false);
     } catch (x) { b.disabled = false; b.textContent = 'Send proof and hold my spot'; toast(x.message || 'Couldn’t send. Try again.', true); }
@@ -829,7 +856,7 @@ const act = {
     b.disabled = true; b.classList.add('loading');
     const { error } = await sb.rpc('confirm_claim', { cid: v });
     if (error) { b.disabled = false; b.classList.remove('loading'); return toast(error.message, true); }
-    const c = D.claims.find(x => x.id === v); await loadAll(); await autoFill(); update(false); play('success'); toast((c ? P(c.player_id).name : 'Player') + ' added to the queue', false);
+    const c = (D.allClaims || []).find(x => x.id === v); await loadAll(); await autoFill(); update(false); play('success'); toast((c ? P(c.player_id).name : 'Player') + ' added to the queue', false);
   },
   rjPick: v => { const i = $('#rjWhy'); if (i) i.value = v; },
   rjSend: async (v, b) => {
@@ -945,6 +972,15 @@ const act = {
   },
   geDel: async () => { if (!confirm('Delete this game? Standings and ratings update right away.')) return; const { error } = await sb.from('games').delete().eq('id', U.sheet.gid); if (error) return err(error.message); await loadAll(); closeSheet(); toast('Game deleted', false); },
   // admin: club
+  delSess: async v => {
+    const x = sessById(v); if (!x) return;
+    if (D.games.some(g => g.session_id === v)) return toast('This open play already has games. Close it instead.', true);
+    const n = (x.state?.checked || []).length;
+    if (!confirm(`Delete “${x.title}” on ${fmtDate(x.starts_at, { weekday: 'short', month: 'short', day: 'numeric' })}?${n ? `\n\n${n} player${n === 1 ? ' is' : 's are'} already joined. Let them know, and refund anyone who paid.` : ''}`)) return;
+    const { error } = await sb.from('sessions').delete().eq('id', v);
+    if (error) return toast(error.message, true);
+    await loadAll(); update(false); toast('Open play deleted', false);
+  },
   samePl: (v, b) => { U.samePl = !U.samePl; b.setAttribute('aria-checked', U.samePl); },
   saveSession: async () => {
     const venue = ($('#fVenue')?.value || '').trim() || null;
@@ -952,14 +988,18 @@ const act = {
     const nc = Math.max(1, Math.min(6, parseInt($('#fCourts').value, 10) || 4)), fee = Math.max(0, parseInt($('#fFee').value, 10) || 0), cap = Math.max(1, parseInt($('#fCap').value, 10) || 32);
     if (!day || !t0) return err('Pick a date and start time.');
     const starts = new Date(`${day}T${t0}`), ends = t1 ? new Date(`${day}T${t1}`) : null;
-    if (live()) {
-      const { error } = await sb.from('sessions').update({ title, venue, starts_at: starts.toISOString(), ends_at: ends && ends.toISOString(), fee, cap }).eq('id', D.session.id);
+    const sid = U.sheet.sid, ex = sid ? sessById(sid) : null;
+    if (ex) {
+      const isCur = D.session && sid === D.session.id;
+      const upd = { title, venue, starts_at: starts.toISOString(), ends_at: ends && ends.toISOString(), fee, cap };
+      if (!isCur && ex.state.nc !== nc) upd.state = { ...ex.state, nc };
+      const { error } = await sb.from('sessions').update(upd).eq('id', sid);
       if (error) return err(error.message);
-      await loadAll(); if (D.session.state.nc !== nc) await mutate(s => { s.nc = nc; fill(s, ratings()); });
+      await loadAll(); if (isCur && D.session.state.nc !== nc) await mutate(s => { s.nc = nc; fill(s, ratings()); });
     } else {
       let state = { nc, mode: 'balanced', T: 11, wb2: true, checked: [], q: [], courts: [], next: [] };
-      if (U.samePl && D.session?.state) {
-        const L = D.session.state, ids = L.checked.filter(id => D.pm[id]).slice(0, cap), t = new Date().toISOString();
+      if (U.samePl && (D.lastClosed || D.session)?.state) {
+        const L = (D.lastClosed || D.session).state, ids = L.checked.filter(id => D.pm[id]).slice(0, cap), t = new Date().toISOString();
         state = { ...state, mode: L.mode || 'balanced', T: L.T || 11, wb2: L.wb2 !== false, checked: ids, q: ids.map(id => ({ id, tag: '', since: t })) };
         fill(state, replay(D.players, D.games));
       }

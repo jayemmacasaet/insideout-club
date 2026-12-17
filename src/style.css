@@ -731,3 +731,11 @@ button.mlog{cursor:pointer}
 .qrow .tx span{overflow-wrap:normal}
 .wt{white-space:nowrap}
 .qrow .pill:not(.ok){background:var(--glass2);color:var(--ink);font-size:11px;padding:4px 9px;box-shadow:none}
+/* Scheduled open plays */
+.hnext{display:block;font-family:var(--serif,inherit);font-size:15px;font-weight:600;letter-spacing:.02em;color:var(--acc);margin-bottom:4px;position:relative}
+.up{display:flex;align-items:center;gap:12px;padding:12px;border-radius:20px}
+.up .ic{width:48px;height:52px;border-radius:14px;background:var(--glass2);display:flex;flex-direction:column;align-items:center;justify-content:center;flex:none}
+.up .ic b{font-size:19px;line-height:1}.up .ic small{font-size:11px;color:var(--mute);text-transform:uppercase}
+.up .tx{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}.up .tx b{font-size:15px}.up .tx span{font-size:12.5px;color:var(--mute)}
+.up .ua{display:flex;align-items:center;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+@media (max-width:759px){.up{flex-wrap:wrap}.up .ua{flex-basis:100%;padding-left:60px;justify-content:flex-start}}
