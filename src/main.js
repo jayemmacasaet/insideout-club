@@ -772,16 +772,16 @@ function rosterHTML() {
     return 'Sitting out';
   };
   const cl = (D.allClaims || []).filter(c => c.session_id === x.id), held = cl.filter(c => c.status === 'pending');
-  const paidBy = id => cl.find(c => c.player_id === id && c.status === 'confirmed') ? `<span class="pill ok">Paid ${payName(cl.find(c => c.player_id === id && c.status === 'confirmed').method)}</span>` : '';
+  const paidBy = id => { const c = cl.find(k => k.player_id === id && k.status === 'confirmed'); return c ? ` · <i class="paid">✓ Paid ${payName(c.method)}</i>` : (D.paid?.has(id) && cur ? ' · <i class="paid">✓ Paid QR</i>' : ''); };
   const meIn = D.me && ids.includes(D.me.id), myC = D.me && cl.filter(c => c.player_id === D.me.id).pop();
   const q = (U.rq || '').toLowerCase(), addable = A ? D.players.filter(p => !ids.includes(p.id) && p.name.toLowerCase().includes(q)).slice(0, 6) : [];
   return `<h2>Players <span class="ser">${ids.length}/${x.cap}</span></h2><p>${esc(x.title)} · ${sessWhen(x)}</p>
   ${D.me && !meIn && myC && myC.status === 'confirmed' ? `<button class="btn wide tap" data-a="rejoin" data-v="${x.id}" style="margin-bottom:12px">You paid. Rejoin this open play</button>` : ''}
   ${held.length ? `<div class="shead"><h2 style="font-size:15px">Waitlist · ${held.length}</h2><span>${A ? 'check proof, then confirm' : 'payment being checked'}</span></div><div class="list">${held.map(waitRow).join('')}</div>` : ''}
   ${held.length ? '<div class="shead"><h2 style="font-size:15px">Joined</h2></div>' : ''}<div class="list ros">${ids.length ? ids.map(id => { const w = where(id), out = w === 'Sitting out';
-    return `<div class="qrow glass ${isMe(id) ? 'mine' : ''}">${av(id, 32)}<div class="tx"><b>${nm(id)}</b><span>${w}</span></div>${A ? paidBy(id) : ''}
-      ${A && out && cur ? `<button class="btn sm tap" data-a="rosBack" data-v="${id}">Back to queue</button>` : ''}
-      ${A ? `<button class="btn sm ghost danger tap" data-a="rosRemove" data-v="${id}">Remove</button>` : isMe(id) && !w.startsWith('On Court') ? `<button class="btn sm ghost danger tap" data-a="leave" data-v="${x.id}">Leave</button>` : ''}</div>`; }).join('') : '<p class="sub">Nobody has joined yet.</p>'}</div>
+    return `<div class="qrow glass rrow ${isMe(id) ? 'mine' : ''}">${av(id, 32)}<div class="tx"><b>${nm(id)}</b><span>${w}${A || isMe(id) ? paidBy(id) : ''}</span></div>
+      ${A && out && cur ? `<button class="btn sm tap" data-a="rosBack" data-v="${id}">Queue</button>` : ''}
+      ${A ? `<button class="x tap" data-a="rosRemove" data-v="${id}" aria-label="Remove ${esc(P(id).name)}">×</button>` : isMe(id) && !w.startsWith('On Court') ? `<button class="btn sm ghost danger tap" data-a="leave" data-v="${x.id}">Leave</button>` : ''}</div>`; }).join('') : '<p class="sub">Nobody has joined yet.</p>'}</div>
   ${A ? `<div class="shead"><h2 style="font-size:15px">Add a player</h2><span>Admin</span></div>
    <input class="search" type="search" placeholder="Search members" data-c="rsearch" value="${esc(U.rq || '')}">
    <div class="list" id="rAdd">${addable.map(p => `<div class="qrow" style="padding:6px 0">${av(p.id, 30)}<div class="tx"><b>${esc(p.name)}</b><span>${p.user_id ? 'Member' : 'Guest'}</span></div><button class="btn sm tap" data-a="rosAdd" data-v="${p.id}">Add</button></div>`).join('') || '<p class="sub" style="margin:4px 0">No one to add.</p>'}</div>` : ''}`;
