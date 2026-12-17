@@ -46,7 +46,7 @@ async function claimPush(id: string, event: string) {
   const { data: c } = await db.from('pay_claims').select('*').eq('id', id).maybeSingle();
   if (!c) return json({ skipped: true });
   const { data: p } = await db.from('players').select('name').eq('id', c.player_id).maybeSingle();
-  const who = p?.name || 'A member', how = c.method === 'maya' ? 'Maya' : 'GCash';
+  const who = p?.name || 'A member', how = ({ gcash: 'GCash', maya: 'Maya', maribank: 'MariBank' } as Record<string, string>)[c.method] || 'QR';
   let sent = 0;
   if (event === 'new') {
     const admins = ((await db.from('admins').select('user_id')).data || []).map(r => r.user_id).filter(u => u !== c.user_id);

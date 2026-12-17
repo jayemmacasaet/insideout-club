@@ -146,7 +146,7 @@ function home() {
      <div class="tile glass"><div class="lab">${ic(I.spot)}Your spot</div><b>${me ? esc(me.n) : '—'}</b><span class="s">${me ? 'checked in' : 'not joined yet'}</span></div>
     </div>
     ${me ? `<div class="goal"><div class="ic">${ic(I.check).replace('<svg', '<svg width="22" height="22"')}</div><div style="flex:1"><b>You’re in</b><span>${me.t}</span></div></div>`
-      : s.fee > 0 && D.me && D.club.pay_mode !== 'paymongo' && (D.club.qr_gcash || D.club.qr_maya) ? manualPayCard(s)
+      : s.fee > 0 && D.me && D.club.pay_mode !== 'paymongo' && payAvail().length ? manualPayCard(s)
       : s.fee > 0 && D.me && D.club.pay_mode === 'paymongo' ? `<button class="paycta tap" data-a="pay"><span class="ic">${ic(I.qr)}</span><span class="tx"><b>Pay ${peso(s.fee)} to join</b><span>Scan with GCash, Maya or any bank app</span></span>${ic(I.arrow).replace('<svg', '<svg width="20" height="20"')}</button><p class="sub" style="text-align:center;margin:10px 0 0">Or pay at the desk and an admin will check you in.</p>`
       : `<div class="item glass"><div class="ic">${ic(I.cash)}</div><div class="tx"><b>${s.fee > 0 ? 'Pay ' + peso(s.fee) + ' at the desk to join' : 'Free to join'}</b><span>An admin will check you in.</span></div></div>`}`;
   } else {
@@ -155,7 +155,7 @@ function home() {
   const pend = D.admin && live() ? D.claims.filter(c => c.status === 'pending') : [];
   const approvals = pend.length ? `<div class="shead" id="approvals"><h2>Approve payments</h2><span>${pend.length} waiting · oldest first</span></div>
   <div class="list">${pend.map(c => `<div class="claim glass">${D.proofUrl[c.id] ? `<button class="pthumb tap" data-a="proof" data-v="${c.id}" aria-label="View screenshot"><img src="${D.proofUrl[c.id]}" alt=""></button>` : `<span class="pthumb"></span>`}
-    <div class="tx"><b>${esc(P(c.player_id).name)}</b><span>${peso(c.amount)} · ${c.method === 'maya' ? 'Maya' : 'GCash'} · ${fmtDate(c.created_at, { hour: 'numeric', minute: '2-digit' })}</span><span class="ref">Ref ${esc(c.ref)}</span></div>
+    <div class="tx"><b>${esc(P(c.player_id).name)}</b><span>${peso(c.amount)} · ${payName(c.method)} · ${fmtDate(c.created_at, { hour: 'numeric', minute: '2-digit' })}</span><span class="ref">Ref ${esc(c.ref)}</span></div>
     <div class="cbtns"><button class="btn sm tap" data-a="claimOk" data-v="${c.id}">Confirm</button><button class="btn sm ghost tap" data-a="sheet" data-v="reject:${c.id}">Reject</button></div></div>`).join('')}</div>` : '';
   return `<h1 class="title">Let’s <span class="ser">Play</span></h1>
   <p class="sub">${live() ? sessWhen(s) : 'Inside Out Pickle Club'}</p>
@@ -277,7 +277,7 @@ function me() {
    <div class="set"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10 21a2 2 0 0 0 4 0"/></svg></span><label>Notifications<small id="nsub">${notifSub()}</small></label><div class="chips" id="nchips">${notifChips()}</div></div>
   </div>
   ${D.admin ? `<div class="shead"><h2>Club admin</h2><span>${D.admins.length} admin${D.admins.length === 1 ? '' : 's'}</span></div><div class="settings glass">
-   ${D.owner ? [['gcash', 'GCash'], ['maya', 'Maya']].map(([k, l]) => `<div class="set"><span class="ic">${ic(I.qr)}</span><label>Club ${l} QR<small>${D.club['qr_' + k] ? 'Set. Members pay here to join' : 'Not set. Upload the QR from your ' + l + ' app'}</small></label><div class="sbtns">${D.club['qr_' + k] ? `<button class="btn sm ghost tap" data-a="qrDel" data-v="${k}" aria-label="Remove ${l} QR">×</button>` : ''}<label class="btn sm tap" style="cursor:pointer">${D.club['qr_' + k] ? 'Change' : 'Upload'}<input type="file" accept="image/*" hidden data-c="qrUp" data-m="${k}"></label></div></div>`).join('') : ''}
+   ${D.owner ? PAYM.map(([k, l]) => `<div class="set"><span class="ic">${ic(I.qr)}</span><label>Club ${l} QR<small>${D.club['qr_' + k] ? 'Set. Members pay here to join' : 'Not set. Upload the QR from the ' + l + ' app'}</small></label><div class="sbtns">${D.club['qr_' + k] ? `<button class="btn sm ghost tap" data-a="qrDel" data-v="${k}" aria-label="Remove ${l} QR">×</button>` : ''}<label class="btn sm tap" style="cursor:pointer">${D.club['qr_' + k] ? 'Change' : 'Upload'}<input type="file" accept="image/*" hidden data-c="qrUp" data-m="${k}"></label></div></div>`).join('') : ''}
    ${D.owner ? `<div class="set"><span class="ic">${ic(I.cam)}</span><label>Club court photo<small>${D.club.court_photo ? 'Set. Used faintly on every award card' : 'Not set yet. Used faintly on every award card'}</small></label><label class="btn sm tap" style="cursor:pointer">${D.club.court_photo ? 'Change' : 'Upload'}<input type="file" accept="image/*" hidden data-c="courtPhoto"></label></div>` : ''}
    <div class="set"><span class="ic">${ic(I.users)}</span><label>Members and admins<small>${D.players.filter(p => p.user_id).length} members · ${D.players.filter(p => !p.user_id).length} guests</small></label><button class="btn sm tap" data-a="sheet" data-v="members">Manage</button></div>
   </div>` : ''}
@@ -389,19 +389,22 @@ function showSaved(blob) {
 }
 
 // ---------- sheets ----------
+const PAYM = [['gcash', 'GCash'], ['maya', 'Maya'], ['maribank', 'MariBank']];
+const payName = m => (PAYM.find(x => x[0] === m) || PAYM[0])[1];
+const payAvail = () => PAYM.filter(([k]) => D.club['qr_' + k]);
 function manualPayCard(s) {
   const c = D.myClaim;
-  if (c && c.status === 'pending') return `<div class="goal held"><div class="ic">${ic(I.check).replace('<svg', '<svg width="22" height="22"')}</div><div style="flex:1"><b>Spot held</b><span>Waiting for an admin to confirm your ${peso(c.amount)} ${c.method === 'maya' ? 'Maya' : 'GCash'} payment · Ref ${esc(c.ref)}. We’ll notify you.</span></div></div>`;
+  if (c && c.status === 'pending') return `<div class="goal held"><div class="ic">${ic(I.check).replace('<svg', '<svg width="22" height="22"')}</div><div style="flex:1"><b>Spot held</b><span>Waiting for an admin to confirm your ${peso(c.amount)} ${payName(c.method)} payment · Ref ${esc(c.ref)}. We’ll notify you.</span></div></div>`;
   const rej = c && c.status === 'rejected' ? `<div class="item glass" style="margin-bottom:10px"><div class="ic">${ic(I.cash)}</div><div class="tx"><b>Payment not confirmed</b><span>${c.reason ? 'Reason: ' + esc(c.reason) + '. ' : ''}Check your payment and send it again.</span></div></div>` : '';
-  return `${rej}<button class="paycta tap" data-a="sheet" data-v="mpay"><span class="ic">${ic(I.qr)}</span><span class="tx"><b>Pay ${peso(s.fee)} to join</b><span>${[D.club.qr_gcash && 'GCash', D.club.qr_maya && 'Maya'].filter(Boolean).join(' or ')} · your spot is held once you send proof</span></span>${ic(I.arrow).replace('<svg', '<svg width="20" height="20"')}</button><p class="sub" style="text-align:center;margin:10px 0 0">Or pay at the desk and an admin will check you in.</p>`;
+  return `${rej}<button class="paycta tap" data-a="sheet" data-v="mpay"><span class="ic">${ic(I.qr)}</span><span class="tx"><b>Pay ${peso(s.fee)} to join</b><span>${payAvail().map(x => x[1]).join(', ')} · your spot is held once you send proof</span></span>${ic(I.arrow).replace('<svg', '<svg width="20" height="20"')}</button><p class="sub" style="text-align:center;margin:10px 0 0">Or pay at the desk and an admin will check you in.</p>`;
 }
 function mpayHTML() {
-  const o = U.sheet, m = o.m || (D.club.qr_gcash ? 'gcash' : 'maya'), both = D.club.qr_gcash && D.club.qr_maya, qr = m === 'maya' ? D.club.qr_maya : D.club.qr_gcash;
+  const o = U.sheet, av = payAvail(), m = o.m && D.club['qr_' + o.m] ? o.m : (av[0] || PAYM[0])[0], qr = D.club['qr_' + m], nm = payName(m);
   return `<h2>Pay ${peso(D.session.fee)}</h2><p>Pay the exact amount, then send your proof below. Your spot is held as soon as you send it.</p>
-  ${both ? `<div class="chips mtog">${[['gcash', 'GCash'], ['maya', 'Maya']].map(([k, l]) => `<button aria-pressed="${m === k}" data-a="mpayM" data-v="${k}">${l}</button>`).join('')}</div>` : ''}
-  <div class="qrbox"><img src="${qr}" alt="Club ${m === 'maya' ? 'Maya' : 'GCash'} QR code"></div>
+  ${av.length > 1 ? `<div class="chips mtog">${av.map(([k, l]) => `<button aria-pressed="${m === k}" data-a="mpayM" data-v="${k}">${l}</button>`).join('')}</div>` : ''}
+  <div class="qrbox"><img src="${qr}" alt="Club ${nm} QR code"></div>
   <button class="btn ghost wide tap" data-a="saveQR" style="margin-bottom:18px">Save QR to photos</button>
-  <label class="fld">Reference number<input id="mRef" autocomplete="off" autocapitalize="characters" placeholder="From your ${m === 'maya' ? 'Maya' : 'GCash'} receipt" value="${esc(o.ref || '')}"></label>
+  <label class="fld">Reference number<input id="mRef" autocomplete="off" autocapitalize="characters" placeholder="From your payment receipt" value="${esc(o.ref || '')}"></label>
   <label class="fld">Screenshot of the receipt
     <span class="proofpick tap" id="mPick">${o.file ? `<img src="${o.prev}" alt="Receipt">` : '<b>Choose screenshot</b>'}<input type="file" accept="image/*" hidden data-c="proof"></span></label>
   <button class="btn wide tap" data-a="mpaySend" style="margin-top:14px">Send proof and hold my spot</button>`;
@@ -678,7 +681,7 @@ const act = {
   },
   payCheck: () => payCheck(true),
   saveQR: async (v, b) => {
-    const o = U.sheet, src = o?.k === 'mpay' ? ((o.m || (D.club.qr_gcash ? 'gcash' : 'maya')) === 'maya' ? D.club.qr_maya : D.club.qr_gcash) : o?.qr; if (!src) return;
+    const o = U.sheet, src = o?.k === 'mpay' ? D.club['qr_' + (o.m && D.club['qr_' + o.m] ? o.m : payAvail()[0][0])] : o?.qr; if (!src) return;
     const blob = await (await fetch(src)).blob();
     const file = new File([blob], 'insideout-pay-qr.png', { type: blob.type || 'image/png' });
     if (navigator.canShare && navigator.canShare({ files: [file] }) && matchMedia('(pointer: coarse)').matches) {
@@ -728,7 +731,7 @@ const act = {
     b.disabled = true; b.textContent = 'Sending…';
     try {
       const path = await uploadPhoto(o.file, `${D.user.id}/${D.session.id}-${Date.now()}.jpg`, 1400, 'proofs');
-      const { error } = await sb.from('pay_claims').insert({ session_id: D.session.id, player_id: D.me.id, method: o.m || (D.club.qr_gcash ? 'gcash' : 'maya'), ref, proof_path: path });
+      const { error } = await sb.from('pay_claims').insert({ session_id: D.session.id, player_id: D.me.id, method: (o.m && D.club['qr_' + o.m] ? o.m : payAvail()[0][0]), ref, proof_path: path });
       if (error) throw new Error(error.code === '23505' ? (/ref/.test(error.message) ? 'That reference number was already used.' : 'You already sent a payment for this open play.') : error.message);
       await loadAll(); closeSheet(); play('success'); toast('Spot held! We’ll notify you once it’s confirmed', false);
     } catch (x) { b.disabled = false; b.textContent = 'Send proof and hold my spot'; toast(x.message || 'Couldn’t send. Try again.', true); }
@@ -899,7 +902,7 @@ document.addEventListener('change', async e => {
       const url = await uploadPhoto(f, `${D.user.id}/club-qr-${m}.jpg`, 1400);
       const { error } = await sb.from('club_settings').upsert({ key: 'qr_' + m, value: url });
       if (error) throw error;
-      await loadAll(); render(false); toast((m === 'maya' ? 'Maya' : 'GCash') + ' QR saved', false);
+      await loadAll(); render(false); toast(payName(m) + ' QR saved', false);
     } catch (x) { toast('Couldn’t save the QR: ' + (x.message || x), true); }
   }
   if (c === 'courtPhoto') {
