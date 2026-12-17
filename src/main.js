@@ -307,7 +307,7 @@ function storyHTML(i) {
   const v = SV || (document.documentElement.dataset.mode === 'dark' ? 'dark' : 'light');
   const nav = (j, l, t) => `<button class="btn ghost tap" data-a="storyNav" data-v="${j}" style="background:rgba(255,255,255,.15);color:#fff;flex:0 0 52px;padding:0" aria-label="${t}">${l}</button>`;
   const seg = (act, cur, opts) => `<div class="svar" data-v="${cur === opts[0][0] ? 'light' : 'dark'}"><span class="th"></span>${opts.map(o => `<button aria-pressed="${cur === o[0]}" data-a="${act}" data-v="${o[0]}">${o[1]}</button>`).join('')}</div>`;
-  return `<div class="story-wrap" data-a="storyClose" data-i="${i}">
+  return `<div class="story-wrap" data-a="storyClose" data-i="${i}"><button class="shx stx tap" data-a="storyX" aria-label="Close"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
   <div class="stog">${seg('storyVar', v, [['light', 'Light'], ['dark', 'Dark']])}${seg('storySize', SR, [['916', 'Story 9:16'], ['45', 'Post 4:5']])}</div>
   <div class="sbox" role="img" aria-label="${esc(a.label)} card for ${esc(a.who)}"><div class="sload">Loading…</div></div>
   ${A.length > 1 ? `<div class="sdots">${A.map((_, j) => `<i class="${j === i ? 'on' : ''}"></i>`).join('')}</div>` : ''}
@@ -482,7 +482,7 @@ function memberRows() {
 }
 function openSheet(o) {
   U.sheet = o;
-  $('#layer').innerHTML = `<div class="scrim" data-a="scrim"><div class="sheet" role="dialog" aria-modal="true"><div class="grab"></div>${sheetHTML()}</div></div>`;
+  $('#layer').innerHTML = `<div class="scrim" data-a="scrim"><div class="sheet" role="dialog" aria-modal="true"><div class="grab"></div><button class="shx tap" data-a="close" aria-label="Close"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>${sheetHTML()}</div></div>`;
   document.documentElement.classList.add('lock');
   // On phones and tablets, don't pop the keyboard up straight away
   if (!matchMedia('(pointer: coarse)').matches) $('#layer input')?.focus();
@@ -647,7 +647,7 @@ function applyMode(m) { document.documentElement.dataset.mode = m; try { localSt
 function payLeft() { const ms = Math.max(0, new Date(U.sheet?.exp || 0) - Date.now()); return `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}`; }
 let payPoll = null, payTick = null;
 function stopPay() { clearInterval(payPoll); clearInterval(payTick); payPoll = payTick = null; }
-function paySheet() { const sh = $('.sheet'); if (sh && U.sheet?.k === 'pay') sh.innerHTML = '<div class="grab"></div>' + payHTML(); }
+function paySheet() { const sh = $('.sheet'); if (sh && U.sheet?.k === 'pay') sh.innerHTML = '<div class="grab"></div><button class="shx tap" data-a="close" aria-label="Close"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>' + payHTML(); }
 async function payCall(body) {
   const { data, error } = await sb.functions.invoke('pay', { body });
   if (error) { let m = 'Couldn’t reach payments. Try again.'; try { m = (await error.context.json()).error || m; } catch (_) {} throw new Error(m); }
@@ -723,7 +723,7 @@ const act = {
   stab: v => { if (U.stab === v) return; U.stab = v; render(true); },
   sheet: v => { if (v.startsWith('reject:')) return openSheet({ k: 'reject', cid: v.slice(7) }); openSheet({ k: v }); },
   proof: v => openSheet({ k: 'proofv', cid: v }),
-  mpayM: v => { U.sheet.m = v; U.sheet.ref = $('#mRef')?.value || ''; const sh = $('.sheet'); if (sh) sh.innerHTML = '<div class="grab"></div>' + mpayHTML(); },
+  mpayM: v => { U.sheet.m = v; U.sheet.ref = $('#mRef')?.value || ''; const sh = $('.sheet'); if (sh) sh.innerHTML = '<div class="grab"></div><button class="shx tap" data-a="close" aria-label="Close"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>' + mpayHTML(); },
   mpaySend: async (v, b) => {
     const o = U.sheet, ref = ($('#mRef')?.value || '').replace(/\s+/g, '').toUpperCase();
     if (ref.length < 4) return toast('Enter the reference number from your receipt.', true);
@@ -838,6 +838,7 @@ const act = {
   storyNav: v => showStory(+v),
   storyVar: (v, b) => { SV = v; const sv = b.closest('.svar'); sv.dataset.v = v === 'light' ? 'light' : 'dark'; sv.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x.dataset.v === v)); drawStory(); },
   storySize: (v, b) => { SR = v; const sv = b.closest('.svar'); sv.dataset.v = v === '916' ? 'light' : 'dark'; sv.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x.dataset.v === v)); drawStory(); },
+  storyX: () => { $('#story').innerHTML = ''; },
   storyClose: (v, b, e) => { if (e.target === b) $('#story').innerHTML = ''; },
   share: (v, b) => saveCard(b),
   // login
