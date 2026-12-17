@@ -152,6 +152,9 @@ const mapUrl = v => 'https://www.google.com/maps/search/?api=1&query=' + encodeU
 const PIN = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>';
 const locOf = n => n ? (D.locs || []).find(l => l.name.trim().toLowerCase() === String(n).trim().toLowerCase()) : null;
 const MAPRX = /^https:\/\/(maps\.app\.goo\.gl\/|goo\.gl\/maps\/|(www\.)?google\.[a-z.]+\/maps|maps\.google\.[a-z.]+\/)/i;
+const evTime = e => { if (!e.start_time) return ''; const f = t => new Date(`${e.starts_on}T${t}`).toLocaleTimeString('en-PH', { hour: 'numeric', minute: '2-digit' }); return f(e.start_time) + (e.end_time ? ' – ' + f(e.end_time) : ''); };
+const CLOCK = '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>';
+const DIVS = ['Novice Doubles', 'Intermediate Doubles', 'Advanced Doubles', 'Mixed Doubles', 'Men’s Doubles', 'Women’s Doubles', 'Open Doubles', 'Singles'];
 const locPhoto = n => locOf(n)?.photo || null;
 const locLink = v => v ? `<a class="loc tap" href="${esc(locOf(v)?.map_url || mapUrl(v))}" target="_blank" rel="noopener" onclick="event.stopPropagation()">${PIN}<span>${esc(v)}</span></a>` : '';
 function sessWhen(s) {
@@ -599,7 +602,7 @@ function evHTML() {
   const groups = e.divisions.length ? e.divisions : [{ name: null, cap: null }];
   const pendN = D.admin ? (D.regs || []).filter(r => r.event_id === e.id && r.status === 'pending').length : 0;
   const eph = locPhoto(e.location);
-  return `${eph ? `<div class="evban" style="background-image:url('${esc(eph)}')"></div>` : ''}<div class="evhead"><div class="evdate"><small>${d.toLocaleString('en-PH', { month: 'short' })}</small><b>${d.getDate()}</b><small>${d.toLocaleString('en-PH', { weekday: 'short' })}</small></div><div><h2>${esc(e.name)}</h2><p>${d.toLocaleDateString('en-PH', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}</p></div></div>
+  return `${eph ? `<div class="evban" style="background-image:url('${esc(eph)}')"></div>` : ''}<div class="evhead"><div class="evdate"><small>${d.toLocaleString('en-PH', { month: 'short' })}</small><b>${d.getDate()}</b><small>${d.toLocaleString('en-PH', { weekday: 'short' })}</small></div><div><h2>${esc(e.name)}</h2><p>${d.toLocaleDateString('en-PH', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}${e.start_time ? '<br>' + evTime(e) : ''}</p></div></div>
   <div class="evd glass">${e.location ? `<div class="r">${locLink(e.location)}</div>` : ''}<div class="r"><span>Fee</span><b>${feeTxt}</b></div>${e.reg_type !== 'none' ? `<div class="r"><span>Registration</span><b>${e.reg_type === 'pairs' ? 'Pairs' : 'Solo'}${open ? '' : ' · closed'}</b></div>` : ''}</div>
   ${e.info ? `<p class="podesc">${esc(e.info)}</p>` : ''}
   ${mine ? `<div class="goal ${mine.status === 'confirmed' ? '' : 'held'}" style="margin:12px 0"><div style="flex:1"><b>${mine.status === 'confirmed' ? 'You’re registered' : 'Registration pending'}</b><span>${mine.division ? esc(mine.division) + ' · ' : ''}${esc(entryName(mine))}${mine.status === 'pending' ? ' · waiting for payment check' : ''}</span></div>${mine.status === 'pending' || /^FREE-/.test(mine.ref) ? `<button class="btn sm ghost tap" data-a="evCancel" data-v="${mine.id}">Cancel</button>` : ''}</div>`
@@ -623,23 +626,34 @@ function evAdminHTML() {
 }
 function evDraft() {
   if (U.sheet?.k !== 'newEvent' || !$('#fN')) return;
-  locKeep(); U.sheet.d = { ...(U.sheet.d || {}), name: $('#fN').value, info: $('#fI').value, date: $('#fD').value, fee: $('#fF').value, divs: $('#fDv')?.value ?? U.sheet.d?.divs ?? '' };
+  locKeep(); const rows = [...document.querySelectorAll('.dvrow')];
+  U.sheet.d = { ...(U.sheet.d || {}), name: $('#fN').value, info: $('#fI').value, date: $('#fD').value, t0: $('#fT0').value, t1: $('#fT1').value, fee: $('#fF').value, dv: rows.length || $('#dvList') ? rows.map(r => ({ name: r.querySelector('.dvn').value, cap: r.querySelector('.dvcap').value })) : (U.sheet.d?.dv || []) };
 }
 function evFormHTML() {
   const o = U.sheet, e = o.id ? D.events.find(x => x.id === o.id) : null;
-  if (!o.d) o.d = { name: e?.name || '', info: e?.info || '', loc: e?.location || '', date: e?.starts_on || '', fee: String(e?.fee ?? 0), reg: e?.reg_type || 'none', per: e?.fee_per || 'player', divs: (e?.divisions || []).map(x => x.name + (x.cap ? ', ' + x.cap : '')).join('\n') };
+  if (!o.d) o.d = { name: e?.name || '', info: e?.info || '', loc: e?.location || '', date: e?.starts_on || '', t0: (e?.start_time || '').slice(0, 5), t1: (e?.end_time || '').slice(0, 5), fee: String(e?.fee ?? 0), reg: e?.reg_type || 'none', per: e?.fee_per || 'player', dv: (e?.divisions || []).map(x => ({ name: x.name, cap: x.cap ?? '' })) };
   const f = o.d; locInit(f.loc, true);
   return `<h2>${e ? 'Edit event' : 'Add an event'}</h2><p>Shows in the Schedule on Home.</p><div class="form">
   <label>Name<input id="fN" type="text" maxlength="60" value="${esc(f.name)}"></label>
   <div class="fld" style="margin-top:0">Location (optional)<div id="locPick">${locPickHTML()}</div></div>
   <label>Details (optional)<textarea id="fI" maxlength="600" rows="3">${esc(f.info)}</textarea></label>
   <div class="row2"><label>Date<input id="fD" type="date" value="${f.date}"></label><label>Fee (₱)<input id="fF" type="number" min="0" value="${esc(f.fee)}"></label></div>
-  <div class="fld">Registration<div class="chips kinds">${[['none', 'None'], ['solo', 'Solo'], ['pairs', 'Pairs']].map(([k, l]) => `<button aria-pressed="${f.reg === k}" data-a="evReg" data-v="${k}">${l}</button>`).join('')}</div>
+  <div class="row2"><label>Starts<input id="fT0" type="time" value="${f.t0 || ''}"></label><label>Ends (optional)<input id="fT1" type="time" value="${f.t1 || ''}"></label></div>
+  <div class="fld">Registration<div class="chips kinds full">${[['none', 'None'], ['solo', 'Solo'], ['pairs', 'Pairs']].map(([k, l]) => `<button aria-pressed="${f.reg === k}" data-a="evReg" data-v="${k}">${l}</button>`).join('')}</div>
    <small style="display:block;margin-top:6px;color:var(--mute)">${f.reg === 'none' ? 'Announcement only. Players can’t sign up in the app.' : f.reg === 'solo' ? 'Each player registers and pays for themselves.' : 'One player registers for both and picks a partner.'}</small></div>
-  ${f.reg === 'pairs' ? `<div class="fld">Fee is<div class="chips kinds">${[['player', 'Per player'], ['pair', 'Per pair']].map(([k, l]) => `<button aria-pressed="${f.per === k}" data-a="evPer" data-v="${k}">${l}</button>`).join('')}</div></div>` : ''}
-  ${f.reg !== 'none' ? `<label>Divisions (optional)<textarea id="fDv" rows="4" placeholder="One per line. Add slots after a comma:\nNovice Doubles, 16\nIntermediate Doubles, 16\nMixed Doubles">${esc(f.divs)}</textarea></label>` : ''}
+  ${f.reg === 'pairs' ? `<div class="fld">Fee is<div class="chips kinds full">${[['player', 'Per player'], ['pair', 'Per pair']].map(([k, l]) => `<button aria-pressed="${f.per === k}" data-a="evPer" data-v="${k}">${l}</button>`).join('')}</div></div>` : ''}
+  ${f.reg !== 'none' ? `<div class="fld">Divisions (optional)<small class="dvhint">Slots are the most ${f.reg === 'pairs' ? 'pairs' : 'players'} each division takes. Leave empty for no limit.</small><div id="dvList">${dvListHTML()}</div></div>` : ''}
   </div><p class="err" id="err"></p><button class="btn wide tap" data-a="saveEvent">${e ? 'Save changes' : 'Add event'}</button><button class="btn wide ghost tap" data-a="close">Cancel</button>`;
 }
+function dvListHTML() {
+  const o = U.sheet, L = o.d.dv || [], used = new Set(L.map(x => x.name.trim().toLowerCase()));
+  return `${L.map((x, i) => `<div class="dvrow"><input class="dvn" type="text" maxlength="40" placeholder="Division name" value="${esc(x.name)}" aria-label="Division name">
+    <div class="dvc"><button type="button" class="tap" data-a="dvStep" data-v="${i}:-1" aria-label="Fewer slots">−</button><input class="dvcap" type="number" inputmode="numeric" min="1" placeholder="Any" value="${esc(String(x.cap ?? ''))}" aria-label="Slots"><button type="button" class="tap" data-a="dvStep" data-v="${i}:1" aria-label="More slots">+</button></div>
+    <button type="button" class="x tap" data-a="dvDel" data-v="${i}" aria-label="Remove division">×</button></div>`).join('')}
+  ${o.dvPick ? `<div class="dvpick">${DIVS.filter(n => !used.has(n.toLowerCase())).map(n => `<button type="button" class="tap" data-a="dvAdd" data-v="${esc(n)}">${esc(n)}</button>`).join('')}<button type="button" class="tap dvcus" data-a="dvAdd" data-v="">+ Custom</button></div>`
+    : `<button type="button" class="btn sm ghost tap dvadd" data-a="dvPick">+ Add division</button>`}`;
+}
+function dvRefresh() { const el = $('#dvList'); if (el) el.innerHTML = dvListHTML(); }
 function sessCard(x) {
   const can = D.me && D.club.pay_mode !== 'paymongo' && payAvail().length;
 
@@ -654,7 +668,7 @@ function sessCard(x) {
       <div class="ua">${D.admin ? `<button class="btn sm ghost tap" data-a="sheet" data-v="newSession:${x.id}">Edit</button><button class="x tap" data-a="delSess" data-v="${x.id}" aria-label="Delete this open play">×</button>` : ''}</div></div>`; 
 }
 function evCard(e) {
-  const d = new Date(e.starts_on + 'T00:00:00'); return `<div class="item glass tap evc" role="button" tabindex="0" data-a="sheet" data-v="ev:${e.id}"><div class="ic evday"><small>${d.toLocaleString('en-PH', { month: 'short' })}</small><b>${d.getDate()}</b><small>${d.toLocaleString('en-PH', { weekday: 'short' })}</small></div><div class="tx"><i class="stag ev">Event</i><b>${esc(e.name)}</b>${e.location ? `<span>${locLink(e.location)}</span>` : ''}${e.info ? `<span>${esc(e.info)}</span>` : ''}${(() => { const r = myReg(e.id); return r ? `<span>${r.status === 'confirmed' ? '<i class="paid">✓ Registered</i>' : '<i class="pend">Registration pending</i>'}</span>` : D.admin && e.reg_type === 'none' ? '<span><i class="pend">Registration off · tap Edit to turn it on</i></span>' : ''; })()}</div>${!myReg(e.id) && e.reg_type !== 'none' && evOpen(e) && D.me ? `<div class="uright"><button class="btn sm tap ubtn" data-a="sheet" data-v="ev:${e.id}"><small>Register</small>${e.fee ? peso(regAmount(e)) : 'Free'}</button></div>` : `<div class="uright">${e.fee ? `<span class="pill ok">${peso(e.fee)}</span>` : ''}${ic(I.arrow).replace('<svg', '<svg class="chev" width="16" height="16"')}</div>`}</div>`;
+  const d = new Date(e.starts_on + 'T00:00:00'); return `<div class="item glass tap evc" role="button" tabindex="0" data-a="sheet" data-v="ev:${e.id}"><div class="ic evday"><small>${d.toLocaleString('en-PH', { month: 'short' })}</small><b>${d.getDate()}</b><small>${d.toLocaleString('en-PH', { weekday: 'short' })}</small></div><div class="tx"><i class="stag ev">Event</i><b>${esc(e.name)}</b>${e.start_time ? `<span class="utm">${CLOCK}${evTime(e)}</span>` : ''}${e.location ? `<span>${locLink(e.location)}</span>` : ''}${(() => { const r = myReg(e.id); return r ? `<span>${r.status === 'confirmed' ? '<i class="paid">✓ Registered</i>' : '<i class="pend">Registration pending</i>'}</span>` : D.admin && e.reg_type === 'none' ? '<span><i class="pend">Registration off · tap Edit to turn it on</i></span>' : ''; })()}</div>${!myReg(e.id) && e.reg_type !== 'none' && evOpen(e) && D.me ? `<div class="uright"><button class="btn sm tap ubtn" data-a="sheet" data-v="ev:${e.id}"><small>Register</small>${e.fee ? peso(regAmount(e)) : 'Free'}</button></div>` : `<div class="uright">${e.fee ? `<span class="pill ok">${peso(e.fee)}</span>` : ''}${ic(I.arrow).replace('<svg', '<svg class="chev" width="16" height="16"')}</div>`}</div>`;
 }
 function scheduleHTML() {
   const ev = (D.events || []).map(e => ({ t: new Date(e.starts_on + 'T00:00:00').getTime(), k: 'event', h: () => evCard(e) }));
@@ -1448,6 +1462,10 @@ const act = {
     toast(U.asMember ? 'Viewing as a member' : 'Back to admin view', false);
   },
   schedF: v => { U.sched = v; const el = $('#sched'); if (el) el.innerHTML = schedList(); },
+  dvPick: () => { evDraft(); U.sheet.dvPick = true; dvRefresh(); },
+  dvAdd: v => { evDraft(); U.sheet.d.dv.push({ name: v, cap: 16 }); U.sheet.dvPick = false; dvRefresh(); if (!v) setTimeout(() => { const r = document.querySelectorAll('.dvrow .dvn'); r[r.length - 1]?.focus(); }, 0); },
+  dvDel: v => { evDraft(); U.sheet.d.dv.splice(+v, 1); dvRefresh(); },
+  dvStep: v => { evDraft(); const [i, k] = v.split(':').map(Number), x = U.sheet.d.dv[i]; const nc = Math.max(0, (parseInt(x.cap, 10) || 0) + k); x.cap = nc || ''; dvRefresh(); },
   locSave: async () => {
     locEditKeep(); const o = U.sheet, name = o.d.name.trim(), map_url = o.d.map.trim() || null;
     if (!name) return err('Type the location name.');
@@ -1512,8 +1530,10 @@ const act = {
   saveEvent: async () => {
     evDraft(); const f = U.sheet.d, n = f.name.trim(), d = f.date; if (!n || !d) return err('Add a name and date.');
     try { f.loc = (await locResolve()) || ''; } catch (x) { return err('Couldn’t save the location: ' + (x.message || x)); }
-    const divisions = f.reg === 'none' ? [] : f.divs.split('\n').map(l => l.trim()).filter(Boolean).map(l => { const m = l.match(/^(.*?)(?:\s*[,|]\s*(\d+))?$/); return { name: m[1].trim().slice(0, 40), cap: m[2] ? +m[2] : null }; }).filter(x => x.name);
-    const row = { name: n, info: f.info.trim() || null, location: f.loc.trim() || null, starts_on: d, fee: Math.max(0, parseInt(f.fee, 10) || 0), reg_type: f.reg, fee_per: f.per, divisions };
+    const divisions = f.reg === 'none' ? [] : (f.dv || []).map(x => ({ name: x.name.trim().slice(0, 40), cap: parseInt(x.cap, 10) > 0 ? parseInt(x.cap, 10) : null })).filter(x => x.name);
+    if (new Set(divisions.map(x => x.name.toLowerCase())).size !== divisions.length) return err('Two divisions have the same name.');
+    if (f.t1 && !f.t0) return err('Add a start time too.');
+    const row = { name: n, info: f.info.trim() || null, location: f.loc.trim() || null, starts_on: d, start_time: f.t0 || null, end_time: f.t1 || null, fee: Math.max(0, parseInt(f.fee, 10) || 0), reg_type: f.reg, fee_per: f.per, divisions };
     const { error } = U.sheet.id ? await sb.from('events').update(row).eq('id', U.sheet.id) : await sb.from('events').insert(row);
     if (error) return err(error.message); await loadAll(); closeSheet(); toast(U.sheet?.id ? 'Event updated' : 'Event added', false);
   },
