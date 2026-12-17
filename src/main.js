@@ -77,6 +77,7 @@ async function loadAll() {
   D.session = D.open[0] || D.lastClosed; D.upcoming = D.open.slice(1); D.games = ga.data; D.ann = an.data; D.events = (ev.data || []).map(e => ({ ...e, divisions: e.divisions || [], reg_type: e.reg_type || 'none', fee_per: e.fee_per || 'player' })); D.admin = !!ad.data;
   D.me = D.players.find(p => p.user_id === D.user.id) || null;
   D.club = Object.fromEntries((cs.data || []).map(r => [r.key, r.value]));
+  { const ids = (D.ann || []).map(a => a.id); const { data: ac } = ids.length ? await sb.from('announcement_comments').select('*').in('ann_id', ids).order('created_at') : { data: [] }; D.acom = ac || []; }
   { const { data: lc } = await sb.from('locations').select('*').order('name'); D.locs = lc || []; }
   {
     const { data: pos } = await sb.from('preorders').select('*').order('created_at', { ascending: false }).limit(12);
@@ -122,7 +123,7 @@ async function loadAll() {
   if (D.realAdmin && U.asMember) { D.admin = false; D.owner = false; }
 }
 let reloadT = null;
-function scheduleReload() { clearTimeout(reloadT); reloadT = setTimeout(async () => { try { await loadAll(); await autoFill(); if (!U.sheet) update(false); } catch (e) { console.error(e); } }, 150); }
+function scheduleReload() { clearTimeout(reloadT); reloadT = setTimeout(async () => { try { await loadAll(); await autoFill(); if (!U.sheet) update(false); else if (U.sheet.k === 'ann') { const ta = $('#acTxt'); U.sheet.draft = ta ? ta.value : U.sheet.draft; const f = document.activeElement === ta; sheetRerender(); if (f) $('#acTxt')?.focus(); } } catch (e) { console.error(e); } }, 150); }
 // When someone joins by QR, the server adds them to the queue. An admin's app then puts them on any empty court.
 let filling = false;
 async function autoFill() {
@@ -208,8 +209,8 @@ function home() {
   ${scheduleHTML()}
   ${preorderCards()}
   ${approvals}
-  </div><div class="c2"><div class="shead"><h2>Updates</h2></div>
-  <div class="list">${D.ann.length ? D.ann.map((a, i) => `<div class="item glass"><div class="ic">${ic([I.bell, I.shirt, I.trophy][i % 3])}</div><div class="tx"><b>${esc(a.title)}</b><span>${fmtDate(a.created_at, { month: 'short', day: 'numeric' })}${a.body ? ' · ' + esc(a.body) : ''}</span></div>${D.admin ? `<button class="x tap" aria-label="Delete update" data-a="delAnn" data-v="${a.id}">×</button>` : ''}</div>`).join('') : '<p class="sub">No updates yet.</p>'}</div>
+  </div><div class="c2">${D.ann.length || D.admin ? `<div class="shead"><h2>Updates</h2>${D.ann.length ? `<span>${D.ann.length} posted</span>` : ''}</div>
+  <div class="list">${D.ann.length ? D.ann.map(annCard).join('') : '<p class="sub">No updates yet. Post one from Create when there’s news.</p>'}</div>` : ''}
   </div></div>`;
 }
 
@@ -656,6 +657,33 @@ function dvListHTML() {
     : `<button type="button" class="btn sm ghost tap dvadd" data-a="dvPick">+ Add division</button>`}`;
 }
 function dvRefresh() { const el = $('#dvList'); if (el) el.innerHTML = dvListHTML(); }
+const byUser = uid => uid ? D.players.find(p => p.user_id === uid) : null;
+function ago(iso) {
+  const t = new Date(iso), m = (Date.now() - t) / 60000;
+  if (m < 1) return 'Just now'; if (m < 60) return Math.floor(m) + 'm ago'; if (m < 60 * 6) return Math.floor(m / 60) + 'h ago';
+  const d0 = new Date(); d0.setHours(0, 0, 0, 0); const tm = fmtDate(iso, { hour: 'numeric', minute: '2-digit' });
+  if (t >= d0) return 'Today ' + tm; if (t >= d0 - 864e5) return 'Yesterday ' + tm;
+  if (m < 60 * 24 * 6) return fmtDate(iso, { weekday: 'short' }) + ' ' + tm;
+  return fmtDate(iso, { month: 'short', day: 'numeric' }) + ' · ' + tm;
+}
+function annWho(a, sz) {
+  const p = byUser(a.created_by);
+  return p ? `${av(p.id, sz)}<div class="anw"><b>${esc(p.name)}</b><span>${ago(a.created_at)}</span></div>` : `<span class="anclub" style="width:${sz}px;height:${sz}px"><span class="mk m-badge" role="img" aria-label="Inside Out"></span></span><div class="anw"><b>Inside Out Pickle Club</b><span>${ago(a.created_at)}</span></div>`;
+}
+function annCard(a) {
+  const cs = (D.acom || []).filter(c => c.ann_id === a.id), last = cs[cs.length - 1], lp = last && byUser(last.user_id);
+  return `<div class="annc glass tap" role="button" tabindex="0" data-a="sheet" data-v="ann:${a.id}"><div class="anh">${annWho(a, 34)}${D.admin ? `<button class="x tap" aria-label="Delete update" data-a="delAnn" data-v="${a.id}">×</button>` : ''}</div>
+    <h3>${esc(a.title)}</h3>${a.body ? `<p>${esc(a.body)}</p>` : ''}
+    <div class="anf"><span class="anc"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1.1-4.6A8 8 0 1 1 21 12z"/></svg>${cs.length ? `${cs.length} comment${cs.length === 1 ? '' : 's'}` : 'Comment'}</span>${last ? `<span class="anl"><b>${esc(lp ? lp.name.split(' ')[0] : 'Member')}:</b> ${esc(last.body)}</span>` : ''}</div></div>`;
+}
+function annHTML() {
+  const a = D.ann.find(x => x.id === U.sheet.id); if (!a) return '<h2>Update removed</h2><button class="btn wide ghost tap" data-a="close">Close</button>';
+  const cs = (D.acom || []).filter(c => c.ann_id === a.id);
+  return `<div class="anh big">${annWho(a, 40)}</div><h2 class="anT">${esc(a.title)}</h2>${a.body ? `<p class="anB">${esc(a.body)}</p>` : ''}
+  <div class="shead"><h2 style="font-size:15px">Comments</h2><span>${cs.length}</span></div>
+  <div class="acl" id="acl">${cs.map(c => { const p = byUser(c.user_id); return `<div class="acm">${p ? av(p.id, 30) : '<span class="anclub" style="width:30px;height:30px"></span>'}<div class="acb"><div><b>${esc(p ? p.name : 'Member')}</b><span>${ago(c.created_at)}</span></div><p>${esc(c.body)}</p></div>${c.user_id === D.user.id || D.admin ? `<button class="x tap" aria-label="Delete comment" data-a="annDelC" data-v="${c.id}">×</button>` : ''}</div>`; }).join('') || '<p class="sub" style="margin:2px 0 6px">No comments yet. Be the first.</p>'}</div>
+  <div class="acin">${D.me ? av(D.me.id, 30) : ''}<textarea id="acTxt" rows="1" maxlength="500" placeholder="Write a comment…">${esc(U.sheet.draft || '')}</textarea><button class="btn sm tap" data-a="annSend">Send</button></div>`;
+}
 function sessCard(x) {
   const can = D.me && D.club.pay_mode !== 'paymongo' && payAvail().length;
 
@@ -805,6 +833,7 @@ function sheetHTML() {
   if (k === 'evAdmin') return evAdminHTML();
   if (k === 'newEvent') return evFormHTML();
   if (k === 'locs') return locsHTML();
+  if (k === 'ann') return annHTML();
   if (k === 'locEdit') return locEditHTML();
   return '';
 }
@@ -825,7 +854,7 @@ function openSheet(o) {
   $('#layer').innerHTML = `<div class="scrim" data-a="scrim"><div class="sheet" role="dialog" aria-modal="true"><div class="grab"></div><button class="shx tap" data-a="close" aria-label="Close"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>${sheetHTML()}</div></div>`;
   document.documentElement.classList.add('lock');
   // On phones and tablets, don't pop the keyboard up straight away
-  if (!matchMedia('(pointer: coarse)').matches && !['roster', 'pmove', 'mpay'].includes(o.k)) $('#layer input')?.focus();
+  if (!matchMedia('(pointer: coarse)').matches && !['roster', 'pmove', 'mpay', 'ann'].includes(o.k)) $('#layer input')?.focus();
 }
 function closeSheet() {
   const sh = $('.sheet'), sc = $('.scrim');
@@ -895,7 +924,7 @@ function render(enter) {
   v.classList.remove('enter');
   if (enter && !RM) { [...v.children].forEach((c, i) => c.style.setProperty('--i', Math.min(i, 10))); void v.offsetWidth; v.classList.add('enter'); countUp(v); }
   document.querySelectorAll('nav.tabs button').forEach(b => b.setAttribute('aria-current', b.dataset.v === U.tab));
-  const ti = TABS.indexOf(U.tab); $('#ind').style.setProperty('--ti', Math.max(0, ti)); $('#ind').style.transform = ''; $('#ind').style.opacity = ti < 0 ? 0 : 1; v.dataset.tab = U.tab;
+  const ti = TABS.indexOf(U.tab), ind = $('#ind'); if (ind) { ind.style.setProperty('--ti', Math.max(0, ti)); ind.style.transform = ''; ind.style.opacity = ti < 0 ? 0 : 1; } v.dataset.tab = U.tab;
   if (chat) chat.badge();
   $('#hav').innerHTML = D.me ? av(D.me.id, 44) : '';
   let bn = $('#asm');
@@ -1229,6 +1258,7 @@ const act = {
     if (v.startsWith('evAdmin:')) return openSheet({ k: 'evAdmin', id: +v.slice(8) });
     if (v.startsWith('evEdit:')) return openSheet({ k: 'newEvent', id: +v.slice(7) });
     if (v === 'newEvent') return openSheet({ k: 'newEvent' });
+    if (v.startsWith('ann:')) { openSheet({ k: 'ann', id: +v.slice(4) }); const l = $('.sheet'); if (l) l.scrollTop = 0; return; }
     if (v.startsWith('locEdit:')) return openSheet({ k: 'locEdit', id: v === 'locEdit:new' ? null : +v.slice(8) });
     if (v.startsWith('roster:')) { U.rq = ''; return openSheet({ k: 'roster', sid: v.slice(7) }); }
     if (v.startsWith('mpay:')) return openSheet({ k: 'mpay', sid: v.slice(5) });
@@ -1468,6 +1498,18 @@ const act = {
   dvAdd: v => { evDraft(); U.sheet.d.dv.push({ name: v, cap: 16 }); U.sheet.dvPick = false; dvRefresh(); if (!v) setTimeout(() => { const r = document.querySelectorAll('.dvrow .dvn'); r[r.length - 1]?.focus(); }, 0); },
   dvDel: v => { evDraft(); U.sheet.d.dv.splice(+v, 1); dvRefresh(); },
   dvStep: v => { evDraft(); const [i, k] = v.split(':').map(Number), x = U.sheet.d.dv[i]; const nc = Math.max(0, (parseInt(x.cap, 10) || 0) + k); x.cap = nc || ''; dvRefresh(); },
+  annSend: async () => {
+    const t = ($('#acTxt')?.value || '').trim(); if (!t) return;
+    const { error } = await sb.from('announcement_comments').insert({ ann_id: U.sheet.id, body: t.slice(0, 500) });
+    if (error) return toast('Couldn’t post: ' + error.message, true);
+    U.sheet.draft = ''; await loadAll(); sheetRerender(); update(false);
+    const sh = $('.sheet'); if (sh) sh.scrollTop = sh.scrollHeight;
+  },
+  annDelC: async v => {
+    if (!confirm('Delete this comment?')) return;
+    const { error } = await sb.from('announcement_comments').delete().eq('id', +v); if (error) return toast(error.message, true);
+    await loadAll(); sheetRerender(); update(false);
+  },
   locSave: async () => {
     locEditKeep(); const o = U.sheet, name = o.d.name.trim(), map_url = o.d.map.trim() || null;
     if (!name) return err('Type the location name.');
@@ -1827,7 +1869,7 @@ async function boot(session) {
   if (!U.booted) {
     U.booted = true; render(true);
     const ch = sb.channel('club');
-    ['sessions', 'games', 'announcements', 'events', 'players', 'payments', 'pay_claims', 'orders', 'preorders'].forEach(t => ch.on('postgres_changes', { event: '*', schema: 'public', table: t }, scheduleReload));
+    ['sessions', 'games', 'announcements', 'announcement_comments', 'events', 'players', 'payments', 'pay_claims', 'orders', 'preorders'].forEach(t => ch.on('postgres_changes', { event: '*', schema: 'public', table: t }, scheduleReload));
     ch.on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'calls' }, ({ new: c }) => {
       if (!D.me || !(c.player_ids || []).includes(D.me.id)) return;
       play('success'); try { navigator.vibrate && navigator.vibrate([200, 100, 200]); } catch (_) {}
