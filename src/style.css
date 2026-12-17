@@ -1007,3 +1007,4 @@ button.mlog{cursor:pointer}
 .podots{position:absolute;left:0;right:0;bottom:10px;display:flex;justify-content:center;gap:6px;pointer-events:none}
 .podots i{width:7px;height:7px;border-radius:99px;background:rgba(255,255,255,.55);box-shadow:0 0 4px rgba(0,0,0,.3);transition:width .25s,background .25s}
 .podots i.on{width:18px;background:#fff}
+.pocar .pogal img{aspect-ratio:var(--ar,4/5)}

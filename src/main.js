@@ -519,7 +519,7 @@ function poHTML() {
     <button class="btn wide tap" data-a="poSend" style="margin-top:14px">Send order and proof</button>
     <button class="btn ghost wide tap" data-a="poBack">Back</button>`;
   }
-  return `${x.images.length ? `<div class="pocar"><div class="pogal" id="poGal">${x.images.map((u, i) => `<button class="tap" data-a="imgOpen" data-v="${esc(u)}" aria-label="Photo ${i + 1} of ${x.images.length}"><img src="${u}" alt="${esc(x.title)} design" ${i ? 'loading="lazy"' : ''} draggable="false"></button>`).join('')}</div>${x.images.length > 1 ? `<div class="podots" id="poDots">${x.images.map((_, i) => `<i class="${i ? '' : 'on'}"></i>`).join('')}</div>` : ''}</div>` : ''}
+  return `${x.images.length ? `<div class="pocar" style="--ar:${x.photo_shape || '4/5'}"><div class="pogal" id="poGal">${x.images.map((u, i) => `<button class="tap" data-a="imgOpen" data-v="${esc(u)}" aria-label="Photo ${i + 1} of ${x.images.length}"><img src="${u}" alt="${esc(x.title)} design" ${i ? 'loading="lazy"' : ''} draggable="false"></button>`).join('')}</div>${x.images.length > 1 ? `<div class="podots" id="poDots">${x.images.map((_, i) => `<i class="${i ? '' : 'on'}"></i>`).join('')}</div>` : ''}</div>` : ''}
   <h2>${esc(x.title)}</h2><p class="pomet">${x.kind ? esc(x.kind) + ' · ' : ''}${peso(x.price)} each · ${open ? (x.closes_at ? 'orders close ' + fmtDate(x.closes_at, { weekday: 'short', month: 'short', day: 'numeric' }) : 'orders open') : 'orders closed'}</p>
   ${x.description ? `<p class="podesc">${esc(x.description)}</p>` : ''}
   ${x.size_chart ? `<button class="lnk tap" data-a="imgOpen" data-v="${esc(x.size_chart)}">View size chart ›</button>` : ''}
@@ -543,8 +543,9 @@ function poNewHTML() {
   <div class="row2"><label class="fld">Price (₱)<input id="pP" type="number" min="1" value="${x?.price || ''}"></label><label class="fld">Orders close<input id="pC" type="date" value="${dv}"></label></div>
   <label class="fld">Cuts<input id="pCuts" value="${esc((x?.cuts || ["Men's", "Women's"]).map(t => t.trim()).join(', '))}"></label>
   <label class="fld">Sizes<input id="pSz" value="${esc((x?.sizes || ['XS', 'S', 'M', 'L', 'XL', '2XL', '3XL']).map(t => t.trim()).join(', '))}"></label>
-  <div class="fld">Design photos <small>(up to 4, e.g. front and back)</small>
+  <div class="fld">Design photos <small>(up to 5, e.g. front and back)</small>
     <div class="poups">${o.imgs.map((u, i) => `<span class="pu"><img src="${u}" alt=""><button class="tap" data-a="poImgDel" data-v="${i}" aria-label="Remove photo">×</button></span>`).join('')}${o.imgs.length < 5 ? `<label class="pu add tap">+<input type="file" accept="image/*" multiple hidden data-c="poImg"></label>` : ''}</div></div>
+  ${(() => { const sh = o.shape || x0?.photo_shape || '4/5'; return `<div class="fld">Photo shape<div class="chips kinds full">${[['4/5', '4:5 Portrait'], ['1/1', '1:1 Square']].map(([k, l]) => `<button aria-pressed="${sh === k}" data-a="poShape" data-v="${k}">${l}</button>`).join('')}</div><small style="display:block;margin-top:6px;color:var(--mute);font-weight:500">How photos show when someone opens this item. Pick the shape your photos were made in so nothing gets cut.</small></div>`; })()}
   <div class="fld">Size chart <small>(optional)</small>
     <div class="poups">${o.chart ? `<span class="pu"><img src="${o.chart}" alt=""><button class="tap" data-a="poChartDel" aria-label="Remove size chart">×</button></span>` : `<label class="pu add tap">+<input type="file" accept="image/*" hidden data-c="poChart"></label>`}</div></div>
   <p class="err" id="err"></p><button class="btn wide tap" data-a="poSave">${x0 ? 'Save changes' : 'Post pre-order'}</button>
@@ -1412,6 +1413,7 @@ const act = {
   poKind: v => { poDraft(); if (v === 'Other') { U.sheet.kindO = true; U.sheet.kind = ''; } else { U.sheet.kindO = false; U.sheet.kind = v; } sheetRerender(); if (v === 'Other') $('#pKo')?.focus(); },
   poImgDel: v => { poDraft(); U.sheet.imgs.splice(+v, 1); sheetRerender(); },
   poChartDel: () => { poDraft(); U.sheet.chart = null; sheetRerender(); },
+  poShape: v => { poDraft(); U.sheet.shape = v; sheetRerender(); },
   poSave: async () => {
     const o = U.sheet, title = $('#pT').value.trim(), price = parseInt($('#pP').value, 10), cd = $('#pC').value;
     const cuts = $('#pCuts').value.split(',').map(t => t.trim()).filter(Boolean), sizes = $('#pSz').value.split(',').map(t => t.trim()).filter(Boolean);
@@ -1421,7 +1423,7 @@ const act = {
     if (!kind) return err('Pick a type (polo shirt, T-shirt, shorts…) or type your own under Other.');
     if (!(price > 0)) return err('Enter a price.');
     if (!cuts.length || !sizes.length) return err('Add at least one cut and one size.');
-    const row = { kind, title, description: $('#pD').value.trim() || null, price, cuts, sizes, images: o.imgs, size_chart: o.chart, closes_at: cd ? new Date(cd + 'T23:59:00').toISOString() : null };
+    const row = { kind, title, description: $('#pD').value.trim() || null, price, cuts, sizes, images: o.imgs, photo_shape: o.shape || D.preorders.find(y => y.id === o.id)?.photo_shape || '4/5', size_chart: o.chart, closes_at: cd ? new Date(cd + 'T23:59:00').toISOString() : null };
     const { error } = o.id ? await sb.from('preorders').update(row).eq('id', o.id) : await sb.from('preorders').insert(row);
     if (error) return err(error.message);
     await loadAll(); closeSheet(); toast(o.id ? 'Pre-order updated' : 'Pre-order posted', false);
