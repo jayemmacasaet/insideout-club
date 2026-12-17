@@ -45,7 +45,7 @@ const MODE_IC = { fcfs: I.queue, skill: I.target, balanced: I.scale, wvl: I.swap
 
 // ---------- data ----------
 const D = { owner: false, admins: [], emails: {}, user: null, me: null, admin: false, players: [], pm: {}, session: null, games: [], ann: [], events: [], club: {} };
-const U = { tab: 'home', stab: 'night', sheet: null, flash: null, busy: false, booted: false };
+const U = { tab: 'home', stab: 'night', sheet: null, flash: null, busy: false, booted: false, asMember: (() => { try { return !!sessionStorage.getItem('asMember'); } catch (x) { return false; } })() };
 // Opened from a notification: jump to the right tab
 try { const t = new URLSearchParams(location.search).get('tab'); if (['home', 'courts', 'stand', 'awards'].includes(t)) U.tab = t; } catch (_) {}
 const P = id => D.pm[id] || { id, name: 'Player', rating0: null };
@@ -117,6 +117,9 @@ async function loadAll() {
     D.admins = (a.data || []).map(r => r.user_id);
     D.emails = Object.fromEntries((m.data || []).map(r => [r.user_id, r]));
   }
+  // Admin previewing the app as a member: hide every admin control
+  D.realAdmin = !!ad.data;
+  if (D.realAdmin && U.asMember) { D.admin = false; D.owner = false; }
 }
 let reloadT = null;
 function scheduleReload() { clearTimeout(reloadT); reloadT = setTimeout(async () => { try { await loadAll(); await autoFill(); if (!U.sheet) update(false); } catch (e) { console.error(e); } }, 150); }
@@ -356,6 +359,7 @@ function me() {
    <div class="set"><span class="ic">${ic(I.users)}</span><label>Members and admins<small>${D.players.filter(p => p.user_id).length} members · ${D.players.filter(p => !p.user_id).length} guests</small></label><button class="btn sm tap" data-a="sheet" data-v="members">Manage</button></div>
   </div>` : ''}
   <div class="shead"><h2>Account</h2></div><div class="settings glass">
+   ${D.realAdmin && !U.asMember ? `<div class="set"><span class="ic">${ic(I.users)}</span><label>View as member<small>See the app the way members do. Switch back anytime.</small></label><button class="btn sm tap" data-a="asMember">Preview</button></div>` : ''}
    <div class="set"><span class="ic">${ic(I.out)}</span><label>Sign out<small>${esc(D.user.email || '')}</small></label><button class="btn sm ghost tap" data-a="signOut">Sign out</button></div>
   </div></div></div>`;
 }
@@ -864,6 +868,9 @@ function render(enter) {
   const ti = TABS.indexOf(U.tab); $('#ind').style.setProperty('--ti', Math.max(0, ti)); $('#ind').style.transform = ''; $('#ind').style.opacity = ti < 0 ? 0 : 1; v.dataset.tab = U.tab;
   if (chat) chat.badge();
   $('#hav').innerHTML = D.me ? av(D.me.id, 44) : '';
+  let bn = $('#asm');
+  if (D.realAdmin && U.asMember) { if (!bn) { bn = document.createElement('div'); bn.id = 'asm'; bn.className = 'asm glass'; document.body.append(bn); } bn.innerHTML = `<span><b>Member view</b></span><button class="btn sm tap" data-a="asMember">Back to admin</button>`; }
+  else bn?.remove();
   U.flash = null;
 }
 function update(enter) {
@@ -1420,6 +1427,12 @@ const act = {
   cropAsp: (v, b) => { document.querySelectorAll('.casp button').forEach(x => x.setAttribute('aria-pressed', x === b)); $('#crop').style.aspectRatio = v; cropFit(); },
   cropCancel: () => cropClose(),
   evQuick: async v => { openSheet({ k: 'ev', id: +v, step: 'view' }); await evLoad(); if (U.sheet?.k === 'ev') { await act.evRegister(); } },
+  asMember: async () => {
+    U.asMember = !U.asMember; try { sessionStorage.setItem('asMember', U.asMember ? '1' : ''); } catch (x) { /* private mode */ }
+    if (U.sheet) closeSheet();
+    await loadAll(); U.tab = 'home'; render(true); window.scrollTo(0, 0);
+    toast(U.asMember ? 'Viewing as a member' : 'Back to admin view', false);
+  },
   locSave: async () => {
     locEditKeep(); const o = U.sheet, name = o.d.name.trim(), map_url = o.d.map.trim() || null;
     if (!name) return err('Type the location name.');
