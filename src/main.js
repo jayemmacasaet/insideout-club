@@ -194,8 +194,8 @@ function home() {
   <div class="list">${pend.map(c => `<div class="claim glass">${D.proofUrl[c.id] ? `<button class="pthumb tap" data-a="proof" data-v="${c.id}" aria-label="View screenshot"><img src="${D.proofUrl[c.id]}" alt=""></button>` : `<span class="pthumb"></span>`}
     <div class="tx"><b>${esc(P(c.player_id).name)}</b><span>${peso(c.amount)} · ${payName(c.method)} · ${fmtDate(c.created_at, { hour: 'numeric', minute: '2-digit' })}${c.session_id !== D.session?.id && sessById(c.session_id) ? ` · for ${fmtDate(sessById(c.session_id).starts_at, { month: 'short', day: 'numeric' })}` : ''}</span><span class="ref">Ref ${esc(c.ref)}</span></div>
     <div class="cbtns"><button class="btn sm tap" data-a="claimOk" data-v="${c.id}">Confirm</button><button class="btn sm ghost tap" data-a="sheet" data-v="reject:${c.id}">Reject</button></div></div>`).join('')}</div>` : '';
-  return `<h1 class="title">Let’s <span class="ser">Play</span></h1>
-  <p class="sub">${live() ? sessWhen(s) : 'Inside Out Pickle Club'}</p>
+  return `<h1 class="title"${live() ? ' style="margin-bottom:16px"' : ''}>Let’s <span class="ser">Play</span></h1>
+  ${live() ? '' : '<p class="sub">Inside Out Pickle Club</p>'}
   <div class="cols"><div class="c1">${hero}
   ${D.admin ? `<div class="createrow"><button class="btn create tap" data-a="sheet" data-v="create"><span class="plus">+</span>Create</button>${live() ? `<button class="btn ghost tap" data-a="sheet" data-v="newSession:${s.id}">Edit open play</button>` : ''}</div>` : ''}
   ${preorderCards()}
