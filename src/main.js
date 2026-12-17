@@ -481,14 +481,14 @@ const ordSt = o => o.status === 'confirmed' ? '<i class="paid">✓ Confirmed</i>
 function preorderCards() {
   const L = (D.preorders || []).filter(x => poOpen(x) || D.admin || (D.orders || []).some(o => o.preorder_id === x.id && o.user_id === D.user.id));
   if (!L.length) return '';
-  return `<div class="shead"><h2>Pre-orders</h2><span>Club merch</span></div><div class="list">${L.map(x => {
+  return `<div class="shead"><h2>Pre-orders</h2><span>Club merch</span></div><div class="pogrid">${L.map(x => {
     const mine = (D.orders || []).filter(o => o.preorder_id === x.id && o.user_id === D.user.id && o.status !== 'rejected');
     const pend = D.admin ? (D.orders || []).filter(o => o.preorder_id === x.id && o.status === 'pending').length : 0;
     const open = poOpen(x);
-    return `<div class="pocard glass">${x.images[0] ? `<button class="poimg tap" data-a="sheet" data-v="po:${x.id}" aria-label="View ${esc(x.title)}"><img src="${x.images[0]}" alt=""></button>` : ''}
-      <div class="tx"><b>${esc(x.title)}</b><span>${x.kind ? esc(x.kind) + ' · ' : ''}${peso(x.price)} each · ${open ? (x.closes_at ? 'orders close ' + fmtDate(x.closes_at, { month: 'short', day: 'numeric' }) : 'orders open') : 'orders closed'}</span>
-      ${mine.length ? `<span>${mine.map(o => `${o.items.length}× ${ordSt(o)}`).join(' · ')}</span>` : ''}</div>
-      <div class="ua">${open || mine.length ? `<button class="btn sm tap" data-a="sheet" data-v="po:${x.id}">${mine.length ? 'View' : 'Order'}</button>` : ''}</div>
+    const st = !open ? 'Closed' : x.closes_at ? 'Closes ' + fmtDate(x.closes_at, { month: 'short', day: 'numeric' }) : '';
+    return `<div class="pocard glass"><button class="poimg tap" data-a="sheet" data-v="po:${x.id}" aria-label="View ${esc(x.title)}">${x.images[0] ? `<img src="${x.images[0]}" alt="" loading="lazy">` : ic(I.shirt)}${st ? `<i class="pobadge ${open ? '' : 'off'}">${st}</i>` : ''}${mine.length ? '<i class="pobadge mine">Ordered</i>' : ''}${x.images.length > 1 ? `<i class="pocount">${x.images.length} photos</i>` : ''}</button>
+      <div class="tx"><b>${esc(x.title)}</b><span>${x.kind ? esc(x.kind) : 'Club merch'}</span><strong>${peso(x.price)}</strong></div>
+      ${open || mine.length ? `<button class="btn sm tap pobuy" data-a="sheet" data-v="po:${x.id}">${mine.length ? 'View order' : 'Order'}</button>` : ''}
       ${D.admin ? `<div class="ua2"><button class="btn sm ghost tap" data-a="sheet" data-v="poAdmin:${x.id}">Orders${pend ? ` · ${pend}` : ''}</button><button class="btn sm ghost tap" data-a="sheet" data-v="poEdit:${x.id}">Edit</button></div>` : ''}</div>`; }).join('')}</div>`;
 }
 function poHTML() {
@@ -519,7 +519,7 @@ function poHTML() {
     <button class="btn wide tap" data-a="poSend" style="margin-top:14px">Send order and proof</button>
     <button class="btn ghost wide tap" data-a="poBack">Back</button>`;
   }
-  return `${x.images.length ? `<div class="pogal">${x.images.map(u => `<button class="tap" data-a="imgOpen" data-v="${esc(u)}"><img src="${u}" alt="${esc(x.title)} design"></button>`).join('')}</div>` : ''}
+  return `${x.images.length ? `<div class="pocar"><div class="pogal" id="poGal">${x.images.map((u, i) => `<button class="tap" data-a="imgOpen" data-v="${esc(u)}" aria-label="Photo ${i + 1} of ${x.images.length}"><img src="${u}" alt="${esc(x.title)} design" ${i ? 'loading="lazy"' : ''} draggable="false"></button>`).join('')}</div>${x.images.length > 1 ? `<div class="podots" id="poDots">${x.images.map((_, i) => `<i class="${i ? '' : 'on'}"></i>`).join('')}</div>` : ''}</div>` : ''}
   <h2>${esc(x.title)}</h2><p class="pomet">${x.kind ? esc(x.kind) + ' · ' : ''}${peso(x.price)} each · ${open ? (x.closes_at ? 'orders close ' + fmtDate(x.closes_at, { weekday: 'short', month: 'short', day: 'numeric' }) : 'orders open') : 'orders closed'}</p>
   ${x.description ? `<p class="podesc">${esc(x.description)}</p>` : ''}
   ${x.size_chart ? `<button class="lnk tap" data-a="imgOpen" data-v="${esc(x.size_chart)}">View size chart ›</button>` : ''}
@@ -544,7 +544,7 @@ function poNewHTML() {
   <label class="fld">Cuts<input id="pCuts" value="${esc((x?.cuts || ["Men's", "Women's"]).map(t => t.trim()).join(', '))}"></label>
   <label class="fld">Sizes<input id="pSz" value="${esc((x?.sizes || ['XS', 'S', 'M', 'L', 'XL', '2XL', '3XL']).map(t => t.trim()).join(', '))}"></label>
   <div class="fld">Design photos <small>(up to 4, e.g. front and back)</small>
-    <div class="poups">${o.imgs.map((u, i) => `<span class="pu"><img src="${u}" alt=""><button class="tap" data-a="poImgDel" data-v="${i}" aria-label="Remove photo">×</button></span>`).join('')}${o.imgs.length < 4 ? `<label class="pu add tap">+<input type="file" accept="image/*" hidden data-c="poImg"></label>` : ''}</div></div>
+    <div class="poups">${o.imgs.map((u, i) => `<span class="pu"><img src="${u}" alt=""><button class="tap" data-a="poImgDel" data-v="${i}" aria-label="Remove photo">×</button></span>`).join('')}${o.imgs.length < 5 ? `<label class="pu add tap">+<input type="file" accept="image/*" multiple hidden data-c="poImg"></label>` : ''}</div></div>
   <div class="fld">Size chart <small>(optional)</small>
     <div class="poups">${o.chart ? `<span class="pu"><img src="${o.chart}" alt=""><button class="tap" data-a="poChartDel" aria-label="Remove size chart">×</button></span>` : `<label class="pu add tap">+<input type="file" accept="image/*" hidden data-c="poChart"></label>`}</div></div>
   <p class="err" id="err"></p><button class="btn wide tap" data-a="poSave">${x0 ? 'Save changes' : 'Post pre-order'}</button>
@@ -1671,10 +1671,13 @@ document.addEventListener('change', async e => {
     const pk = $('#mPick'); if (pk) { pk.querySelectorAll(':scope > :not(input)').forEach(x => x.remove()); const im = document.createElement('img'); im.alt = 'Receipt'; im.src = U.sheet.prev; pk.prepend(im); }
   }
   if (c === 'poImg' || c === 'poChart') {
-    const f = e.target.files && e.target.files[0]; e.target.value = ''; if (!f || U.sheet?.k !== 'poNew') return; poDraft();
-    toast('Uploading photo…', false);
-    try { const url = await uploadPhoto(f, `${D.user.id}/po-${Date.now()}.jpg`, 1600); poDraft(); if (c === 'poImg') U.sheet.imgs.push(url); else U.sheet.chart = url; sheetRerender(); toast('Photo added', false); }
-    catch (x) { toast('Couldn’t upload: ' + (x.message || x), true); }
+    let fs = [...(e.target.files || [])]; e.target.value = ''; if (!fs.length || U.sheet?.k !== 'poNew') return; poDraft();
+    if (c === 'poImg') { const room = 5 - U.sheet.imgs.length; if (fs.length > room) toast(`Only ${room} more photo${room === 1 ? '' : 's'} fit (5 max)`, false); fs = fs.slice(0, room); } else fs = fs.slice(0, 1);
+    toast(fs.length > 1 ? `Uploading ${fs.length} photos…` : 'Uploading photo…', false);
+    try {
+      for (const f of fs) { const url = await uploadPhoto(f, `${D.user.id}/po-${Date.now()}-${Math.random().toString(36).slice(2, 6)}.jpg`, 1600); poDraft(); if (c === 'poImg') U.sheet.imgs.push(url); else U.sheet.chart = url; if (U.sheet?.k === 'poNew') sheetRerender(); }
+      toast(fs.length > 1 ? 'Photos added' : 'Photo added', false);
+    } catch (x) { toast('Couldn’t upload: ' + (x.message || x), true); }
   }
   if (c === 'qrUp') {
     const f = e.target.files && e.target.files[0], m = e.target.dataset.m; e.target.value = ''; if (!f) return;
@@ -1716,6 +1719,12 @@ document.addEventListener('change', async e => {
     } catch (x) { toast('Couldn’t save the photo: ' + (x.message || x), true); }
   }
 });
+// Pre-order photo carousel: keep the dots in step with the swipe
+document.addEventListener('scroll', e => {
+  const g = e.target; if (!g || g.id !== 'poGal') return;
+  const i = Math.round(g.scrollLeft / Math.max(1, g.clientWidth));
+  document.querySelectorAll('#poDots i').forEach((d, k) => d.classList.toggle('on', k === i));
+}, { capture: true, passive: true });
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape') { if ($('#cropov')) { cropClose(); return; } if ($('#story').innerHTML) { $('#story').innerHTML = ''; return; } if (U.sheet) closeSheet(); }
   if (e.key === 'Enter' && U.sheet?.k === 'win') act.saveScore();
