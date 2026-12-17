@@ -1560,7 +1560,9 @@ document.addEventListener('pointerdown', e => {
 document.addEventListener('click', async e => {
   const b = e.target.closest('[data-a]'); if (!b || U.busy && b.dataset.a !== 'close') return;
   const fn = act[b.dataset.a]; if (!fn) return;
-  U.busy = true; try { await fn(b.dataset.v, b, e); } catch (x) { console.error(x); toast('Something went wrong'); } finally { U.busy = false; }
+  // Any button whose action takes a moment shows a spinner, so taps never feel ignored
+  const spin = b.classList.contains('btn') && !['close', 'scrim', 'cropCancel'].includes(b.dataset.a) ? setTimeout(() => { if (b.isConnected) b.classList.add('loading', 'auto'); }, 120) : 0;
+  U.busy = true; try { await fn(b.dataset.v, b, e); } catch (x) { console.error(x); toast('Something went wrong'); } finally { U.busy = false; clearTimeout(spin); if (b.classList.contains('auto')) b.classList.remove('loading', 'auto'); }
 });
 document.addEventListener('input', e => {
   if (e.target.dataset.c === 'msearch') { U.mq = e.target.value; const l = $('#mList'); if (l) l.innerHTML = memberRows(); }

@@ -898,3 +898,7 @@ button.mlog{cursor:pointer}
 /* outline on the photo open play card, same as the other cards */
 .hero.photo{border:1px solid rgba(255,255,255,.13)}
 .hero.photo::before{content:'';position:absolute;inset:0;border-radius:inherit;box-shadow:inset 0 0 0 1px rgba(255,255,255,.13),inset 0 1px 0 rgba(255,255,255,.1);pointer-events:none;z-index:3}
+.btn.loading{position:relative;opacity:.85}
+.btn.ghost.loading::before,.btn.sm.loading::before{border-color:color-mix(in srgb,var(--ink) 22%,transparent);border-top-color:var(--ink)}
+.btn.sm.loading::before{width:16px;height:16px;border-width:2px}
+.btn:not(.ghost).loading::before{border-color:color-mix(in srgb,var(--on) 25%,transparent);border-top-color:var(--on)}
