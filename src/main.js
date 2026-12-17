@@ -123,7 +123,7 @@ async function loadAll() {
   if (D.realAdmin && U.asMember) { D.admin = false; D.owner = false; }
 }
 let reloadT = null;
-function scheduleReload() { clearTimeout(reloadT); reloadT = setTimeout(async () => { try { await loadAll(); await autoFill(); if (!U.sheet) update(false); else if (U.sheet.k === 'ann') { const ta = $('#acTxt'); U.sheet.draft = ta ? ta.value : U.sheet.draft; const f = document.activeElement === ta; sheetRerender(); if (f) $('#acTxt')?.focus(); } } catch (e) { console.error(e); } }, 150); }
+function scheduleReload() { clearTimeout(reloadT); reloadT = setTimeout(async () => { try { await loadAll(); await autoFill(); if (!U.sheet) update(false); else if (U.sheet.k === 'ann') { const nC = (D.acom || []).filter(c => c.ann_id === U.sheet.id && c.user_id !== D.user.id).length; if (U.sheet.seen !== undefined && nC > U.sheet.seen) play('ping'); U.sheet.seen = nC; const ta = $('#acTxt'); U.sheet.draft = ta ? ta.value : U.sheet.draft; const f = document.activeElement === ta; sheetRerender(); if (f) $('#acTxt')?.focus(); } } catch (e) { console.error(e); } }, 150); }
 // When someone joins by QR, the server adds them to the queue. An admin's app then puts them on any empty court.
 let filling = false;
 async function autoFill() {
@@ -1268,7 +1268,7 @@ const act = {
     if (v.startsWith('evAdmin:')) return openSheet({ k: 'evAdmin', id: +v.slice(8) });
     if (v.startsWith('evEdit:')) return openSheet({ k: 'newEvent', id: +v.slice(7) });
     if (v === 'newEvent') return openSheet({ k: 'newEvent' });
-    if (v.startsWith('ann:')) { openSheet({ k: 'ann', id: +v.slice(4) }); const l = $('.sheet'); if (l) l.scrollTop = 0; return; }
+    if (v.startsWith('ann:')) { openSheet({ k: 'ann', id: +v.slice(4), seen: (D.acom || []).filter(c => c.ann_id === +v.slice(4) && c.user_id !== D.user.id).length }); const l = $('.sheet'); if (l) l.scrollTop = 0; return; }
     if (v.startsWith('locEdit:')) return openSheet({ k: 'locEdit', id: v === 'locEdit:new' ? null : +v.slice(8) });
     if (v.startsWith('roster:')) { U.rq = ''; return openSheet({ k: 'roster', sid: v.slice(7) }); }
     if (v.startsWith('mpay:')) return openSheet({ k: 'mpay', sid: v.slice(5) });
@@ -1512,7 +1512,7 @@ const act = {
     const id = +v, mine = annHearts(id).some(h => h.user_id === D.user.id);
     const paint = () => { document.querySelectorAll(`[data-a=annHeart][data-v="${id}"]`).forEach(b => { b.outerHTML = heartBtn(id); }); const lb = $('#likedBy'); if (lb) lb.textContent = likedBy(id); };
     if (mine) D.ahearts = D.ahearts.filter(h => !(h.ann_id === id && h.user_id === D.user.id)); else D.ahearts.push({ ann_id: id, user_id: D.user.id, created_at: new Date().toISOString() });
-    paint(); if (!mine) { play('tick'); document.querySelectorAll(`[data-a=annHeart][data-v="${id}"]`).forEach(b => b.classList.add('pop')); try { navigator.vibrate && navigator.vibrate(12); } catch (_) {} }
+    paint(); if (mine) play('unheart'); if (!mine) { play('heart'); document.querySelectorAll(`[data-a=annHeart][data-v="${id}"]`).forEach(b => b.classList.add('pop')); try { navigator.vibrate && navigator.vibrate(12); } catch (_) {} }
     const { error } = mine ? await sb.from('announcement_hearts').delete().eq('ann_id', id).eq('user_id', D.user.id) : await sb.from('announcement_hearts').insert({ ann_id: id });
     if (error && !/duplicate/i.test(error.message)) { toast('Couldn’t save: ' + error.message, true); await loadAll(); paint(); }
   },
@@ -1520,7 +1520,7 @@ const act = {
     const t = ($('#acTxt')?.value || '').trim(); if (!t) return;
     const { error } = await sb.from('announcement_comments').insert({ ann_id: U.sheet.id, body: t.slice(0, 500) });
     if (error) return toast('Couldn’t post: ' + error.message, true);
-    U.sheet.draft = ''; await loadAll(); sheetRerender(); update(false);
+    U.sheet.draft = ''; play('comment'); try { navigator.vibrate && navigator.vibrate(15); } catch (_) {} await loadAll(); sheetRerender(); update(false);
     const sh = $('.sheet'); if (sh) sh.scrollTop = sh.scrollHeight;
   },
   annDelC: async v => {
@@ -1703,6 +1703,7 @@ document.addEventListener('pointerdown', e => {
 document.addEventListener('click', async e => {
   const b = e.target.closest('[data-a]'); if (!b || U.busy && b.dataset.a !== 'close') return;
   const fn = act[b.dataset.a]; if (!fn) return;
+  if (b.closest('.chips') && b.getAttribute('aria-pressed') === 'false') play('tick');
   // Any button whose action takes a moment shows a spinner, so taps never feel ignored
   const spin = b.classList.contains('btn') && !['close', 'scrim', 'cropCancel'].includes(b.dataset.a) ? setTimeout(() => { if (b.isConnected) b.classList.add('loading', 'auto'); }, 120) : 0;
   U.busy = true; try { await fn(b.dataset.v, b, e); } catch (x) { console.error(x); toast('Something went wrong'); } finally { U.busy = false; clearTimeout(spin); if (b.classList.contains('auto')) b.classList.remove('loading', 'auto'); }

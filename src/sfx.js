@@ -35,6 +35,14 @@ const SOUNDS = {
   receive: t => { tone(880, t, .14, { vol: .09 }); tone(1175, t + .09, .2, { vol: .08 }); },
   // success / payment done / awards: bright arpeggio
   success: t => { [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => tone(f, t + i * .075, .35, { vol: .11, type: 'triangle' })); tone(2093, t + .3, .5, { vol: .03 }); },
+  // heart: bubbly pop that rises, with a sparkle
+  heart: t => { tone(520, t, .09, { vol: .11, f2: 880, type: 'triangle' }); tone(1320, t + .07, .16, { vol: .06 }); tone(1760, t + .12, .22, { vol: .035 }); },
+  // un-heart: soft drop
+  unheart: t => tone(700, t, .08, { vol: .06, f2: 420, type: 'triangle' }),
+  // comment posted: whoosh up + bright two-note chime
+  comment: t => { tone(500, t, .1, { vol: .08, f2: 1100 }); tone(1046.5, t + .09, .18, { vol: .08, type: 'triangle' }); tone(1568, t + .16, .26, { vol: .06, type: 'triangle' }); },
+  // someone else commented while you're reading
+  ping: t => { tone(1175, t, .12, { vol: .07 }); tone(1568, t + .08, .18, { vol: .05 }); },
   // error: low double buzz
   error: t => { tone(220, t, .1, { vol: .1, type: 'square' }); tone(196, t + .12, .14, { vol: .08, type: 'square' }); },
 };
