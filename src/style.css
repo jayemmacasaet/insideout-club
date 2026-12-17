@@ -919,3 +919,12 @@ button.mlog{cursor:pointer}
 :root:not([data-mode=dark]) .hero.photo .meta{color:var(--mute)}
 :root:not([data-mode=dark]) .hero.photo .hnext,:root:not([data-mode=dark]) .hero.photo .script,:root:not([data-mode=dark]) .hero.photo .htime svg,:root:not([data-mode=dark]) .hero.photo .loc svg{color:var(--acc)}
 :root:not([data-mode=dark]) .hero.photo .play{background:var(--acc);color:var(--on)}
+/* tighter text block on the photo card so more of the court shows */
+.hero.photo{padding-top:18px;padding-bottom:18px}
+.hero.photo .hnext{margin-bottom:0;line-height:1.2;font-size:14px}
+.hero.photo h2{margin:0;line-height:1.08}
+.hero.photo .hloc{margin:3px 0 0;gap:2px 12px;font-size:13.5px;line-height:1.25}
+.hero.photo .meta{margin-top:2px;line-height:1.25}
+.hero.photo .hloc{margin-top:5px}
+:root:not([data-mode=dark]) .hero.photo::after{background:linear-gradient(180deg,rgba(255,255,255,0) 0%,rgba(255,255,255,.2) 40%,rgba(255,255,255,.82) 70%,#fff 100%)}
+.hero.photo::after{background:linear-gradient(180deg,rgba(0,0,0,0) 0%,rgba(0,0,0,.2) 45%,rgba(0,0,0,.8) 100%)}
