@@ -1042,3 +1042,12 @@ label,.fld,.row2 > *{min-width:0}
 .acin{position:sticky;bottom:-24px;display:flex;align-items:flex-end;gap:8px;padding:10px 0 4px;background:linear-gradient(to top,var(--sheet) 70%,transparent)}
 .acin textarea{flex:1;min-width:0;resize:none;font:inherit;font-size:16px;padding:10px 14px;border-radius:20px;border:1px solid var(--hair);background:var(--field);color:var(--ink);max-height:120px}
 .acin .btn.sm{min-height:42px}
+/* hearts on updates */
+.anheart{display:inline-flex;align-items:center;gap:4px;padding:4px 8px 4px 6px;margin:-4px 0 -4px -6px;border-radius:99px;background:none;border:0;color:var(--mute);font-weight:700;font-size:12.5px;flex:none}
+.anheart svg{fill:none;transition:transform .2s}
+.anheart.on{color:#ff4d6d}.anheart.on svg{fill:currentColor}
+.anheart.pop svg{animation:hpop .45s cubic-bezier(.3,1.6,.5,1)}
+@keyframes hpop{0%{transform:scale(1)}40%{transform:scale(1.45)}100%{transform:scale(1)}}
+.anrx{display:flex;align-items:center;gap:8px;margin:6px 0 2px;font-size:13px;color:var(--mute)}
+.anrx .anheart{margin:0;padding:6px 12px;background:var(--glass2);font-size:14px}
+.anrx .anheart svg{width:20px;height:20px}

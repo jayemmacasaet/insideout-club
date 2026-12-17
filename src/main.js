@@ -77,7 +77,7 @@ async function loadAll() {
   D.session = D.open[0] || D.lastClosed; D.upcoming = D.open.slice(1); D.games = ga.data; D.ann = an.data; D.events = (ev.data || []).map(e => ({ ...e, divisions: e.divisions || [], reg_type: e.reg_type || 'none', fee_per: e.fee_per || 'player' })); D.admin = !!ad.data;
   D.me = D.players.find(p => p.user_id === D.user.id) || null;
   D.club = Object.fromEntries((cs.data || []).map(r => [r.key, r.value]));
-  { const ids = (D.ann || []).map(a => a.id); const { data: ac } = ids.length ? await sb.from('announcement_comments').select('*').in('ann_id', ids).order('created_at') : { data: [] }; D.acom = ac || []; }
+  { const ids = (D.ann || []).map(a => a.id); const [{ data: ac }, { data: ah }] = ids.length ? await Promise.all([sb.from('announcement_comments').select('*').in('ann_id', ids).order('created_at'), sb.from('announcement_hearts').select('*').in('ann_id', ids).order('created_at')]) : [{ data: [] }, { data: [] }]; D.acom = ac || []; D.ahearts = ah || []; }
   { const { data: lc } = await sb.from('locations').select('*').order('name'); D.locs = lc || []; }
   {
     const { data: pos } = await sb.from('preorders').select('*').order('created_at', { ascending: false }).limit(12);
@@ -670,16 +670,26 @@ function annWho(a, sz) {
   const p = byUser(a.created_by);
   return p ? `${av(p.id, sz)}<div class="anw"><b>${esc(p.name)}</b><span>${ago(a.created_at)}</span></div>` : `<span class="anclub" style="width:${sz}px;height:${sz}px"><span class="mk m-badge" role="img" aria-label="Inside Out"></span></span><div class="anw"><b>Inside Out Pickle Club</b><span>${ago(a.created_at)}</span></div>`;
 }
+const HEART = '<svg viewBox="0 0 24 24" width="17" height="17" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 20.5s-7.5-4.6-9.3-9.2C1.4 7.9 3.6 4.5 7.2 4.5c2 0 3.6 1.1 4.8 2.7 1.2-1.6 2.8-2.7 4.8-2.7 3.6 0 5.8 3.4 4.5 6.8-1.8 4.6-9.3 9.2-9.3 9.2z"/></svg>';
+const annHearts = id => (D.ahearts || []).filter(h => h.ann_id === id);
+function heartBtn(id) { const L = annHearts(id), on = L.some(h => h.user_id === D.user.id); return `<button class="anheart tap ${on ? 'on' : ''}" data-a="annHeart" data-v="${id}" aria-pressed="${on}" aria-label="${on ? 'Remove heart' : 'Heart this update'}">${HEART}<span>${L.length || ''}</span></button>`; }
+function likedBy(id) {
+  const L = annHearts(id); if (!L.length) return '';
+  const names = L.map(h => h.user_id === D.user.id ? 'You' : (byUser(h.user_id)?.name || 'Member').split(' ')[0]);
+  names.sort((a, b) => (b === 'You') - (a === 'You'));
+  return 'Liked by ' + (names.length <= 3 ? names.join(names.length === 2 ? ' and ' : ', ').replace(/, ([^,]*)$/, ' and $1') : `${names.slice(0, 2).join(', ')} and ${names.length - 2} others`);
+}
 function annCard(a) {
   const cs = (D.acom || []).filter(c => c.ann_id === a.id), last = cs[cs.length - 1], lp = last && byUser(last.user_id);
   return `<div class="annc glass tap" role="button" tabindex="0" data-a="sheet" data-v="ann:${a.id}"><div class="anh">${annWho(a, 34)}${D.admin ? `<button class="x tap" aria-label="Delete update" data-a="delAnn" data-v="${a.id}">×</button>` : ''}</div>
     <h3>${esc(a.title)}</h3>${a.body ? `<p>${esc(a.body)}</p>` : ''}
-    <div class="anf"><span class="anc"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1.1-4.6A8 8 0 1 1 21 12z"/></svg>${cs.length ? `${cs.length} comment${cs.length === 1 ? '' : 's'}` : 'Comment'}</span>${last ? `<span class="anl"><b>${esc(lp ? lp.name.split(' ')[0] : 'Member')}:</b> ${esc(last.body)}</span>` : ''}</div></div>`;
+    <div class="anf">${heartBtn(a.id)}<span class="anc"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1.1-4.6A8 8 0 1 1 21 12z"/></svg>${cs.length ? `${cs.length} comment${cs.length === 1 ? '' : 's'}` : 'Comment'}</span>${last ? `<span class="anl"><b>${esc(lp ? lp.name.split(' ')[0] : 'Member')}:</b> ${esc(last.body)}</span>` : ''}</div></div>`;
 }
 function annHTML() {
   const a = D.ann.find(x => x.id === U.sheet.id); if (!a) return '<h2>Update removed</h2><button class="btn wide ghost tap" data-a="close">Close</button>';
   const cs = (D.acom || []).filter(c => c.ann_id === a.id);
   return `<div class="anh big">${annWho(a, 40)}</div><h2 class="anT">${esc(a.title)}</h2>${a.body ? `<p class="anB">${esc(a.body)}</p>` : ''}
+  <div class="anrx">${heartBtn(a.id)}<span id="likedBy">${likedBy(a.id)}</span></div>
   <div class="shead"><h2 style="font-size:15px">Comments</h2><span>${cs.length}</span></div>
   <div class="acl" id="acl">${cs.map(c => { const p = byUser(c.user_id); return `<div class="acm">${p ? av(p.id, 30) : '<span class="anclub" style="width:30px;height:30px"></span>'}<div class="acb"><div><b>${esc(p ? p.name : 'Member')}</b><span>${ago(c.created_at)}</span></div><p>${esc(c.body)}</p></div>${c.user_id === D.user.id || D.admin ? `<button class="x tap" aria-label="Delete comment" data-a="annDelC" data-v="${c.id}">×</button>` : ''}</div>`; }).join('') || '<p class="sub" style="margin:2px 0 6px">No comments yet. Be the first.</p>'}</div>
   <div class="acin">${D.me ? av(D.me.id, 30) : ''}<textarea id="acTxt" rows="1" maxlength="500" placeholder="Write a comment…">${esc(U.sheet.draft || '')}</textarea><button class="btn sm tap" data-a="annSend">Send</button></div>`;
@@ -1498,6 +1508,14 @@ const act = {
   dvAdd: v => { evDraft(); U.sheet.d.dv.push({ name: v, cap: 16 }); U.sheet.dvPick = false; dvRefresh(); if (!v) setTimeout(() => { const r = document.querySelectorAll('.dvrow .dvn'); r[r.length - 1]?.focus(); }, 0); },
   dvDel: v => { evDraft(); U.sheet.d.dv.splice(+v, 1); dvRefresh(); },
   dvStep: v => { evDraft(); const [i, k] = v.split(':').map(Number), x = U.sheet.d.dv[i]; const nc = Math.max(0, (parseInt(x.cap, 10) || 0) + k); x.cap = nc || ''; dvRefresh(); },
+  annHeart: async v => {
+    const id = +v, mine = annHearts(id).some(h => h.user_id === D.user.id);
+    const paint = () => { document.querySelectorAll(`[data-a=annHeart][data-v="${id}"]`).forEach(b => { b.outerHTML = heartBtn(id); }); const lb = $('#likedBy'); if (lb) lb.textContent = likedBy(id); };
+    if (mine) D.ahearts = D.ahearts.filter(h => !(h.ann_id === id && h.user_id === D.user.id)); else D.ahearts.push({ ann_id: id, user_id: D.user.id, created_at: new Date().toISOString() });
+    paint(); if (!mine) { play('tick'); document.querySelectorAll(`[data-a=annHeart][data-v="${id}"]`).forEach(b => b.classList.add('pop')); try { navigator.vibrate && navigator.vibrate(12); } catch (_) {} }
+    const { error } = mine ? await sb.from('announcement_hearts').delete().eq('ann_id', id).eq('user_id', D.user.id) : await sb.from('announcement_hearts').insert({ ann_id: id });
+    if (error && !/duplicate/i.test(error.message)) { toast('Couldn’t save: ' + error.message, true); await loadAll(); paint(); }
+  },
   annSend: async () => {
     const t = ($('#acTxt')?.value || '').trim(); if (!t) return;
     const { error } = await sb.from('announcement_comments').insert({ ann_id: U.sheet.id, body: t.slice(0, 500) });
@@ -1869,7 +1887,7 @@ async function boot(session) {
   if (!U.booted) {
     U.booted = true; render(true);
     const ch = sb.channel('club');
-    ['sessions', 'games', 'announcements', 'announcement_comments', 'events', 'players', 'payments', 'pay_claims', 'orders', 'preorders'].forEach(t => ch.on('postgres_changes', { event: '*', schema: 'public', table: t }, scheduleReload));
+    ['sessions', 'games', 'announcements', 'announcement_comments', 'announcement_hearts', 'events', 'players', 'payments', 'pay_claims', 'orders', 'preorders'].forEach(t => ch.on('postgres_changes', { event: '*', schema: 'public', table: t }, scheduleReload));
     ch.on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'calls' }, ({ new: c }) => {
       if (!D.me || !(c.player_ids || []).includes(D.me.id)) return;
       play('success'); try { navigator.vibrate && navigator.vibrate([200, 100, 200]); } catch (_) {}
