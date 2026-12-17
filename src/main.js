@@ -202,13 +202,12 @@ function home() {
   ${live() ? '' : '<p class="sub">Inside Out Pickle Club</p>'}
   <div class="cols"><div class="c1">${hero}
   ${D.admin ? `<div class="createrow"><button class="btn create tap" data-a="sheet" data-v="create"><span class="plus">+</span>Create</button>${live() ? `<button class="btn ghost tap" data-a="sheet" data-v="newSession:${s.id}">Edit open play</button>` : ''}</div>` : ''}
+  ${scheduleHTML()}
   ${preorderCards()}
-  ${upcomingHTML()}
   ${approvals}
   </div><div class="c2"><div class="shead"><h2>Updates</h2></div>
   <div class="list">${D.ann.length ? D.ann.map((a, i) => `<div class="item glass"><div class="ic">${ic([I.bell, I.shirt, I.trophy][i % 3])}</div><div class="tx"><b>${esc(a.title)}</b><span>${fmtDate(a.created_at, { month: 'short', day: 'numeric' })}${a.body ? ' · ' + esc(a.body) : ''}</span></div>${D.admin ? `<button class="x tap" aria-label="Delete update" data-a="delAnn" data-v="${a.id}">×</button>` : ''}</div>`).join('') : '<p class="sub">No updates yet.</p>'}</div>
-  <div class="shead"><h2>Upcoming events</h2></div>
-  <div class="list">${D.events.length ? D.events.map(e => { const d = new Date(e.starts_on + 'T00:00:00'); return `<div class="item glass tap evc" role="button" tabindex="0" data-a="sheet" data-v="ev:${e.id}"><div class="ic evday"><small>${d.toLocaleString('en-PH', { month: 'short' })}</small><b>${d.getDate()}</b><small>${d.toLocaleString('en-PH', { weekday: 'short' })}</small></div><div class="tx"><b>${esc(e.name)}</b>${e.location ? `<span>${locLink(e.location)}</span>` : ''}${e.info ? `<span>${esc(e.info)}</span>` : ''}${(() => { const r = myReg(e.id); return r ? `<span>${r.status === 'confirmed' ? '<i class="paid">✓ Registered</i>' : '<i class="pend">Registration pending</i>'}</span>` : D.admin && e.reg_type === 'none' ? '<span><i class="pend">Registration off · tap Edit to turn it on</i></span>' : ''; })()}</div>${e.fee ? `<span class="pill ok">${peso(e.fee)}</span>` : ''}${ic(I.arrow).replace('<svg', '<svg class="chev" width="16" height="16"')}${!myReg(e.id) && e.reg_type !== 'none' && evOpen(e) && D.me ? `<div class="ua"><button class="btn sm tap" data-a="evQuick" data-v="${e.id}">${e.fee ? 'Register · ' + peso(regAmount(e)) : 'Register free'}</button></div>` : ''}</div>`; }).join('') : '<p class="sub">No events yet.</p>'}</div></div></div>`;
+  </div></div>`;
 }
 
 const clock = ms => { const t = Math.max(0, Math.floor(ms / 1000)), h = Math.floor(t / 3600), m = Math.floor(t / 60) % 60, x = t % 60; return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(x).padStart(2, '0'); };
@@ -630,7 +629,7 @@ function evFormHTML() {
   const o = U.sheet, e = o.id ? D.events.find(x => x.id === o.id) : null;
   if (!o.d) o.d = { name: e?.name || '', info: e?.info || '', loc: e?.location || '', date: e?.starts_on || '', fee: String(e?.fee ?? 0), reg: e?.reg_type || 'none', per: e?.fee_per || 'player', divs: (e?.divisions || []).map(x => x.name + (x.cap ? ', ' + x.cap : '')).join('\n') };
   const f = o.d; locInit(f.loc, true);
-  return `<h2>${e ? 'Edit event' : 'Add an event'}</h2><p>Shows under Upcoming events.</p><div class="form">
+  return `<h2>${e ? 'Edit event' : 'Add an event'}</h2><p>Shows in the Schedule on Home.</p><div class="form">
   <label>Name<input id="fN" type="text" maxlength="60" value="${esc(f.name)}"></label>
   <div class="fld" style="margin-top:0">Location (optional)<div id="locPick">${locPickHTML()}</div></div>
   <label>Details (optional)<textarea id="fI" maxlength="600" rows="3">${esc(f.info)}</textarea></label>
@@ -641,19 +640,34 @@ function evFormHTML() {
   ${f.reg !== 'none' ? `<label>Divisions (optional)<textarea id="fDv" rows="4" placeholder="One per line. Add slots after a comma:\nNovice Doubles, 16\nIntermediate Doubles, 16\nMixed Doubles">${esc(f.divs)}</textarea></label>` : ''}
   </div><p class="err" id="err"></p><button class="btn wide tap" data-a="saveEvent">${e ? 'Save changes' : 'Add event'}</button><button class="btn wide ghost tap" data-a="close">Cancel</button>`;
 }
-function upcomingHTML() {
-  const U2 = D.upcoming || []; if (!U2.length) return '';
+function sessCard(x) {
   const can = D.me && D.club.pay_mode !== 'paymongo' && payAvail().length;
-  return `<div class="shead"><h2>Coming up</h2><span>${U2.length} scheduled</span></div><div class="list">${U2.map(x => {
+
     const d = new Date(x.starts_at), n = (x.state?.checked || []).length, c = myClaimFor(x.id), joined = D.me && (x.state?.checked || []).includes(D.me.id);
     const pend = (D.allClaims || []).filter(k => k.session_id === x.id && k.status === 'pending').length;
     const mine = joined ? '<span class="pill ok">You’re in</span>' : c && c.status === 'pending' ? '<span class="pill">Spot held</span>'
       : x.fee > 0 && can && n + pend < x.cap ? `<button class="btn sm tap" data-a="sheet" data-v="mpay:${x.id}">Pay ${peso(x.fee)}</button>` : n + pend >= x.cap ? '<span class="pill">Full</span>' : '';
     const tm = o => fmtDate(o, { hour: 'numeric', minute: '2-digit' });
     return `<div class="item glass evc upc"><div class="ic evday"><small>${d.toLocaleString('en-PH', { month: 'short' })}</small><b>${d.getDate()}</b><small>${d.toLocaleString('en-PH', { weekday: 'short' })}</small></div>
-      <div class="tx"><b>${esc(x.title)}</b><span class="utm"><svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>${tm(x.starts_at)}${x.ends_at ? ' – ' + tm(x.ends_at) : ''}</span>${x.venue ? `<span>${locLink(x.venue)}</span>` : ''}<span><button class="lnk tap" data-a="sheet" data-v="roster:${x.id}">${n}/${x.cap} joined · see players ›</button></span></div>
+      <div class="tx"><i class="stag">Open play</i><b>${esc(x.title)}</b><span class="utm"><svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>${tm(x.starts_at)}${x.ends_at ? ' – ' + tm(x.ends_at) : ''}</span>${x.venue ? `<span>${locLink(x.venue)}</span>` : ''}<span><button class="lnk tap" data-a="sheet" data-v="roster:${x.id}">${n}/${x.cap} joined · see players ›</button></span></div>
       <span class="pill ok">${x.fee ? peso(x.fee) : 'Free'}</span>
-      <div class="ua">${mine}${D.admin ? `<button class="btn sm ghost tap" data-a="sheet" data-v="newSession:${x.id}">Edit</button><button class="x tap" data-a="delSess" data-v="${x.id}" aria-label="Delete this open play">×</button>` : ''}</div></div>`; }).join('')}</div>`;
+      <div class="ua">${mine}${D.admin ? `<button class="btn sm ghost tap" data-a="sheet" data-v="newSession:${x.id}">Edit</button><button class="x tap" data-a="delSess" data-v="${x.id}" aria-label="Delete this open play">×</button>` : ''}</div></div>`; 
+}
+function evCard(e) {
+  const d = new Date(e.starts_on + 'T00:00:00'); return `<div class="item glass tap evc" role="button" tabindex="0" data-a="sheet" data-v="ev:${e.id}"><div class="ic evday"><small>${d.toLocaleString('en-PH', { month: 'short' })}</small><b>${d.getDate()}</b><small>${d.toLocaleString('en-PH', { weekday: 'short' })}</small></div><div class="tx"><i class="stag ev">Event</i><b>${esc(e.name)}</b>${e.location ? `<span>${locLink(e.location)}</span>` : ''}${e.info ? `<span>${esc(e.info)}</span>` : ''}${(() => { const r = myReg(e.id); return r ? `<span>${r.status === 'confirmed' ? '<i class="paid">✓ Registered</i>' : '<i class="pend">Registration pending</i>'}</span>` : D.admin && e.reg_type === 'none' ? '<span><i class="pend">Registration off · tap Edit to turn it on</i></span>' : ''; })()}</div>${e.fee ? `<span class="pill ok">${peso(e.fee)}</span>` : ''}${ic(I.arrow).replace('<svg', '<svg class="chev" width="16" height="16"')}${!myReg(e.id) && e.reg_type !== 'none' && evOpen(e) && D.me ? `<div class="ua"><button class="btn sm tap" data-a="evQuick" data-v="${e.id}">${e.fee ? 'Register · ' + peso(regAmount(e)) : 'Register free'}</button></div>` : ''}</div>`;
+}
+function scheduleHTML() {
+  const ev = (D.events || []).map(e => ({ t: new Date(e.starts_on + 'T00:00:00').getTime(), k: 'event', h: () => evCard(e) }));
+  const pl = (D.upcoming || []).map(x => ({ t: new Date(x.starts_at).getTime(), k: 'play', h: () => sessCard(x) }));
+  const all = [...pl, ...ev].sort((a, b) => a.t - b.t);
+  if (!all.length) return '';
+  return `<div class="shead"><h2>Schedule</h2><span>${all.length} coming up</span></div><div id="sched">${schedList(all)}</div>`;
+}
+function schedList(all) {
+  if (!all) all = [...(D.upcoming || []).map(x => ({ t: new Date(x.starts_at).getTime(), k: 'play', h: () => sessCard(x) })), ...(D.events || []).map(e => ({ t: new Date(e.starts_on + 'T00:00:00').getTime(), k: 'event', h: () => evCard(e) }))].sort((a, b) => a.t - b.t);
+  const f = U.sched || 'all', L = all.filter(i => f === 'all' || i.k === f), n = k => all.filter(i => i.k === k).length;
+  return `<div class="chips schips">${[['all', 'All', all.length], ['play', 'Open plays', n('play')], ['event', 'Events', n('event')]].map(([k, l, c]) => `<button aria-pressed="${f === k}" data-a="schedF" data-v="${k}">${l}${c ? ` <small>${c}</small>` : ''}</button>`).join('')}</div>
+  <div class="list">${L.map(i => i.h()).join('') || `<p class="sub" style="margin:6px 2px">${f === 'event' ? 'No events coming up.' : 'No other open plays scheduled.'}</p>`}</div>`;
 }
 function manualPayCard(s) {
   const c = myClaimFor(s.id);
@@ -1433,6 +1447,7 @@ const act = {
     await loadAll(); U.tab = 'home'; render(true); window.scrollTo(0, 0);
     toast(U.asMember ? 'Viewing as a member' : 'Back to admin view', false);
   },
+  schedF: v => { U.sched = v; const el = $('#sched'); if (el) el.innerHTML = schedList(); },
   locSave: async () => {
     locEditKeep(); const o = U.sheet, name = o.d.name.trim(), map_url = o.d.map.trim() || null;
     if (!name) return err('Type the location name.');

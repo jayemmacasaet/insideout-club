@@ -942,3 +942,8 @@ button.mlog{cursor:pointer}
 .asm b{font-weight:700;color:var(--acc)}
 .asm span{overflow:hidden;text-overflow:ellipsis}
 .asm .btn.sm{min-height:34px;padding:6px 12px}
+/* merged Schedule */
+.schips{display:inline-flex;margin:0 0 10px}
+.schips small{font-size:11px;opacity:.65;margin-left:3px;font-weight:700}
+.stag{display:inline-block;align-self:flex-start;font-style:normal;font-size:10px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;padding:2px 7px;border-radius:99px;margin-bottom:3px;background:color-mix(in srgb,var(--acc) 16%,transparent);color:var(--acc)}
+.stag.ev{background:rgba(229,150,40,.16);color:#d98a1c}
