@@ -57,7 +57,7 @@ button{cursor:pointer;border:0;background:none}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 :root[data-theme]{color-scheme:light}
 .mk{display:inline-block;background:currentColor;-webkit-mask:var(--m) center/contain no-repeat;mask:var(--m) center/contain no-repeat}
-.m-badge{--m:url(/brand/badge.png);aspect-ratio:192/227}
+.m-badge{--m:url(/brand/badge.png?v=2);aspect-ratio:384/463}
 .m-word{--m:url(/brand/wordmark.png);aspect-ratio:735/223}
 .m-ton{--m:url(/brand/tonight.png);aspect-ratio:343/149}
 .m-vs{--m:url(/brand/vs.png);aspect-ratio:55/40}
