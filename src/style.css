@@ -1430,3 +1430,8 @@ button.slot{width:100%;text-align:left;border:0;font:inherit;color:inherit}
 .thsw i:first-child{top:9px;width:24px}.thsw i:last-child{top:22px;width:16px}
 .cthm{font-size:12.5px}
 .chatv[data-ct] .csend{background:var(--cme);color:var(--cmeon)}
+/* level lock */
+.chips.lvlock button{opacity:.55}
+.chips.lvlock button[aria-pressed=true]{opacity:1}
+.lvlb{border:0;background:var(--glass2);color:var(--ink);font:inherit;font-size:12px;font-weight:700;padding:7px 11px;border-radius:99px;margin-right:8px;white-space:nowrap}
+.swsp{width:52px;flex:none}

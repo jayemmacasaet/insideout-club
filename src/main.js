@@ -93,6 +93,8 @@ async function loadAll() {
   D.open = se.data || []; D.closed = sc.data || []; D.lastClosed = D.closed[0] || null;
   D.session = D.open[0] || D.lastClosed; D.upcoming = D.open.slice(1); D.games = ga.data; D.ann = an.data; D.events = (ev.data || []).map(e => ({ ...e, divisions: e.divisions || [], reg_type: e.reg_type || 'none', fee_per: e.fee_per || 'player' })); D.admin = !!ad.data;
   D.me = D.players.find(p => p.user_id === D.user.id) || null;
+  // level follows the rating: tell the player when their games move them to a new level
+  if (D.me && D.me.rating0 != null) { try { const lv = lvlOf(ratings()[D.me.id]?.r ?? +D.me.rating0), was = localStorage.getItem('iopc-lvl'); if (was && was !== lv) { const up = LEVELS.findIndex(l => l[1] === lv) > LEVELS.findIndex(l => l[1] === was); setTimeout(() => toast(up ? `🎉 You moved up to ${lv}!` : `Your level is now ${lv}`, false), 600); } localStorage.setItem('iopc-lvl', lv); } catch {} }
   D.club = Object.fromEntries((cs.data || []).map(r => [r.key, r.value]));
   { const { data: nf } = await sb.from('notifications').select('*').order('created_at', { ascending: false }).limit(50); D.notifs = nf || []; }
   { const ids = (D.ann || []).map(a => a.id); const [{ data: ac }, { data: ah }] = ids.length ? await Promise.all([sb.from('announcement_comments').select('*').in('ann_id', ids).order('created_at'), sb.from('announcement_hearts').select('*').in('ann_id', ids).order('created_at')]) : [{ data: [] }, { data: [] }]; D.acom = ac || []; D.ahearts = ah || [];
@@ -549,7 +551,7 @@ function awards() {
 }
 
 function me() {
-  const p = D.me, all = ratings(), s0 = all[p.id] || { w: 0, l: 0, g: 0, r: p.rating0 ?? 3.2 }, lv = p.rating0 == null ? null : lvlOf(+p.rating0);
+  const p = D.me, all = ratings(), s0 = all[p.id] || { w: 0, l: 0, g: 0, r: p.rating0 ?? 3.2 }, lvLock = s0.g > 0 || p.rating_set != null, lv = p.rating0 == null && !lvLock ? null : lvlOf(+s0.r);
   const dark = document.documentElement.dataset.mode === 'dark';
   return `<h1 class="title">Your <span class="ser">Profile</span></h1><p class="sub">${D.owner ? 'Club owner' : D.admin ? 'Club admin' : 'Inside Out member'}</p>
   <div class="cols"><div class="c1 stick"><section class="pf glass"><div class="ph">${av(p.id, 104)}<label class="cam tap" aria-label="Change profile photo">${ic(I.cam)}<input type="file" accept="image/*" hidden data-c="photo"></label></div>
@@ -560,7 +562,7 @@ function me() {
   </div><div class="c2"><div class="shead first"><h2>Personal info</h2></div><div class="settings glass">
    <div class="set"><span class="ic">${ic(I.person)}</span><label for="pname">Display name<small>Shown on courts and awards</small></label><input id="pname" type="text" maxlength="24" value="${esc(p.name)}" data-c="name"></div>
    <div class="set"><span class="ic">${ic(I.mixed)}</span><label>Gender<small>Optional. Only used for mixed doubles</small></label><div class="chips">${[['m', 'Man'], ['f', 'Woman']].map(([k, l]) => `<button aria-pressed="${p.gender === k}" data-a="myG" data-v="${k}">${l}</button>`).join('')}</div></div>
-   <div class="set lvls"><span class="ic">${ic(I.target)}</span><label>Skill level<small>Adjusts after every game</small></label><div class="chips">${LEVELS.map(l => `<button aria-pressed="${lv === l[1]}" data-a="setlvl" data-v="${l[0]}" title="${esc(l[2])}" aria-label="${l[1]}">${l[1] === 'Intermediate' ? 'Interm' : l[1]}</button>`).join('')}</div></div>
+   <div class="set lvls"><span class="ic">${ic(I.target)}</span><label>Skill level<small>${lvLock ? '🔒 Set by your games. Moves up or down as your rating changes. Only an admin can change it' : lv ? 'Pick where you’re at. You can change it until your first game' : 'Pick where you’re at. Locks after your first game'}</small></label><div class="chips ${lvLock ? 'lvlock' : ''}">${LEVELS.map(l => `<button aria-pressed="${lv === l[1]}" data-a="${lvLock ? 'lvlLocked' : 'setlvl'}" data-v="${l[0]}" title="${esc(l[2])}" aria-label="${l[1]}">${l[1] === 'Intermediate' ? 'Interm' : l[1]}</button>`).join('')}</div></div>
    <div class="set"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1" fill="currentColor"/></svg></span><label for="ig">Instagram<small>Shown on your award cards so people can tag you</small></label><input id="ig" type="text" maxlength="31" placeholder="@yourhandle" autocapitalize="off" autocorrect="off" value="${esc(p.instagram ? '@' + p.instagram : '')}" data-c="ig"></div>
    <div class="set"><span class="ic">${ic(I.trophy)}</span><label for="dupr">DUPR ID<small>Optional, for rated play later</small></label><input id="dupr" type="text" maxlength="12" placeholder="e.g. 4KX92M" value="${esc(p.dupr_id || '')}" data-c="dupr"></div>
   </div>
@@ -1153,6 +1155,10 @@ function sheetHTML() {
     <div class="crop" id="crop"><img id="cropImg" alt="Your photo" draggable="false"><i class="cring"></i></div>
     <input id="zoom" type="range" min="1" max="4" step="0.01" value="1" aria-label="Zoom">
     <p class="err" id="err"></p><button class="btn wide tap" id="saveBtn" data-a="saveCrop">Use this photo</button><button class="btn wide ghost tap" data-a="close">Cancel</button>`;
+  if (k === 'plvl') { const x = P(U.sheet.id), st = ratings(), s0 = st[x.id] || { g: 0, r: +(x.rating0 ?? 3.2) }, cur = x.rating0 == null && x.user_id && !s0.g ? null : lvlOf(s0.r);
+    return `<h2>${esc(x.name.split(' ')[0])}’s <span class="ser">level</span></h2><p>${cur ? `${cur} · rating ${(+s0.r).toFixed(2)} · ${s0.g} game${s0.g === 1 ? '' : 's'}.` : 'No level picked yet.'} ${s0.g ? 'Their rating restarts at the level you pick, then keeps adjusting after every game. Past games and standings don’t change.' : 'They haven’t played yet, so this just sets their starting level.'}</p>
+    <div class="list">${LEVELS.map(l => `<button class="qrow glass tap ${cur === l[1] ? 'sel' : ''}" data-a="plvlPick" data-v="${l[0]}"><div class="tx"><b>${l[1]} <small style="opacity:.6;font-weight:600">${l[3].toFixed(1)}</small></b><span>${esc(l[2])}</span></div>${cur === l[1] ? '<span class="pill ok">Current</span>' : ''}</button>`).join('')}</div>
+    <button class="btn wide ghost tap" data-a="sheet" data-v="members">Back</button>`; }
   if (k === 'members') return `<h2>Members and <span class="ser">admins</span></h2><p>Admins can run sessions, check players in, enter scores and post updates.${D.owner ? '' : ' Only the club owner can add or remove admins.'}</p>
     <input class="search" type="search" placeholder="Search by name or email" data-c="msearch" value="${esc(U.mq || '')}">
     <div class="list" id="mList">${memberRows()}</div>
@@ -1189,14 +1195,16 @@ function sheetHTML() {
 }
 function memberRows() {
   const q = (U.mq || '').toLowerCase();
-  const rows = D.players.filter(p => p.user_id).map(p => ({ p, e: D.emails[p.user_id] || {}, a: D.admins.includes(p.user_id) }))
+  const st = ratings(), lvl = p => lvlOf(st[p.id]?.r ?? +(p.rating0 ?? 3.2));
+  const rows = D.players.filter(p => p.user_id || (!p.demo && D.admin)).map(p => ({ p, e: D.emails[p.user_id] || {}, a: D.admins.includes(p.user_id) }))
     .filter(x => !q || x.p.name.toLowerCase().includes(q) || (x.e.email || '').toLowerCase().includes(q))
-    .sort((x, y) => (y.a - x.a) || x.p.name.localeCompare(y.p.name));
+    .sort((x, y) => (y.a - x.a) || (!!y.p.user_id - !!x.p.user_id) || x.p.name.localeCompare(y.p.name));
   if (!rows.length) return '<p class="sub">No members found.</p>';
   return rows.map(x => {
     const self = x.p.user_id === D.user.id;
-    return `<div class="qrow" style="padding:8px 0;border-bottom:1px solid var(--hair);border-radius:0">${av(x.p.id, 38)}<div class="tx"><b>${esc(x.p.name)}${self ? ' (you)' : ''}</b><span>${esc(x.e.email || '')}${x.a ? (D.owner && self ? ' · Owner' : ' · Admin') : ''}</span></div>
-     <button class="sw" role="switch" aria-checked="${x.a}" aria-label="Admin access for ${esc(x.p.name)}" ${self || !D.owner ? 'disabled style="opacity:.45"' : `data-a="toggleAdmin" data-v="${x.p.user_id}"`}></button></div>`;
+    return `<div class="qrow" style="padding:8px 0;border-bottom:1px solid var(--hair);border-radius:0">${av(x.p.id, 38)}<div class="tx"><b>${esc(x.p.name)}${self ? ' (you)' : ''}</b><span>${x.p.user_id ? esc(x.e.email || '') : 'Guest'}${x.a ? (D.owner && self ? ' · Owner' : ' · Admin') : ''}</span></div>
+     ${D.admin ? `<button class="lvlb tap" data-a="sheet" data-v="plvl:${x.p.id}" aria-label="Change level for ${esc(x.p.name)}">${x.p.rating0 == null && x.p.user_id && !st[x.p.id]?.g ? 'No level' : lvl(x.p)}</button>` : ''}
+     ${x.p.user_id ? `<button class="sw" role="switch" aria-checked="${x.a}" aria-label="Admin access for ${esc(x.p.name)}" ${self || !D.owner ? 'disabled style="opacity:.45"' : `data-a="toggleAdmin" data-v="${x.p.user_id}"`}></button>` : '<span class="swsp"></span>'}</div>`;
   }).join('');
 }
 function openSheet(o) {
@@ -1660,6 +1668,7 @@ const act = {
     if (v.startsWith('roster:')) { U.rq = ''; return openSheet({ k: 'roster', sid: v.slice(7) }); }
     if (v.startsWith('mpay:')) return openSheet({ k: 'mpay', sid: v.slice(5) });
     if (v.startsWith('newSession:')) return openSheet({ k: 'newSession', sid: v.slice(11) });
+    if (v.startsWith('plvl:')) return openSheet({ k: 'plvl', id: v.slice(5) });
     if (v.startsWith('pmove:')) { const [, where, id] = v.split(':'); return openSheet({ k: 'pmove', where, id }); }
     if (v.startsWith('gedit:')) return openSheet({ k: 'gedit', gid: +v.slice(6) });
     if (v.startsWith('reject:')) return openSheet({ k: 'reject', cid: v.slice(7) }); openSheet({ k: v }); },
@@ -2171,7 +2180,15 @@ const act = {
   setlvl: async v => {
     const L = LEVELS.find(l => l[0] === v), r0 = L[3];
     if (D.me.rating0 != null && Math.abs(+D.me.rating0 - r0) < 0.001) return;
-    if (D.me.rating0 != null && !confirm(`Change your level to ${L[1]}?\n\nYour starting rating becomes ${r0.toFixed(2)} and your current rating is recalculated from there.`)) return; const { error } = await sb.from('players').update({ rating0: r0 }).eq('id', D.me.id); if (error) return toast(error.message); await loadAll(); toast('Level updated'); render(false); },
+    if (D.me.rating0 != null && !confirm(`Change your level to ${L[1]}?\n\nYou can still change it until your first game. After that, your games set your level.`)) return; const { error } = await sb.from('players').update({ rating0: r0 }).eq('id', D.me.id); if (error) return toast(error.message); await loadAll(); toast('Level updated'); render(false); },
+  lvlLocked: () => toast('Your level now follows your games. Ask an admin if it looks wrong.', false),
+  plvlPick: async v => {
+    const x = P(U.sheet.id), L = LEVELS.find(l => l[0] === v), st = ratings(), g = st[x.id]?.g || 0;
+    if (!confirm(g ? `Set ${x.name} to ${L[1]}?\n\nTheir rating restarts at ${L[3].toFixed(2)} from now on. Past games and standings stay as they are.` : `Set ${x.name} to ${L[1]}?`)) return;
+    const upd = g ? { rating_set: L[3], rating_set_at: new Date().toISOString() } : { rating0: L[3], rating_set: null, rating_set_at: null };
+    const { error } = await sb.from('players').update(upd).eq('id', x.id); if (error) return toast(error.message, true);
+    await loadAll(); play('tick'); toast(`${x.name} is now ${L[1]}`, false); openSheet({ k: 'members' }); update(false);
+  },
   signOut: async () => { await sb.auth.signOut(); location.reload(); },
   // stories
   story: v => showStory(+v, deck()),

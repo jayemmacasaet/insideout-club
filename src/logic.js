@@ -65,7 +65,11 @@ export function replay(players, games, base) {
   }
   const get = id => st[id] || (st[id] = blank(DEFAULT_R));
   let upset = null;
+  // an admin can set a player's level later on: from that moment their rating restarts at that level
+  const resets = base ? [] : players.filter(p => p.rating_set != null && p.rating_set_at).map(p => ({ id: p.id, r: +p.rating_set, at: p.rating_set_at })).sort((x, y) => (x.at < y.at ? -1 : 1));
+  const applyTo = t => { while (resets.length && (t == null || resets[0].at <= t)) { const x = resets.shift(); get(x.id).r = x.r; } };
   for (const g of games) {
+    applyTo(g.created_at || '');
     const A = g.team_a.map(get), B = g.team_b.map(get);
     const ra = (A[0].r + A[1].r) / 2, rb = (B[0].r + B[1].r) / 2;
     const res = g.score_a > g.score_b ? 1 : 0;
@@ -75,6 +79,7 @@ export function replay(players, games, base) {
     A.forEach(s => { s.r += d; s.pf += g.score_a; s.pa += g.score_b; s.g++; res ? s.w++ : s.l++; });
     B.forEach(s => { s.r -= d; s.pf += g.score_b; s.pa += g.score_a; s.g++; res ? s.l++ : s.w++; });
   }
+  applyTo(null);
   st.__upset = upset;
   return st;
 }
