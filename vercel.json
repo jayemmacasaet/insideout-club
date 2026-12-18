@@ -1,0 +1,5 @@
+{
+  "redirects": [
+    { "source": "/:path*", "destination": "https://insideout.pickleclub.workers.dev/:path*", "permanent": false }
+  ]
+}
