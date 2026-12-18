@@ -336,7 +336,7 @@ export function sessionAwards(players, priorGames, tonightGames) {
   const turn = id => { const L = log[id] || []; let best = null; for (let i = 0; i < L.length; i++) { let l = 0; while (i + l < L.length && !L[i + l].won) l++; let w = 0; while (i + l + w < L.length && L[i + l + w].won) w++; if (l >= 2 && w >= 2 && (!best || l + w > best.l + best.w)) best = { l, w }; if (l) i += l - 1; } return best; };
   x = first(pl.map(p => ({ ...p, t: turn(p.id) })).filter(p => p.t).sort((a, b) => (b.t.l + b.t.w) - (a.t.l + a.t.w) || rank(a, b)));
   const NUM = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'];
-  if (x) give('comeback', 'Comeback', `${NUM[x.t.w] || x.t.w} straight wins after ${NUM[x.t.l] || x.t.l} losses`, [x.id], [[String(x.t.w), 'Straight wins'], [rec(x), 'Record']]);
+  if (x) give('comeback', 'Comeback', `${String(NUM[x.t.w] || x.t.w).replace(/^./, c => c.toUpperCase())} straight wins after ${NUM[x.t.l] || x.t.l} losses`, [x.id], [[String(x.t.w), 'Straight wins'], [rec(x), 'Record']]);
   // 6. Dynamic duo: biggest single-game margin (7+), both partners not yet awarded
   const duo = big.filter(b => b.m >= 7 && b.w.every(i => !used.has(i))).sort((a, b) => b.m - a.m)[0];
   if (duo) give('duo', 'Dynamic duo', 'Biggest win of the session', duo.w, [[duo.s, 'Score'], ['+' + duo.m, 'Margin'], [String(duo.c ?? '–'), 'Court']]);

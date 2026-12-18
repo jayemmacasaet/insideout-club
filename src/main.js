@@ -66,7 +66,9 @@ const checkIn = (s, id) => { const t = new Date().toISOString(); if (!s.checked.
 const sessById = id => (D.open || []).find(x => x.id === id) || (D.session && D.session.id === id ? D.session : null);
 const myClaimFor = sid => (D.allClaims || []).filter(c => c.session_id === sid && c.user_id === D.user.id).pop() || null;
 // Awards use tonight's session once it has games; until then, the last closed session
-const aSess = () => (D.session && D.games.some(g => g.session_id === D.session.id)) ? D.session : (D.lastClosed || D.session);
+// Sessions that have awards (games were scored), newest first; the running one first
+const awSessions = () => { const has = x => D.games.some(g => g.session_id === x.id); return [...(D.open || []).filter(x => started(x) && has(x)), ...(D.closed || []).filter(has)]; };
+const aSess = () => { if (U.awSess) { const x = awSessions().find(s => s.id === U.awSess); if (x) return x; } return (D.session && D.games.some(g => g.session_id === D.session.id)) ? D.session : (D.lastClosed || D.session); };
 const aGames = () => { const x = aSess(); return x ? D.games.filter(g => g.session_id === x.id) : []; };
 const isToday = iso => mnl(iso).ymd === mnl().ymd;
 
@@ -81,12 +83,12 @@ async function loadAll() {
     sb.from('events').select('*').gte('starts_on', ymd).order('starts_on').limit(8),
     sb.rpc('is_admin'),
     sb.from('club_settings').select('*'),
-    sb.from('sessions').select('*').eq('status', 'closed').order('starts_at', { ascending: false }).limit(1)
+    sb.from('sessions').select('*').eq('status', 'closed').order('starts_at', { ascending: false }).limit(40)
   ]);
   const err = [pl, se, ga, an, ev].find(x => x.error);
   if (err) throw err.error;
   D.players = pl.data; D.pm = Object.fromEntries(pl.data.map(p => [p.id, p]));
-  D.open = se.data || []; D.lastClosed = (sc.data || [])[0] || null;
+  D.open = se.data || []; D.closed = sc.data || []; D.lastClosed = D.closed[0] || null;
   D.session = D.open[0] || D.lastClosed; D.upcoming = D.open.slice(1); D.games = ga.data; D.ann = an.data; D.events = (ev.data || []).map(e => ({ ...e, divisions: e.divisions || [], reg_type: e.reg_type || 'none', fee_per: e.fee_per || 'player' })); D.admin = !!ad.data;
   D.me = D.players.find(p => p.user_id === D.user.id) || null;
   D.club = Object.fromEntries((cs.data || []).map(r => [r.key, r.value]));
@@ -470,9 +472,11 @@ function summaryHTML() {
 function awards() {
   const A = deck();
   const icon = it => it.k === 'cover' ? I.cal : it.k === 'board' ? (I.chart || I.list || I.trophy) : it.k === 'podium' ? (I.crown || I.trophy) : I.trophy;
-  return `<h1 class="title">${live() && aSess() === D.session ? 'Tonight’s' : 'Latest'} <span class="ser">Awards</span></h1>
-  <p class="sub">Tap a card to see it and save it for your story or feed</p>
-  ${D.admin && live() ? `<button class="btn wide tap" data-a="sheet" data-v="closeSess" style="margin-bottom:14px">End session and announce awards</button>` : ''}
+  const S0 = aSess(), isLive = S0 && S0.status === 'open', L = awSessions();
+  const chip = x => { const on = S0 && x.id === S0.id, d = new Date(x.starts_at); return `<button class="aws tap ${on ? 'on' : ''}" data-a="awPick" data-v="${x.id}">${x.status === 'open' ? '<i class="ldot"></i>' : ''}<small>${x.status === 'open' ? 'Live now' : isToday(x.starts_at) ? 'Today' : fmtDate(d, { weekday: 'short', month: 'short', day: 'numeric' })}</small><b>${esc(x.title || 'Open play')}</b></button>`; };
+  return `<h1 class="title">${isLive || (S0 && isToday(S0.starts_at)) ? 'Tonight’s' : 'Past'} <span class="ser">Awards</span></h1>
+  <p class="sub">${isLive ? '<span class="livep pill" style="margin:0 6px 0 0"><i></i>Live</span>Updates after every game. Tap a card to save it.' : S0 ? `${esc(S0.title || 'Open play')} · ${fmtDate(S0.starts_at, { weekday: 'long', month: 'short', day: 'numeric' })}. Tap a card to save it for your story or feed.` : 'Tap a card to see it and save it for your story or feed'}</p>
+  ${L.length > 1 ? `<div class="awstrip">${L.map(chip).join('')}</div>` : ''}
   ${summaryHTML()}
   <div class="aw">${A.length ? A.map((it, i) => `<button class="awc glass tap" data-a="story" data-v="${i}"><span class="medal">${ic(icon(it))}</span><span class="tx"><small>${esc(it.label)}</small><b style="display:flex;align-items:center;gap:8px">${it.ids.slice(0, 3).map(id => av(id, 24)).join('')}${esc(it.who)}</b><span>${esc(it.why)}</span></span><span class="go">${ic(I.arrow).replace('<svg', '<svg width="18" height="18"')}</span></button>`).join('') : '<div class="empty glass">Awards appear once games are scored.</div>'}</div>`;
 }
@@ -1892,7 +1896,7 @@ const act = {
   },
   cseg: v => { if (U.cseg === v) return; U.cseg = v; U.cedit = null; render(false); window.scrollTo({ top: 0, behavior: RM ? 'auto' : 'smooth' }); },
   goSave: () => { closeSheet(); U.tab = 'courts'; U.cseg = 'live'; render(true); setTimeout(() => { const c = document.querySelector('.court.cc:not(.ready)'); if (c) c.scrollIntoView({ behavior: 'smooth', block: 'center' }); }, 150); },
-  seeAwards: () => { closeSheet(); U.tab = 'awards'; render(true); window.scrollTo(0, 0); },
+  seeAwards: () => { closeSheet(); U.awSess = null; U.tab = 'awards'; render(true); window.scrollTo(0, 0); },
   startPlay: async (v, b) => {
     const x = D.session, S = x.state || {}, ids = [...new Set([...(S.checked || []), ...paidNotIn(x)])];
     if (!confirm(`Start “${x.title}” now?\n\nCourts open and ${ids.length ? `the ${ids.length} player${ids.length === 1 ? '' : 's'} who joined get a notification to check in` : 'players can start checking in'}.`)) return;
@@ -1912,6 +1916,7 @@ const act = {
   },
   gAdjust: () => cropGroup(),
   gRemove: () => { U.groupFile = null; U.groupOrig = null; sheetRerender(); },
+  awPick: v => { U.awSess = v; update(false); window.scrollTo({ top: 0, behavior: 'smooth' }); },
   cDel: async v => {
     const i = +v, S = D.session.state, c = S.courts[i], n = c ? [...c.a, ...c.b].filter(Boolean).length : 0;
     if (S.nc < 2) return toast('You need at least one court', true);
@@ -1996,7 +2001,7 @@ const act = {
       if (f) { try { upd.group_photo = await uploadPhoto(f, `${D.user.id}/session-${D.session.id}.jpg`); } catch (e) { return err('Photo upload failed: ' + (e.message || e)); } }
       const { error } = await sb.from('sessions').update(upd).eq('id', D.session.id);
       if (error) return err(error.message);
-      U.groupFile = null; U.groupOrig = null; U.cedit = null; U.nedit = null; await loadAll(); closeSheet(); U.tab = 'awards'; render(true); window.scrollTo(0, 0);
+      U.groupFile = null; U.groupOrig = null; U.awSess = null; U.cedit = null; U.nedit = null; await loadAll(); closeSheet(); U.tab = 'awards'; render(true); window.scrollTo(0, 0);
       play('success'); confetti(); setTimeout(() => openSheet({ k: 'wrap' }), 450);
     } finally { b.classList.remove('loading'); }
   },

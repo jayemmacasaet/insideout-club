@@ -1319,3 +1319,13 @@ button.slot{width:100%;text-align:left;border:0;font:inherit;color:inherit}
 @keyframes lvp{0%{box-shadow:0 0 0 0 rgba(255,59,48,.55)}70%{box-shadow:0 0 0 7px rgba(255,59,48,0)}100%{box-shadow:0 0 0 0 rgba(255,59,48,0)}}
 .pill.livep .ctime{margin:0 0 0 2px;font-size:12px;color:inherit;letter-spacing:.02em}
 :root[data-mode=light] .pill.livep{color:#d92d20}
+/* awards: browse every session */
+.awstrip{display:flex;gap:8px;overflow-x:auto;margin:4px -16px 14px;padding:2px 16px 4px;scroll-snap-type:x proximity;scrollbar-width:none}
+.awstrip::-webkit-scrollbar{display:none}
+.aws{flex:none;scroll-snap-align:start;display:flex;flex-direction:column;align-items:flex-start;gap:2px;max-width:170px;padding:10px 14px;border-radius:16px;border:0;font:inherit;color:var(--ink);background:var(--glass2);text-align:left;position:relative}
+.aws small{font-size:10.5px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--mute)}
+.aws b{font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:142px}
+.aws.on{background:var(--acc);color:var(--on)}.aws.on small{color:color-mix(in srgb,var(--on) 70%,transparent)}
+.aws .ldot{position:absolute;top:10px;right:10px;width:7px;height:7px;border-radius:50%;background:#ff3b30;animation:lvp 1.6s ease-out infinite}
+.sub .pill.livep{display:inline-flex;vertical-align:1px;padding:3px 8px;font-size:10px}
+.awstrip{margin:4px -18px 14px;padding:2px 18px 4px;scroll-padding-left:18px}
