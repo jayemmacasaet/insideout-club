@@ -101,6 +101,7 @@ async function loadAll() {
     D.cUrl = D.cUrl || {}; const need = D.acom.filter(c => c.media_path && !D.cUrl[c.media_path]).map(c => c.media_path);
     if (need.length) { const { data: su } = await sb.storage.from('comments').createSignedUrls(need, 60 * 60 * 6); (su || []).forEach((x, i) => { if (x.signedUrl) D.cUrl[need[i]] = x.signedUrl; }); } }
   { const { data: lc } = await sb.from('locations').select('*').order('name'); D.locs = lc || []; }
+  { const { data: lr } = await sb.from('level_requests').select('*').order('created_at', { ascending: false }).limit(60); D.lreq = lr || []; }
   {
     const { data: pos } = await sb.from('preorders').select('*').order('created_at', { ascending: false }).limit(12);
     D.preorders = pos || [];
@@ -262,9 +263,14 @@ function home() {
   <div class="list">${pend.map(c => `<div class="claim glass">${D.proofUrl[c.id] ? `<button class="pthumb tap" data-a="proof" data-v="${c.id}" aria-label="View screenshot"><img src="${D.proofUrl[c.id]}" alt=""></button>` : `<span class="pthumb"></span>`}
     <div class="tx"><b>${esc(P(c.player_id).name)}</b><span>${peso(c.amount)} · ${payName(c.method)} · ${fmtDate(c.created_at, { hour: 'numeric', minute: '2-digit' })}${c.session_id !== D.session?.id && sessById(c.session_id) ? ` · for ${fmtDate(sessById(c.session_id).starts_at, { month: 'short', day: 'numeric' })}` : ''}</span><span class="ref">Ref ${esc(c.ref)}</span></div>
     <div class="cbtns"><button class="btn sm tap" data-a="claimOk" data-v="${c.id}">Confirm</button><button class="btn sm ghost tap" data-a="sheet" data-v="reject:${c.id}">Reject</button></div></div>`).join('')}</div>` : '';
+  const lrq = D.admin ? (D.lreq || []).filter(r => r.status === 'pending').reverse() : [];
+  const lreqs = lrq.length ? `<div class="shead" id="lvlreqs"><h2>Level requests</h2><span>${lrq.length} waiting</span></div>
+  <div class="list">${lrq.map(r => { const L = LEVELS.find(l => l[0] === r.level), st = ratings(), cur = lvlOf(st[r.player_id]?.r ?? +(P(r.player_id).rating0 ?? 3.2)); return `<div class="claim glass">${av(r.player_id, 40)}
+    <div class="tx"><b>${esc(P(r.player_id).name)}</b><span>${cur} → <b style="color:var(--ink)">${L[1]}</b> · ${fmtDate(r.created_at, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</span>${r.note ? `<span class="lrnote">“${esc(r.note)}”</span>` : ''}</div>
+    <div class="cbtns"><button class="btn sm tap" data-a="lrOk" data-v="${r.id}">Approve</button><button class="btn sm ghost tap" data-a="lrNo" data-v="${r.id}">Decline</button></div></div>`; }).join('')}</div>` : '';
   return `<h1 class="title"${live() ? ' style="margin-bottom:16px"' : ''}>Let’s <span class="ser">Play</span></h1>
   ${live() ? '' : '<p class="sub">Inside Out Pickle Club</p>'}
-  ${homeWide(hero, approvals, WIDE.matches)}`;
+  ${homeWide(hero, approvals + lreqs, WIDE.matches)}`;
 }
 // Tablet and computer: open play + schedule on the left, updates + pre-orders on the right
 function homeWide(hero, approvals, wide) {
@@ -550,6 +556,7 @@ function awards() {
   <div class="aw">${A.length ? A.map((it, i) => `<button class="awc glass tap" data-a="story" data-v="${i}"><span class="medal">${ic(icon(it))}</span><span class="tx"><small>${esc(it.label)}</small><b style="display:flex;align-items:center;gap:8px">${it.ids.slice(0, 3).map(id => av(id, 24)).join('')}${esc(it.who)}</b><span>${esc(it.why)}</span></span><span class="go">${ic(I.arrow).replace('<svg', '<svg width="18" height="18"')}</span></button>`).join('') : '<div class="empty glass">Awards appear once games are scored.</div>'}</div>`;
 }
 
+const myLreq = () => D.me && (D.lreq || []).find(r => r.player_id === D.me.id && r.status === 'pending');
 function me() {
   const p = D.me, all = ratings(), s0 = all[p.id] || { w: 0, l: 0, g: 0, r: p.rating0 ?? 3.2 }, lvLock = s0.g > 0 || p.rating_set != null, lv = p.rating0 == null && !lvLock ? null : lvlOf(+s0.r);
   const dark = document.documentElement.dataset.mode === 'dark';
@@ -562,7 +569,8 @@ function me() {
   </div><div class="c2"><div class="shead first"><h2>Personal info</h2></div><div class="settings glass">
    <div class="set"><span class="ic">${ic(I.person)}</span><label for="pname">Display name<small>Shown on courts and awards</small></label><input id="pname" type="text" maxlength="24" value="${esc(p.name)}" data-c="name"></div>
    <div class="set"><span class="ic">${ic(I.mixed)}</span><label>Gender<small>Optional. Only used for mixed doubles</small></label><div class="chips">${[['m', 'Man'], ['f', 'Woman']].map(([k, l]) => `<button aria-pressed="${p.gender === k}" data-a="myG" data-v="${k}">${l}</button>`).join('')}</div></div>
-   <div class="set lvls"><span class="ic">${ic(I.target)}</span><label>Skill level<small>${lvLock ? '🔒 Set by your games. Moves up or down as your rating changes. Only an admin can change it' : lv ? 'Pick where you’re at. You can change it until your first game' : 'Pick where you’re at. Locks after your first game'}</small></label><div class="chips ${lvLock ? 'lvlock' : ''}">${LEVELS.map(l => `<button aria-pressed="${lv === l[1]}" data-a="${lvLock ? 'lvlLocked' : 'setlvl'}" data-v="${l[0]}" title="${esc(l[2])}" aria-label="${l[1]}">${l[1] === 'Intermediate' ? 'Interm' : l[1]}</button>`).join('')}</div></div>
+   <div class="set lvls"><span class="ic">${ic(I.target)}</span><label>Skill level<small>${lvLock ? '🔒 Set by your games. Moves up or down as your rating changes. Only an admin can change it' : lv ? 'Pick where you’re at. You can change it until your first game' : 'Pick where you’re at. Locks after your first game'}</small></label><div class="chips ${lvLock ? 'lvlock' : ''}">${LEVELS.map(l => `<button aria-pressed="${lv === l[1]}" data-a="${lvLock ? 'lvlLocked' : 'setlvl'}" data-v="${l[0]}" title="${esc(l[2])}" aria-label="${l[1]}">${l[1] === 'Intermediate' ? 'Interm' : l[1]}</button>`).join('')}</div>
+   ${lvLock ? (() => { const r = myLreq(); return r ? `<div class="lreq sent"><span>⏳ Request sent: <b>${LEVELS.find(l => l[0] === r.level)[1]}</b><small>Waiting for an admin to approve</small></span><button class="btn sm ghost tap" data-a="lrCancel" data-v="${r.id}">Cancel request</button></div>` : `<div class="lreq"><span>Think your level is off?</span><button class="btn sm ghost tap" data-a="sheet" data-v="lvlReq">Request a change</button></div>`; })() : ''}</div>
    <div class="set"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1" fill="currentColor"/></svg></span><label for="ig">Instagram<small>Shown on your award cards so people can tag you</small></label><input id="ig" type="text" maxlength="31" placeholder="@yourhandle" autocapitalize="off" autocorrect="off" value="${esc(p.instagram ? '@' + p.instagram : '')}" data-c="ig"></div>
    <div class="set"><span class="ic">${ic(I.trophy)}</span><label for="dupr">DUPR ID<small>Optional, for rated play later</small></label><input id="dupr" type="text" maxlength="12" placeholder="e.g. 4KX92M" value="${esc(p.dupr_id || '')}" data-c="dupr"></div>
   </div>
@@ -941,6 +949,7 @@ function inboxHTML() {
 }
 function openLink(link) {
   if (!link) return;
+  if (link === 'lvlreq') { if (U.sheet) closeSheet(); U.tab = 'home'; render(true); setTimeout(() => $('#lvlreqs')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 120); return; }
   if (link.startsWith('tab:')) { const t = link.slice(4); if (U.sheet) closeSheet(); if (TABS.includes(t) || t === 'me') { U.tab = t; render(true); window.scrollTo(0, 0); } return; }
   if (link.startsWith('ann:') && !D.ann.some(a => a.id === +link.slice(4))) return toast('That update was removed', false);
   if (link.startsWith('claim:')) {
@@ -1155,6 +1164,11 @@ function sheetHTML() {
     <div class="crop" id="crop"><img id="cropImg" alt="Your photo" draggable="false"><i class="cring"></i></div>
     <input id="zoom" type="range" min="1" max="4" step="0.01" value="1" aria-label="Zoom">
     <p class="err" id="err"></p><button class="btn wide tap" id="saveBtn" data-a="saveCrop">Use this photo</button><button class="btn wide ghost tap" data-a="close">Cancel</button>`;
+  if (k === 'lvlReq') { const st = ratings(), cur = lvlOf(st[D.me.id]?.r ?? +(D.me.rating0 ?? 3.2)), sel = U.sheet.lv;
+    return `<h2>Request a <span class="ser">level</span></h2><p>You’re ${cur} right now (rating ${(+(st[D.me.id]?.r ?? D.me.rating0 ?? 3.2)).toFixed(2)}). Pick the level you think fits. An admin will check it. If they approve, your rating starts from that level and keeps adjusting after every game.</p>
+    <div class="list">${LEVELS.filter(l => l[1] !== cur).map(l => `<button class="qrow glass tap ${sel === l[0] ? 'sel' : ''}" data-a="lrPick" data-v="${l[0]}"><div class="tx"><b>${l[1]}</b><span>${esc(l[2])}</span></div>${sel === l[0] ? '<span class="pill ok">✓</span>' : ''}</button>`).join('')}</div>
+    <div class="form" style="margin-top:12px"><label>Reason <small style="font-weight:500;opacity:.6">(optional)</small><input id="lrNote" type="text" maxlength="200" placeholder="e.g. I’ve played for 2 years at another club" value="${esc(U.sheet.note || '')}"></label></div>
+    <p class="err" id="err"></p><button class="btn wide tap" data-a="lrSend" ${sel ? '' : 'disabled style="opacity:.5"'}>Send request</button><button class="btn wide ghost tap" data-a="close">Cancel</button>`; }
   if (k === 'plvl') { const x = P(U.sheet.id), st = ratings(), s0 = st[x.id] || { g: 0, r: +(x.rating0 ?? 3.2) }, cur = x.rating0 == null && x.user_id && !s0.g ? null : lvlOf(s0.r);
     return `<h2>${esc(x.name.split(' ')[0])}’s <span class="ser">level</span></h2><p>${cur ? `${cur} · rating ${(+s0.r).toFixed(2)} · ${s0.g} game${s0.g === 1 ? '' : 's'}.` : 'No level picked yet.'} ${s0.g ? 'Their rating restarts at the level you pick, then keeps adjusting after every game. Past games and standings don’t change.' : 'They haven’t played yet, so this just sets their starting level.'}</p>
     <div class="list">${LEVELS.map(l => `<button class="qrow glass tap ${cur === l[1] ? 'sel' : ''}" data-a="plvlPick" data-v="${l[0]}"><div class="tx"><b>${l[1]} <small style="opacity:.6;font-weight:600">${l[3].toFixed(1)}</small></b><span>${esc(l[2])}</span></div>${cur === l[1] ? '<span class="pill ok">Current</span>' : ''}</button>`).join('')}</div>
@@ -2181,7 +2195,23 @@ const act = {
     const L = LEVELS.find(l => l[0] === v), r0 = L[3];
     if (D.me.rating0 != null && Math.abs(+D.me.rating0 - r0) < 0.001) return;
     if (D.me.rating0 != null && !confirm(`Change your level to ${L[1]}?\n\nYou can still change it until your first game. After that, your games set your level.`)) return; const { error } = await sb.from('players').update({ rating0: r0 }).eq('id', D.me.id); if (error) return toast(error.message); await loadAll(); toast('Level updated'); render(false); },
-  lvlLocked: () => toast('Your level now follows your games. Ask an admin if it looks wrong.', false),
+  lvlLocked: v => { if (myLreq()) return toast('You already sent a request. Cancel it first to pick another level.', false); const st = ratings(); if (LEVELS.find(l => l[0] === v)[1] === lvlOf(st[D.me.id]?.r ?? 3.2)) return toast('That’s your level right now', false); openSheet({ k: 'lvlReq', lv: v }); },
+  lrPick: v => { U.sheet.note = $('#lrNote')?.value || ''; U.sheet.lv = v; sheetRerender(); },
+  lrSend: async () => {
+    if (!U.sheet.lv) return; const b = $('[data-a=lrSend]'); b?.classList.add('loading');
+    const { error } = await sb.rpc('request_level', { lvl: U.sheet.lv, why: $('#lrNote')?.value || null });
+    b?.classList.remove('loading'); if (error) return err(error.message);
+    await loadAll(); closeSheet(); play('success'); toast('Request sent. You can cancel it anytime before an admin decides.', false); render(false);
+  },
+  lrCancel: async v => {
+    if (!confirm('Cancel your level request?')) return;
+    const { error } = await sb.rpc('cancel_level_request', { rid: +v }); if (error) { await loadAll(); render(false); return toast(error.message, true); }
+    await loadAll(); toast('Request cancelled', false); render(false);
+  },
+  lrOk: async v => { const r = (D.lreq || []).find(x => x.id === +v), L = LEVELS.find(l => l[0] === r?.level); if (!r || !confirm(`Approve ${P(r.player_id).name} as ${L[1]}?\n\nTheir rating starts at ${L[3].toFixed(2)} from now on. Past games don’t change.`)) return;
+    const { error } = await sb.rpc('decide_level_request', { rid: +v, ok: true }); await loadAll(); render(false); if (error) return toast(error.message, true); play('success'); toast(`${P(r.player_id).name} is now ${L[1]}`, false); },
+  lrNo: async v => { const r = (D.lreq || []).find(x => x.id === +v); if (!r || !confirm(`Decline ${P(r.player_id).name}’s request?`)) return;
+    const { error } = await sb.rpc('decide_level_request', { rid: +v, ok: false }); await loadAll(); render(false); if (error) return toast(error.message, true); toast('Request declined', false); },
   plvlPick: async v => {
     const x = P(U.sheet.id), L = LEVELS.find(l => l[0] === v), st = ratings(), g = st[x.id]?.g || 0;
     if (!confirm(g ? `Set ${x.name} to ${L[1]}?\n\nTheir rating restarts at ${L[3].toFixed(2)} from now on. Past games and standings stay as they are.` : `Set ${x.name} to ${L[1]}?`)) return;
@@ -2453,6 +2483,7 @@ async function boot(session) {
       play('success'); try { navigator.vibrate && navigator.vibrate([200, 100, 200]); } catch (_) {}
       callBanner(c.title, c.body);
     });
+    ch.on('postgres_changes', { event: '*', schema: 'public', table: 'level_requests' }, async () => { const { data } = await sb.from('level_requests').select('*').order('created_at', { ascending: false }).limit(60); D.lreq = data || []; if (!U.sheet && (U.tab === 'home' || U.tab === 'me')) render(false); });
     ch.on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'notifications', filter: `user_id=eq.${D.user.id}` }, ({ new: n }) => {
       if (!D.notifs || D.notifs.some(x => x.id === n.id)) return; D.notifs.unshift(n); nBadge(); play('ping');
       const b = $('#bell'); if (b) { b.classList.remove('jingle'); void b.offsetWidth; b.classList.add('jingle'); clearTimeout(b._jt); b._jt = setTimeout(() => b.classList.remove('jingle'), 2000); }
