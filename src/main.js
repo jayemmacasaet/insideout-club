@@ -250,7 +250,7 @@ function courts() {
     <span class="tn">${ids.map(id => id ? (A ? `<button class="nmb tap ${isMe(id) ? 'me' : ''}" data-a="sheet" data-v="pmove:${where}:${id}">${first(id)}</button>` : `<b class="${isMe(id) ? 'me' : ''}">${first(id)}</b>`) : '<i class="open">Open spot</i>').join('<span class="amp">&amp;</span>')}
     <small>${ids.filter(Boolean).map(id => `${lv(id).replace('Intermediate', 'Interm')} ${rt(id).toFixed(1)}`).join(' · ')}</small></span>${win ? `<button class="twin tap" data-a="winOpen" data-v="${win}" aria-label="This team won">${ic(I.trophy).replace('<svg', '<svg width="15" height="15"')}Won</button>` : ''}</div>`;
   const teamCol = (ids, k) => `<div class="ctc t${k}"><span class="avs">${ids.map(id => id ? av(id, 40) : '<span class="avx"></span>').join('')}</span>
-    <div class="tpl">${ids.map(id => id ? `<span><b class="${isMe(id) ? 'me' : ''}">${first(id)}</b><small>${lv(id).replace('Intermediate', 'Interm')} ${rt(id).toFixed(1)}</small></span>` : '<span><i class="open">Open spot</i></span>').join('')}</div></div>`;
+    <div class="tpl"><div class="tnm">${ids.map(id => id ? `<b class="${isMe(id) ? 'me' : ''}">${first(id)}</b>` : '<i class="open">Open spot</i>').join('<span class="amp">&amp;</span>')}</div><small>${ids.filter(Boolean).map(id => `${lv(id).replace('Intermediate', 'Interm')} ${rt(id).toFixed(1)}`).join(' · ')}</small></div></div>`;
   const board = (m) => `<div class="vsrow">${teamCol(m.a, 1)}<div class="vsm"><span>vs</span></div>${teamCol(m.b, 2)}</div>`;
   const note = m => { if ([...m.a, ...m.b].some(x => !x)) return ''; const n = repeatNote(m, H, id => P(id).name.split(' ')[0]); return n ? `<div class="rnote"><b>!</b>${esc(n)}</div>` : ''; };
   // ---- edit mode slots ----

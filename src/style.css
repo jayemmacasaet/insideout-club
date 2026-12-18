@@ -1252,3 +1252,8 @@ img.acmedia{object-fit:cover}
 .vsm span{font-family:var(--serif,Georgia,serif);font-style:italic;font-weight:700;font-size:13px;padding:4px 9px;border-radius:99px;background:var(--acc);color:var(--on);box-shadow:0 0 0 3px var(--bg)}
 .vsrow .ctc.t1{margin-right:4px}.vsrow .ctc.t2{margin-left:4px}
 .vsm span{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);white-space:nowrap;flex:none}
+.tpl{gap:4px}
+.tnm{display:flex;flex-wrap:wrap;justify-content:center;align-items:baseline;column-gap:5px;line-height:1.2}
+.tnm b{font-size:17px;white-space:nowrap}
+.tnm .amp{font-size:15px;color:var(--mute);font-weight:500}
+.tpl > small{font-size:11.5px;color:var(--mute)}
