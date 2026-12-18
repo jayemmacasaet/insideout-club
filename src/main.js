@@ -579,6 +579,7 @@ function me() {
   </div>` : ''}
   <div class="shead"><h2>Account</h2></div><div class="settings glass">
    ${D.realAdmin && !U.asMember ? `<div class="set"><span class="ic">${ic(I.users)}</span><label>View as member<small>See the app the way members do. Switch back anytime.</small></label><button class="btn sm tap" data-a="asMember">Preview</button></div>` : ''}
+   ${INSTALL && !STANDALONE ? `<div class="set"><span class="ic">${ic(I.arrow)}</span><label>Install the app<small>Adds Inside Out to your home screen, like a regular app</small></label><button class="btn sm tap" data-a="installApp">Install</button></div>` : ''}
    <div class="set"><span class="ic">${ic(I.out)}</span><label>Sign out<small>${esc(D.user.email || '')}</small></label><button class="btn sm ghost tap" data-a="signOut">Sign out</button></div>
   </div></div></div>`;
 }
@@ -1489,9 +1490,12 @@ const resolveMode = p => p === 'system' ? (DARKQ.matches ? 'dark' : 'light') : p
 const ACCENTS = [['club', 'Club', 'linear-gradient(135deg,#023020 50%,#C8E62B 50%)'], ['pink', 'Pink', 'linear-gradient(135deg,#b3245f 50%,#ff7eb0 50%)'], ['ocean', 'Ocean', 'linear-gradient(135deg,#0b4f8a 50%,#5cc8ff 50%)'], ['purple', 'Purple', 'linear-gradient(135deg,#4b2a8c 50%,#b89bff 50%)']];
 const accentPref = () => { try { return localStorage.getItem('iopc-accent') || 'club'; } catch (e) { return 'club'; } };
 function applyAccent(a) { try { localStorage.setItem('iopc-accent', a); } catch (e) { } if (a === 'club') delete document.documentElement.dataset.accent; else document.documentElement.dataset.accent = a; }
-function applyMode(m) { try { localStorage.setItem('iopc-mode', m); } catch (e) { } document.documentElement.dataset.mode = resolveMode(m); }
-DARKQ.addEventListener?.('change', () => { if (modePref() === 'system') { document.documentElement.dataset.mode = resolveMode('system'); if (U.tab === 'me') render(false); } });
+// Android status bar / browser bar follows the app's light or dark look
+const syncBar = () => { const t = document.querySelector('meta[name=theme-color]'); if (t) t.content = document.documentElement.dataset.mode === 'dark' ? '#050605' : '#ffffff'; };
+function applyMode(m) { try { localStorage.setItem('iopc-mode', m); } catch (e) { } document.documentElement.dataset.mode = resolveMode(m); syncBar(); }
+DARKQ.addEventListener?.('change', () => { if (modePref() === 'system') { document.documentElement.dataset.mode = resolveMode('system'); syncBar(); if (U.tab === 'me') render(false); } });
 
+setTimeout(syncBar, 0);
 function payLeft() { const ms = Math.max(0, new Date(U.sheet?.exp || 0) - Date.now()); return `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}`; }
 // Take a player fully out of a session's state (court spot gets the next person waiting)
 function removeFromState(s, id) {
@@ -2004,6 +2008,7 @@ const act = {
   myG: async v => { const g = D.me.gender === v ? null : v; const { error } = await sb.from('players').update({ gender: g }).eq('id', D.me.id); if (error) return toast(error.message, true); await loadAll(); update(false); toast(g ? 'Saved' : 'Cleared', false); },
   clvl: async v => { const [i, l] = [+v.split(':')[0], v.split(':').slice(1).join(':')];
     if (await mutate(s => { s.cl = s.cl || []; while (s.cl.length <= i) s.cl.push([]); const a = s.cl[i]; s.cl[i] = a.includes(l) ? a.filter(x => x !== l) : [...a, l]; const c = s.courts[i]; if (c && !c.t0) { s.q.unshift(...[...c.a, ...c.b].filter(Boolean).map(id => ({ id, tag: '', since: new Date().toISOString() }))); s.courts[i] = null; } fill(s, ratings()); })) update(false); },
+  installApp: async () => { if (!INSTALL) return toast('Use your browser menu → Install app', false); INSTALL.prompt(); const r = await INSTALL.userChoice.catch(() => null); INSTALL = null; update(false); if (r && r.outcome === 'accepted') play('success'); },
   awBack: () => { U.awSess = null; update(false); window.scrollTo(0, 0); },
   cDel: async v => {
     const i = +v, S = D.session.state, c = S.courts[i], n = c ? [...c.a, ...c.b].filter(Boolean).length : 0;
@@ -2322,6 +2327,10 @@ document.addEventListener('keydown', e => {
 
 // ---------- refresh: pull down, and when the app comes back ----------
 const STANDALONE = navigator.standalone || matchMedia('(display-mode: standalone)').matches;
+// Android / Chrome: keep the install prompt so the profile can offer an "Install app" button
+let INSTALL = null;
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); INSTALL = e; if (U.tab === 'me' && !U.sheet) update(false); });
+addEventListener('appinstalled', () => { INSTALL = null; toast('Installed! Open Inside Out from your home screen', false); if (U.tab === 'me') update(false); });
 async function newVersion() {
   try {
     const t = await (await fetch('/?v=' + Date.now(), { cache: 'no-store' })).text();

@@ -8,7 +8,7 @@ self.addEventListener('push', e => {
   e.waitUntil(self.registration.showNotification(d.title || 'Inside Out Pickle Club', {
     body: d.body || 'New message',
     tag: d.tag, renotify: !!d.tag,
-    icon: '/icon-192.png', badge: '/icon-192.png',
+    icon: '/icon-192.png', badge: '/badge-96.png',
     data: { url: d.url || '/' }
   }));
 });
