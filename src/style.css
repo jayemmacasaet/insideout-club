@@ -1441,3 +1441,4 @@ button.slot{width:100%;text-align:left;border:0;font:inherit;color:inherit}
 .lreq .btn{flex:none}
 .lreq.sent{box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--acc) 55%,transparent)}
 .lrnote{font-style:italic;opacity:.8;font-size:12.5px}
+.login .title{line-height:.98}
