@@ -184,6 +184,7 @@ export function pickFour(state, st) {
 }
 
 export function fill(state, st) {
+  if (state.started === false) return state; // waiting room: nothing fills until the admin starts
   state.courts = state.courts || [];
   while (state.courts.length < state.nc) state.courts.push(null);
   while (state.courts.length > state.nc) {
@@ -215,6 +216,7 @@ function validNext(state, m) {
 
 // Keep up to 2 matches lined up from the queue, so players know they're next
 export function planNext(state, st, rebuild) {
+  if (state.started === false) return state;
   const want = Math.min(2, Math.max(1, state.nc || 1));
   if (rebuild === 'all') state.next = [];
   else if (Number.isInteger(rebuild)) state.next.splice(rebuild, 1);

@@ -58,6 +58,11 @@ try { const t = new URLSearchParams(location.search).get('tab'); if (['home', 'c
 const P = id => D.pm[id] || { id, name: 'Player', rating0: null };
 const sessGames = () => D.session ? D.games.filter(g => g.session_id === D.session.id) : [];
 const live = () => D.session && D.session.status === 'open';
+// started: the admin tapped "Start open play" at the venue (older sessions: once courts were in use)
+const started = x => !!x && (x.state?.started ?? (x.state?.courts || []).some(Boolean));
+// who is actually at the court: checked in after the start (older sessions: everyone who joined)
+const hereSet = S => S.here ? new Set([...S.here, ...(S.q || []).map(e => e.id), ...(S.courts || []).filter(Boolean).flatMap(c => [...c.a, ...c.b]).filter(Boolean)]) : new Set(S.checked || []);
+const checkIn = (s, id) => { const t = new Date().toISOString(); if (!s.checked.includes(id)) s.checked.push(id); if (s.here && !s.here.includes(id)) s.here.push(id); if (!s.q.some(e => e.id === id) && !(s.courts || []).some(c => c && [...c.a, ...c.b].includes(id))) s.q.push({ id, tag: '', since: t }); };
 const sessById = id => (D.open || []).find(x => x.id === id) || (D.session && D.session.id === id ? D.session : null);
 const myClaimFor = sid => (D.allClaims || []).filter(c => c.session_id === sid && c.user_id === D.user.id).pop() || null;
 // Awards use tonight's session once it has games; until then, the last closed session
@@ -138,7 +143,7 @@ function scheduleReload() { clearTimeout(reloadT); reloadT = setTimeout(async ()
 // When someone joins by QR, the server adds them to the queue. An admin's app then puts them on any empty court.
 let filling = false;
 async function autoFill() {
-  if (!D.admin || !live() || filling) return;
+  if (!D.admin || !live() || filling || !started(D.session)) return;
   const st = structuredClone(D.session.state); fill(st, ratings());
   const same = JSON.stringify(st.courts) === JSON.stringify(D.session.state.courts);
   const nextSame = JSON.stringify(st.next || []) === JSON.stringify(D.session.state.next || []);
@@ -179,6 +184,8 @@ function myPos() {
   if (!live() || !D.me) return null;
   const S = D.session.state, me = D.me.id;
   if (!S.checked.includes(me)) return null;
+  if (!started(D.session)) return { n: '✓', t: 'You’re in. Check in when you arrive' };
+  if (!hereSet(S).has(me)) return { n: '📍', t: 'Tap “I’m here” when you arrive', checkin: true };
   const ci = S.courts.findIndex(c => c && [...c.a, ...c.b].includes(me));
   if (ci >= 0) return { n: CN(ci), t: `You’re on ${CN(ci)} now` };
   const qi = S.q.findIndex(e => e.id === me);
@@ -199,9 +206,9 @@ function home() {
      <div class="tile glass tap" data-a="sheet" data-v="roster:${s.id}" role="button" aria-label="See who joined"><div class="lab">${ic(I.users)}Slots filled<span class="see">See all ›</span></div><b>${cnt(n)}<small> / ${s.cap}</small></b><div class="pbar"><i style="width:${Math.min(100, n / s.cap * 100)}%"></i></div></div>
      <div class="tile glass"><div class="lab">${ic(I.cash)}Fee</div><b>₱${cnt(s.fee)}</b><span class="s">per player</span></div>
      <div class="tile glass"><div class="lab">${ic(I.court)}Courts</div><b>${cnt(S.nc)}<small> live</small></b></div>
-     <div class="tile glass"><div class="lab">${ic(I.spot)}Your spot</div><b>${me ? esc(me.n) : '—'}</b><span class="s">${me ? 'checked in' : 'not joined yet'}</span></div>
+     <div class="tile glass"><div class="lab">${ic(I.spot)}Your spot</div><b>${me ? esc(me.n) : '—'}</b><span class="s">${me ? (me.checkin ? 'not checked in' : started(s) ? 'checked in' : 'joined') : 'not joined yet'}</span></div>
     </div>
-    ${me ? `<div class="goal"><div class="ic">${ic(I.check).replace('<svg', '<svg width="22" height="22"')}</div><div style="flex:1"><b>You’re in</b><span>${me.t}</span></div></div>`
+    ${me ? `<div class="goal"><div class="ic">${ic(I.check).replace('<svg', '<svg width="22" height="22"')}</div><div style="flex:1"><b>You’re in</b><span>${me.t}</span></div>${me.checkin ? '<button class="btn sm tap" data-a="selfIn">I’m here</button>' : ''}</div>`
       : s.fee > 0 && D.me && D.club.pay_mode !== 'paymongo' && payAvail().length ? manualPayCard(s)
       : s.fee > 0 && D.me && D.club.pay_mode === 'paymongo' ? `<button class="paycta tap" data-a="pay"><span class="ic">${ic(I.qr)}</span><span class="tx"><b>Pay ${peso(s.fee)} to join</b><span>Scan with GCash, Maya or any bank app</span></span>${ic(I.arrow).replace('<svg', '<svg width="20" height="20"')}</button><p class="sub" style="text-align:center;margin:10px 0 0">Or pay at the desk and an admin will check you in.</p>`
       : `<div class="item glass"><div class="ic">${ic(I.cash)}</div><div class="tx"><b>${s.fee > 0 ? 'Pay ' + peso(s.fee) + ' at the desk to join' : 'Free to join'}</b><span>An admin will check you in.</span></div></div>`}`;
@@ -242,10 +249,11 @@ const REB = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke=
 function courts() {
   if (!live()) { const L = D.lastClosed, g = L ? D.games.filter(x => x.session_id === L.id).length : 0, today = L && (isToday(L.starts_at) || Date.now() - Date.parse(L.starts_at) < 20 * 3600e3);
     return `<h1 class="title">Live <span class="ser">Courts</span></h1><p class="sub">No open play right now</p>${today && g ? `<div class="ended glass"><div class="wrapic">🏆</div><b>${esc(L.title || 'Open play')} has ended</b><span>${g} game${g === 1 ? '' : 's'} played. Thanks for coming!</span><button class="btn wide tap" data-a="seeAwards">See tonight’s awards</button></div>` : '<div class="empty glass">Courts and the queue show up here when an admin starts a session.</div>'}`; }
+  if (!started(D.session)) return lobbyHTML();
   const S = D.session.state, st = ratings(), A = D.admin, H = st.__hist, G = sessGames();
   const gp = {}; G.forEach(g => [...g.team_a, ...g.team_b].forEach(id => (gp[id] = (gp[id] || 0) + 1)));
   const rt = id => st[id]?.r ?? +(P(id).rating0 ?? 3.2), lv = id => lvlOf(rt(id));
-  const onC = S.courts.reduce((n, c) => n + (c ? [...c.a, ...c.b].filter(Boolean).length : 0), 0), sitting = S.checked.length - S.q.length - onC;
+  const onC = S.courts.reduce((n, c) => n + (c ? [...c.a, ...c.b].filter(Boolean).length : 0), 0), sitting = hereSet(S).size - S.q.length - onC;
   const next = S.next || [], inNext = new Set(next.flatMap(m => [...m.a, ...m.b]));
   const seg = A ? (U.cseg || 'live') : 'live';
   // ---- compact team row: overlapping faces + names ----
@@ -283,6 +291,7 @@ function courts() {
   const me = D.me?.id, avgLen = (() => { const L = G.filter(g => g.started_at).map(g => Date.parse(g.created_at) - Date.parse(g.started_at)).filter(x => x > 60e3 && x < 3600e3); return L.length ? L.reduce((a, b) => a + b, 0) / L.length : 12 * 60e3; })();
   const where = (() => {
     if (!me || !S.checked.includes(me)) return '';
+    if (!hereSet(S).has(me)) return `<div class="whr up"><div class="wi">📍</div><div class="wtx"><b>You’re not checked in yet</b><span>Tap when you’re at the court to join the line.</span></div><button class="btn sm tap" data-a="selfIn">I’m here</button></div>`;
     const ci = S.courts.findIndex(c => c && [...c.a, ...c.b].includes(me));
     if (ci >= 0) { const c = S.courts[ci], mine = c.a.includes(me) ? c.a : c.b, opp = c.a.includes(me) ? c.b : c.a, pt = mine.find(x => x && x !== me);
       if (!c.t0) return `<div class="whr up"><div class="wi">🔔</div><div class="wtx"><b>You’re up on ${CN(ci)}!</b><span>Head to the court${pt ? ' with ' + esc(P(pt).name.split(' ')[0]) : ''}. The game starts soon.</span></div></div>`;
@@ -311,7 +320,7 @@ function courts() {
   <div class="courts">${next.length ? next.map(nextCard).join('') : '<p class="sub">Needs 4 more players waiting.</p>'}</div>` : ''}
   ${waitHTML}${queueHTML}`;
   const demo = D.players.filter(p => p.demo && !S.checked.includes(p.id));
-  const playersHTML = `${waitHTML}${(() => { const n = paidNotIn(D.session).length; return n ? `<button class="btn wide tap" data-a="ciPaid" data-v="${D.session.id}" style="margin-top:14px">✓ Check in all paid · ${n}</button>` : ''; })()}
+  const playersHTML = `${waitHTML}${(() => { const n = paidNotIn(D.session).length; return n ? `<button class="btn wide tap" data-a="ciPaid" data-v="${D.session.id}" style="margin-top:14px">✓ Check in all ${started(D.session) ? 'joined' : 'paid'} · ${n}</button>` : ''; })()}
   <div class="shead"><h2>Check in players</h2><span>Paid at the desk</span></div>
    <div class="settings glass" style="padding:12px 14px">
     <input class="search" type="search" placeholder="Search members" data-c="search" value="${esc(U.q || '')}">
@@ -363,14 +372,15 @@ function putIn(s, ci, t, pos, id) {
   const arr = c[t].slice(); arr[pos] = id; s.courts[ci] = { ...c, [t]: arr };
 }
 // Everyone not yet checked in, members first, then A–Z
-function ciRows(ids, q, act) {
-  const st = ratings();
-  const L = D.players.filter(p => !ids.includes(p.id) && p.name.toLowerCase().includes(q)).sort((a, b) => (!!b.user_id - !!a.user_id) || a.name.localeCompare(b.name));
-  return L.map(p => `<div class="qrow cirow">${av(p.id, 30)}<div class="tx"><b>${esc(p.name)}</b><span>${p.user_id ? 'Member' : p.demo ? 'Demo' : 'Guest'} · ${lvlOf(st[p.id]?.r ?? +(p.rating0 ?? 3.2))}</span></div><button class="btn sm tap" data-a="${act}" data-v="${p.id}">Check in</button></div>`).join('') || `<p class="sub" style="margin:4px 0">${q ? 'No one matches that name.' : 'Everyone is checked in.'}</p>`;
+function ciRows(ids, q, act, joined) {
+  const st = ratings(), J = joined || new Set();
+  const L = D.players.filter(p => !ids.includes(p.id) && p.name.toLowerCase().includes(q)).sort((a, b) => (J.has(b.id) - J.has(a.id)) || (!!b.user_id - !!a.user_id) || a.name.localeCompare(b.name));
+  return L.map(p => `<div class="qrow cirow">${av(p.id, 30)}<div class="tx"><b>${esc(p.name)}</b><span>${J.has(p.id) ? '<i class="paid">✓ Joined · not here yet</i>' : p.user_id ? 'Member' : p.demo ? 'Demo' : 'Guest'} · ${lvlOf(st[p.id]?.r ?? +(p.rating0 ?? 3.2))}</span></div><button class="btn sm tap" data-a="${act}" data-v="${p.id}">Check in</button></div>`).join('') || `<p class="sub" style="margin:4px 0">${q ? 'No one matches that name.' : 'Everyone is checked in.'}</p>`;
 }
 function paidNotIn(x) {
   if (!x) return [];
-  const ck = new Set(x.state?.checked || []), ids = new Set((D.allClaims || []).filter(c => c.session_id === x.id && c.status === 'confirmed').map(c => c.player_id));
+  const ck = started(x) ? hereSet(x.state || {}) : new Set(x.state?.checked || []), ids = new Set((D.allClaims || []).filter(c => c.session_id === x.id && c.status === 'confirmed').map(c => c.player_id));
+  if (started(x) && x.state?.here) (x.state.checked || []).forEach(id => ids.add(id));
   if (D.session && x.id === D.session.id) (D.paid || new Set()).forEach(id => ids.add(id));
   return [...ids].filter(id => id && !ck.has(id) && D.pm[id]);
 }
@@ -386,7 +396,23 @@ function cslotHTML() {
   <button class="btn ghost wide tap" data-a="close" style="margin-top:12px">Cancel</button>`;
 }
 function checkinList() {
-  return ciRows(D.session.state.checked || [], (U.q || '').toLowerCase(), 'checkin');
+  const S = D.session.state; return ciRows([...hereSet(S)], (U.q || '').toLowerCase(), 'checkin', new Set(S.checked || []));
+}
+
+function lobbyHTML() {
+  const x = D.session, S = x.state || {}, A = D.admin, ids = [...new Set([...(S.checked || []), ...paidNotIn(x)])].filter(id => D.pm[id]);
+  const me = D.me?.id, mine = me && ids.includes(me), c = myClaimFor(x.id), ph = locPhoto(x.venue) || D.club.court_photo;
+  const st = !me ? '' : mine ? `<div class="whr on"><div class="wi">✓</div><div class="wtx"><b>You’re in!</b><span>When you arrive, tap “I’m here” to join the line. We’ll notify you when it starts.</span></div></div>`
+    : c && c.status === 'pending' ? `<div class="whr q"><div class="wi">⏳</div><div class="wtx"><b>Your payment is being checked</b><span>You’ll get a notification once you’re confirmed.</span></div></div>`
+    : `<div class="whr out"><div class="wi">🏓</div><div class="wtx"><b>You haven’t joined yet</b><span>Join from Home to save your spot.</span></div><button class="btn sm tap" data-a="tab" data-v="home">Join</button></div>`;
+  return `<h1 class="title">Live <span class="ser">Courts</span></h1><p class="sub">${isToday(x.starts_at) ? 'Tonight' : fmtDate(x.starts_at, { weekday: 'long', month: 'short', day: 'numeric' })} · starts ${fmtDate(x.starts_at, { hour: 'numeric', minute: '2-digit' })}</p>
+  <section class="lobby glass ${ph ? 'photo' : ''}">${ph ? `<div class="hbg" style="background-image:url('${esc(ph)}')"></div>` : ''}<div class="lbx">
+    <span class="pill rdy">Not started yet</span><h2>${esc(x.title)}</h2>${x.venue ? `<p>${locLink(x.venue)}</p>` : ''}
+    <div class="lbav">${ids.slice(0, 7).map(id => av(id, 34)).join('')}${ids.length > 7 ? `<span class="more">+${ids.length - 7}</span>` : ''}</div>
+    <button class="lnk tap" data-a="sheet" data-v="roster:${x.id}">${ids.length}/${x.cap} joined · See who’s coming ›</button></div></section>
+  ${st}
+  ${A ? `<button class="btn wide tap startg" data-a="startPlay">${PLAY} Start open play</button>
+    <p class="rdyh">Tap this at the venue. Courts open, and everyone who joined gets a notification to check in. Players join the line in the order they arrive.</p>` : `<p class="rdyh" style="margin-top:14px">The queue and courts open when the organizer starts the session.</p>`}`;
 }
 
 function stand() {
@@ -1409,6 +1435,8 @@ function rosterHTML() {
     const ci = (S.courts || []).findIndex(c => c && [...c.a, ...c.b].includes(id)); if (ci >= 0) return `On ${CN(ci)}`;
     if ((S.next || []).some(m => [...m.a, ...m.b].includes(id))) return 'Up next';
     const qi = (S.q || []).findIndex(e => e.id === id); if (qi >= 0) return cur ? `In queue · #${qi + 1}` : 'Joined';
+    if (!started(x)) return 'Joined';
+    if (S.here && !hereSet(S).has(id)) return 'Not here yet';
     return 'Sitting out';
   };
   const cl = (D.allClaims || []).filter(c => c.session_id === x.id), held = cl.filter(c => c.status === 'pending');
@@ -1422,7 +1450,7 @@ function rosterHTML() {
     return `<div class="qrow glass rrow ${isMe(id) ? 'mine' : ''}">${av(id, 32)}<div class="tx"><b>${nm(id)}</b><span>${w}${A || isMe(id) ? paidBy(id) : ''}</span></div>
       ${A && out && cur ? `<button class="btn sm tap" data-a="rosBack" data-v="${id}">Queue</button>` : ''}
       ${A ? `<button class="x tap" data-a="rosRemove" data-v="${id}" aria-label="Remove ${esc(P(id).name)}">×</button>` : isMe(id) && !w.startsWith('On Court') ? `<button class="btn sm ghost danger tap" data-a="leave" data-v="${x.id}">Leave</button>` : ''}</div>`; }).join('') : '<p class="sub">Nobody has joined yet.</p>'}</div>
-  ${A ? `${(() => { const n = paidNotIn(x).length; return n ? `<button class="btn wide tap" data-a="ciPaid" data-v="${x.id}" style="margin:12px 0 4px">✓ Check in all paid · ${n}</button>` : ''; })()}<div class="shead"><h2 style="font-size:15px">Check in players</h2><span>Admin</span></div>
+  ${A ? `${(() => { const n = paidNotIn(x).length; return n ? `<button class="btn wide tap" data-a="ciPaid" data-v="${x.id}" style="margin:12px 0 4px">✓ Check in all ${started(D.session) ? 'joined' : 'paid'} · ${n}</button>` : ''; })()}<div class="shead"><h2 style="font-size:15px">Check in players</h2><span>Admin</span></div>
    <input class="search" type="search" placeholder="Search members" data-c="rsearch" value="${esc(U.rq || '')}">
    <div class="list cilist" id="rAdd">${ciRows(ids, q, 'rosAdd')}</div>` : ''}`;
 }
@@ -1586,7 +1614,7 @@ const act = {
     if (!confirm(`Remove ${P(v).name} from this open play?\n\nThey can be checked in again anytime.`)) return;
     if (await mutate(s => { removeFromState(s, v); fill(s, ratings()); })) { update(false); toast(`${P(v).name} removed`, false); }
   },
-  checkin: async v => { if (await mutate(s => { if (!s.checked.includes(v)) { s.checked.push(v); s.q.push({ id: v, tag: '', since: new Date().toISOString() }); } fill(s, ratings()); })) { update(false); toast(P(v).name + ' checked in', false); } },
+  checkin: async v => { if (await mutate(s => { checkIn(s, v); fill(s, ratings()); })) { update(false); toast(P(v).name + ' checked in', false); } },
   addGuest: async () => {
     const n = ($('#guest')?.value || '').trim().slice(0, 24); if (!n) return toast('Type the guest’s name first');
     const { data, error } = await sb.from('players').insert({ name: n, rating0: 3.2 }).select('id').single();
@@ -1713,12 +1741,12 @@ const act = {
   rosBack: async v => { if (await mutate(s => { if (!s.q.some(e => e.id === v)) s.q.push({ id: v, tag: '', since: new Date().toISOString() }); fill(s, ratings()); })) { sheetRerender(); toast(`${P(v).name} is back in the queue`, false); } },
   ciPaid: async v => {
     const x = sessById(v), ids = paidNotIn(x); if (!ids.length) return;
-    if (await mutate(s => { const t = new Date().toISOString(); ids.forEach(id => { if (!s.checked.includes(id)) { s.checked.push(id); s.q.push({ id, tag: '', since: t }); } }); if (v === D.session.id) fill(s, ratings()); }, v)) { play('success'); if (U.sheet) sheetRerender(); update(false); toast(`${ids.length} paid player${ids.length === 1 ? '' : 's'} checked in`, false); }
+    if (await mutate(s => { ids.forEach(id => { if (s.started === false) { if (!s.checked.includes(id)) s.checked.push(id); } else checkIn(s, id); }); if (v === D.session.id) fill(s, ratings()); }, v)) { play('success'); if (U.sheet) sheetRerender(); update(false); toast(`${ids.length} paid player${ids.length === 1 ? '' : 's'} checked in`, false); }
   },
   rosAdd: async v => {
     const sid = U.sheet.sid, x = sessById(sid);
     if ((x.state.checked || []).length >= x.cap && !confirm('This open play is full. Add anyway?')) return;
-    if (await mutate(s => { if (!s.checked.includes(v)) { s.checked.push(v); s.q.push({ id: v, tag: '', since: new Date().toISOString() }); } if (sid === D.session.id) fill(s, ratings()); }, sid)) { sheetRerender(); update(false); toast(`${P(v).name} checked in`, false); }
+    if (await mutate(s => { if (s.started === false || !started({ state: s })) { if (!s.checked.includes(v)) s.checked.push(v); } else checkIn(s, v); if (sid === D.session.id) fill(s, ratings()); }, sid)) { sheetRerender(); update(false); toast(started(x) ? `${P(v).name} checked in` : `${P(v).name} added to the list`, false); }
   },
   leave: async v => {
     const x = sessById(v);
@@ -1856,6 +1884,23 @@ const act = {
   cseg: v => { if (U.cseg === v) return; U.cseg = v; U.cedit = null; render(false); window.scrollTo({ top: 0, behavior: RM ? 'auto' : 'smooth' }); },
   goSave: () => { closeSheet(); U.tab = 'courts'; U.cseg = 'live'; render(true); setTimeout(() => { const c = document.querySelector('.court.cc:not(.ready)'); if (c) c.scrollIntoView({ behavior: 'smooth', block: 'center' }); }, 150); },
   seeAwards: () => { closeSheet(); U.tab = 'awards'; render(true); window.scrollTo(0, 0); },
+  startPlay: async (v, b) => {
+    const x = D.session, S = x.state || {}, ids = [...new Set([...(S.checked || []), ...paidNotIn(x)])];
+    if (!confirm(`Start “${x.title}” now?\n\nCourts open and ${ids.length ? `the ${ids.length} player${ids.length === 1 ? '' : 's'} who joined get a notification to check in` : 'players can start checking in'}.`)) return;
+    b && b.classList.add('loading');
+    const ok = await mutate(s => { s.started = true; s.startedAt = new Date().toISOString(); s.here = []; s.q = []; s.courts = []; s.next = []; ids.forEach(id => { if (!s.checked.includes(id)) s.checked.push(id); }); });
+    b && b.classList.remove('loading');
+    if (!ok) return;
+    if (ids.length) await sendCall(ids, 'Open play has started 🏓', `${x.title}${x.venue ? ' · ' + x.venue : ''}. Tap “I’m here” when you’re at the court to join the line.`, true);
+    play('start'); U.cseg = 'players'; update(false); window.scrollTo(0, 0); toast('Open play started. Check players in as they arrive.', false);
+  },
+  selfIn: async (v, b) => {
+    b && b.classList.add('loading');
+    const { data, error } = await sb.rpc('self_checkin', { sid: D.session.id });
+    b && b.classList.remove('loading');
+    if (error) return toast(error.message, true);
+    await loadAll(); update(false); play('success'); toast(`You’re checked in! You’re #${data} in line`, false);
+  },
   cDel: async v => {
     const i = +v, S = D.session.state, c = S.courts[i], n = c ? [...c.a, ...c.b].filter(Boolean).length : 0;
     if (S.nc < 2) return toast('You need at least one court', true);
@@ -1921,11 +1966,10 @@ const act = {
       if (error) return err(error.message);
       await loadAll(); if (isCur && D.session.state.nc !== nc) await mutate(s => { s.nc = nc; fill(s, ratings()); });
     } else {
-      let state = { nc, mode: 'balanced', T: 11, wb2: true, checked: [], q: [], courts: [], next: [] };
+      let state = { nc, mode: 'balanced', T: 11, wb2: true, started: false, checked: [], q: [], courts: [], next: [] };
       if (U.samePl && (D.lastClosed || D.session)?.state) {
         const L = (D.lastClosed || D.session).state, ids = L.checked.filter(id => D.pm[id]).slice(0, cap), t = new Date().toISOString();
-        state = { ...state, mode: L.mode || 'balanced', T: L.T || 11, wb2: L.wb2 !== false, checked: ids, q: ids.map(id => ({ id, tag: '', since: t })) };
-        fill(state, replay(D.players, D.games));
+        state = { ...state, mode: L.mode || 'balanced', T: L.T || 11, wb2: L.wb2 !== false, checked: ids, q: [] };
       }
       const { error } = await sb.from('sessions').insert({ title, venue, starts_at: starts.toISOString(), ends_at: ends && ends.toISOString(), fee, cap, state });
       U.samePl = false;

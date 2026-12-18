@@ -1298,3 +1298,15 @@ button.slot{width:100%;text-align:left;border:0;font:inherit;color:inherit}
 .wrapa .go{font-size:24px;color:var(--mute)}
 .ended{display:flex;flex-direction:column;align-items:center;text-align:center;gap:6px;padding:24px 18px;border-radius:24px;margin-top:8px}
 .ended b{font-size:19px;margin-top:8px}.ended span{color:var(--mute);margin-bottom:10px}
+/* waiting room before the admin starts */
+.lobby{position:relative;overflow:hidden;border-radius:26px;padding:22px 18px 18px;margin-top:6px}
+.lobby .hbg{position:absolute;inset:0;background-size:cover;background-position:center;opacity:.28}
+.lobby.photo::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,transparent,var(--bg) 92%);opacity:.75}
+.lbx{position:relative;z-index:1;display:flex;flex-direction:column;align-items:flex-start;gap:6px}
+.lbx .pill.rdy{margin-left:0}
+.lbx h2{font-size:24px;margin:6px 0 0}
+.lbx p{margin:0;color:var(--mute)}
+.lbav{display:flex;margin:10px 0 2px}.lbav > * + *{margin-left:-9px}.lbav > *{box-shadow:0 0 0 2px var(--bg);border-radius:50%}
+.lbav .more{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;font-size:12px;font-weight:800;background:var(--glass2)}
+.lobby + .whr{margin-top:12px}
+.lbx .pill.rdy{background:var(--acc);color:var(--on);animation:none}
