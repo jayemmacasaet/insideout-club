@@ -1378,3 +1378,7 @@ button.slot{width:100%;text-align:left;border:0;font:inherit;color:inherit}
 .gchips{flex:none}.gchips button{padding:7px 10px;font-size:12px}
 .dbox{min-height:150px;resize:vertical}
 .ccount{display:block;text-align:right;font-size:11.5px;color:var(--mute);margin-top:4px;font-weight:600}
+/* room for the selected color ring so it isn't clipped */
+.set.colors,.set.colors .swrow{overflow:visible}
+.set.colors .swrow{padding-top:10px}
+.set.colors .acsw{padding:6px 2px 2px}
