@@ -1358,3 +1358,6 @@ button.slot{width:100%;text-align:left;border:0;font:inherit;color:inherit}
 .awback{border:0;background:var(--glass2);color:var(--ink);font:inherit;font-weight:700;font-size:13px;padding:8px 14px;border-radius:99px;margin-bottom:12px}
 .awsm{flex-wrap:nowrap;max-width:100%}.awsm > span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .awsc.photo .pill.livep{background:rgba(0,0,0,.6)}
+.hnext .stag{margin-right:8px;vertical-align:1px}
+.evhero .meta{margin-top:4px;font-size:12.5px}
+.hero.photo .hnext .stag.ev{background:#f5a623;color:#1a1200;border:0}

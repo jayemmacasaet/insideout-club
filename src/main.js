@@ -196,10 +196,30 @@ function myPos() {
 const courtArt = `<svg class="court" viewBox="0 0 200 140" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true" style="color:var(--acc)"><g transform="rotate(-18 100 70)" opacity=".8"><rect x="30" y="20" width="140" height="100" rx="3"/><path d="M30 70h48M122 70h48M78 20v100M122 20v100"/><path d="M100 14v112" stroke-width="3"/></g><circle cx="150" cy="40" r="9" fill="#C8E62B" stroke="none"/><g fill="#023020" stroke="none"><circle cx="147" cy="37" r="1.4"/><circle cx="153" cy="39" r="1.4"/><circle cx="149" cy="43" r="1.4"/></g></svg>`;
 
 // ---------- screens ----------
+// The earliest upcoming item gets the big card: an open play (always, once it has started) or an event
+const evStart = e => pht(e.starts_on, (e.start_time || '00:00').slice(0, 5)).getTime();
+const evEnd = e => e.end_time ? (() => { let t = pht(e.starts_on, e.end_time.slice(0, 5)).getTime(); if (e.start_time && e.end_time <= e.start_time) t += 864e5; return t; })() : pht(e.starts_on, '23:59').getTime();
+function heroEvent() {
+  const evs = (D.events || []).filter(e => evEnd(e) > Date.now()).sort((a, b) => evStart(a) - evStart(b)), e = evs[0];
+  if (!e) return null;
+  if (live() && (started(D.session) || new Date(D.session.starts_at).getTime() <= evStart(e))) return null;
+  return e;
+}
+function eventHero(e) {
+  const ph = locPhoto(e.location) || D.club.court_photo, today = isToday(new Date(evStart(e)).toISOString()), r = myReg(e.id);
+  const regOpen = e.reg_type !== 'none' && evOpen(e);
+  return `<section class="hero glass ${ph ? 'photo' : ''} evhero">${ph ? `<div class="hbg" style="background-image:url('${esc(ph)}')"></div>` : courtArt}<span class="hnext"><i class="stag ev">Event</i>${today ? 'Today' : 'Next · ' + fmtDate(pht(e.starts_on), { weekday: 'long', month: 'short', day: 'numeric' })}</span><h2>${esc(e.name)}</h2>
+    <div class="hloc">${e.start_time ? `<span class="htime">${CLOCK}${evTime(e)}</span>` : ''}${e.location ? `<span class="loc">${PIN}${esc(e.location)}</span>` : ''}</div>
+    <div class="meta">${e.fee ? `${peso(e.fee)} per ${e.fee_per === 'player' ? 'player' : 'pair'}` : 'Free'}${(e.divisions || []).length ? ` · ${e.divisions.map(d => esc(d.name)).join(', ')}` : ''}</div>
+    <button class="play tap" aria-label="See event" data-a="sheet" data-v="ev:${e.id}">${ic(I.arrow).replace('<svg', '<svg width="24" height="24"')}</button></section>${D.admin ? regPendBox(e.id) : ''}
+    ${r ? `<div class="goal"><div class="ic">${ic(I.check).replace('<svg', '<svg width="22" height="22"')}</div><div style="flex:1"><b>${r.status === 'confirmed' ? 'You’re registered' : 'Registration pending'}</b><span>${r.status === 'confirmed' ? 'See you there!' : 'We’re checking your payment.'}</span></div></div>`
+      : regOpen && D.me ? `<button class="paycta tap" data-a="sheet" data-v="ev:${e.id}"><span class="ic">${ic(I.trophy)}</span><span class="tx"><b>Register${e.fee ? ' · ' + peso(regAmount(e)) : ''}</b><span>Tap to see the details and sign up</span></span>${ic(I.arrow).replace('<svg', '<svg width="20" height="20"')}</button>` : ''}`;
+}
 function home() {
-  const s = D.session, me = myPos();
+  const s = D.session, me = myPos(), hev = heroEvent();
   let hero;
-  if (live()) {
+  if (hev) hero = eventHero(hev);
+  else if (live()) {
     const S = s.state, n = S.checked.length;
     const ph = locPhoto(s.venue) || D.club.court_photo;
     hero = `<section class="hero glass ${ph ? 'photo' : ''}">${ph ? `<div class="hbg" style="background-image:url('${esc(ph)}')"></div>` : courtArt}${isToday(s.starts_at) ? '<span class="mk m-ton script" role="img" aria-label="Tonight"></span>' : `<span class="hnext">Next · ${fmtDate(s.starts_at, { weekday: 'long', month: 'short', day: 'numeric' })}</span>`}<h2>${esc(s.title)}</h2><div class="hloc"><span class="htime"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>${fmtDate(s.starts_at, { hour: 'numeric', minute: '2-digit' })}${s.ends_at ? ' – ' + fmtDate(s.ends_at, { hour: 'numeric', minute: '2-digit' }) : ''}</span>${s.venue ? locLink(s.venue) : ''}</div><div class="meta">${S.nc} court${S.nc === 1 ? '' : 's'} · ${MODES[S.mode][0]} games</div>
@@ -226,7 +246,7 @@ function home() {
   return `<h1 class="title"${live() ? ' style="margin-bottom:16px"' : ''}>Let’s <span class="ser">Play</span></h1>
   ${live() ? '' : '<p class="sub">Inside Out Pickle Club</p>'}
   ${WIDE.matches ? homeWide(hero, approvals) : `<div class="cols"><div class="c1">${hero}
-  ${D.admin ? `<div class="createrow"><button class="btn create tap" data-a="sheet" data-v="create"><span class="plus">+</span>Create</button>${live() ? `<button class="btn ghost tap" data-a="sheet" data-v="newSession:${s.id}">Edit open play</button>` : ''}</div>` : ''}
+  ${D.admin ? `<div class="createrow"><button class="btn create tap" data-a="sheet" data-v="create"><span class="plus">+</span>Create</button>${live() && !heroEvent() ? `<button class="btn ghost tap" data-a="sheet" data-v="newSession:${s.id}">Edit open play</button>` : ''}</div>` : ''}
   ${(() => { const h = annHot(); return h.length ? `<div class="list hot">${h.map(annCard).join('')}</div>` : ''; })()}
   ${scheduleHTML()}
   ${preorderCards()}
@@ -245,7 +265,7 @@ function homeWide(hero, approvals) {
     ${r.length ? `<div class="list" ${h.length ? 'style="margin-top:12px"' : ''}>${sh.map(annCard).join('')}</div>${moreBtn('ann', r.length, 3)}` : h.length ? '' : '<p class="sub">No updates yet. Post one from Create when there’s news.</p>'}` : '';
   const right = `${updates}${preorderCards()}`;
   const left = `${hero}
-    ${D.admin ? `<div class="createrow">${'<button class="btn create tap" data-a="sheet" data-v="create"><span class="plus">+</span>Create</button>'}${live() ? `<button class="btn ghost tap" data-a="sheet" data-v="newSession:${s.id}">Edit open play</button>` : ''}</div>` : ''}
+    ${D.admin ? `<div class="createrow">${'<button class="btn create tap" data-a="sheet" data-v="create"><span class="plus">+</span>Create</button>'}${live() && !heroEvent() ? `<button class="btn ghost tap" data-a="sheet" data-v="newSession:${s.id}">Edit open play</button>` : ''}</div>` : ''}
     ${scheduleHTML()}${approvals}`;
   return right.trim() ? `<div class="cols homew"><div class="c1">${left}</div><div class="c2">${right}</div></div>` : `<div class="homeone">${left}</div>`;
 }
@@ -970,8 +990,9 @@ function evCard(e) {
   const d = pht(e.starts_on); return `<div class="item glass tap evc" role="button" tabindex="0" data-a="sheet" data-v="ev:${e.id}"><div class="ic evday"><small>${fmtDate(d, { month: 'short' })}</small><b>${mnl(d).d}</b><small>${fmtDate(d, { weekday: 'short' })}</small></div><div class="tx"><i class="stag ev">Event</i><b>${esc(e.name)}</b>${e.start_time ? `<span class="utm">${CLOCK}${evTime(e)}</span>` : ''}${e.location ? `<span>${locLink(e.location)}</span>` : ''}${(() => { const r = myReg(e.id); return r ? `<span>${r.status === 'confirmed' ? '<i class="paid">✓ Registered</i>' : '<i class="pend">Registration pending</i>'}</span>` : D.admin && e.reg_type === 'none' ? '<span><i class="pend">Registration off · tap Edit to turn it on</i></span>' : ''; })()}</div>${!myReg(e.id) && e.reg_type !== 'none' && evOpen(e) && D.me ? `<div class="uright"><button class="btn sm tap ubtn" data-a="sheet" data-v="ev:${e.id}"><small>Register</small>${e.fee ? peso(regAmount(e)) : 'Free'}</button></div>` : `<div class="uright">${e.fee ? `<span class="pill ok">${peso(e.fee)}</span>` : ''}${ic(I.arrow).replace('<svg', '<svg class="chev" width="16" height="16"')}</div>`}${D.admin ? `<div class="ua"><button class="btn sm ghost tap" data-a="sheet" data-v="evEdit:${e.id}">Edit</button><button class="x tap" data-a="delEvent" data-v="${e.id}" aria-label="Delete this event">×</button></div>` : ''}${regPendBox(e.id)}</div>`;
 }
 function scheduleHTML() {
-  const ev = (D.events || []).map(e => ({ t: pht(e.starts_on).getTime(), k: 'event', h: () => evCard(e) }));
-  const pl = (D.upcoming || []).map(x => ({ t: new Date(x.starts_at).getTime(), k: 'play', h: () => sessCard(x) }));
+  const hev = heroEvent();
+  const ev = (D.events || []).filter(e => !hev || e.id !== hev.id).map(e => ({ t: pht(e.starts_on).getTime(), k: 'event', h: () => evCard(e) }));
+  const pl = [...(hev && live() ? [D.session] : []), ...(D.upcoming || [])].map(x => ({ t: new Date(x.starts_at).getTime(), k: 'play', h: () => sessCard(x) }));
   const all = [...pl, ...ev].sort((a, b) => a.t - b.t);
   if (!all.length) return '';
   return `<div class="shead"><h2>Schedule</h2><span>${all.length} coming up</span></div><div id="sched">${schedList(all)}</div>`;
