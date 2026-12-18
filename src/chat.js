@@ -6,7 +6,8 @@ import { pushState, enablePush } from './push.js';
 export function createChat(ctx) {
   const { sb, D, U, P, av, esc, toast, $, RM } = ctx;
   const GIPHY = import.meta.env.VITE_GIPHY_KEY || '';
-  const C = { list: [], open: null, msgs: [], hides: new Set(), urls: {}, more: false, panel: null, sending: 0, ment: [] };
+  const C = { list: [], open: null, msgs: [], hides: new Set(), urls: {}, more: false, panel: null, sending: 0, ment: [], rx: {} };
+  const RX = ['❤️', '😂', '😮', '😢', '😡', '👍'];
   const uidName = uid => { const p = D.players.find(x => x.user_id === uid); return p ? p.name : 'Member'; };
   const uidPlayer = uid => D.players.find(x => x.user_id === uid);
   const avU = (uid, sz) => { const p = uidPlayer(uid); return p ? av(p.id, sz) : `<span class="av" style="width:${sz}px;height:${sz}px;background:#0b5136">?</span>`; };
@@ -111,8 +112,36 @@ export function createChat(ctx) {
     const got = (data || []).reverse();
     C.more = (data || []).length === 60;
     C.msgs = before ? [...got, ...C.msgs] : got;
-    await signUrls();
+    await Promise.all([signUrls(), loadRx(got.map(m => m.id))]);
     paint(!before);
+  }
+  async function loadRx(ids) {
+    if (!ids.length) return;
+    const { data } = await sb.from('message_reactions').select('message_id,user_id,emoji').in('message_id', ids);
+    ids.forEach(id => { C.rx[id] = []; });
+    (data || []).forEach(r => (C.rx[r.message_id] = C.rx[r.message_id] || []).push(r));
+  }
+  function rxPill(m) {
+    const L = (C.rx[m.id] || []); if (!L.length || m.deleted_for_all) return '';
+    const kinds = [...new Set(L.map(r => r.emoji))].slice(0, 3).join(''), mine = L.some(r => r.user_id === D.user.id);
+    return `<button class="rxp tap ${mine ? 'mine' : ''}" data-ca="rxWho" data-v="${m.id}" aria-label="See reactions">${kinds}${L.length > 1 ? `<b>${L.length}</b>` : ''}</button>`;
+  }
+  async function react(mid, emoji) {
+    $('#cact')?.remove();
+    const m = C.msgs.find(x => x.id === mid); if (!m || m.deleted_for_all) return;
+    const L = C.rx[mid] = C.rx[mid] || [], cur = L.find(r => r.user_id === D.user.id);
+    if (cur && cur.emoji === emoji) { C.rx[mid] = L.filter(r => r !== cur); paint(false); const { error } = await sb.from('message_reactions').delete().eq('message_id', mid).eq('user_id', D.user.id); if (error) toast(error.message, true); return; }
+    if (cur) cur.emoji = emoji; else L.push({ message_id: mid, user_id: D.user.id, emoji });
+    paint(false); play('heart');
+    const { error } = await sb.from('message_reactions').upsert({ message_id: mid, user_id: D.user.id, emoji }, { onConflict: 'message_id,user_id' });
+    if (error) toast(error.message, true);
+  }
+  function rxWho(mid) {
+    const L = C.rx[mid] || []; if (!L.length) return;
+    const el = document.createElement('div'); el.className = 'scrim'; el.id = 'cact';
+    el.innerHTML = `<div class="sheet" role="dialog" aria-modal="true"><div class="grab"></div><h2>Reactions</h2><div class="list rxl">${L.map(r => `<div class="qrow"><span class="rxe">${r.emoji}</span>${avU(r.user_id, 30)}<div class="tx"><b>${r.user_id === D.user.id ? 'You' : esc(uidName(r.user_id))}</b>${r.user_id === D.user.id ? '<span>Tap your reaction to remove it</span>' : ''}</div>${r.user_id === D.user.id ? `<button class="btn sm ghost tap" data-ca="rx" data-v="${r.emoji}" data-m="${mid}">Remove</button>` : ''}</div>`).join('')}</div><button class="btn wide ghost tap" data-ca="actx">Close</button></div>`;
+    el.addEventListener('click', e => { if (e.target === el) el.remove(); });
+    document.body.append(el);
   }
   async function signUrls() {
     const need = C.msgs.filter(m => m.media_path && !C.urls[m.media_path]).map(m => m.media_path);
@@ -176,7 +205,7 @@ export function createChat(ctx) {
       const head = group && !mine(m.sender) && (m.sender !== lastSender || t - lastT > 5 * 60e3);
       html += `<div class="cm ${mine(m.sender) ? 'me' : 'them'}${head ? ' head' : ''}" data-mid="${m.id}">
         ${group && !mine(m.sender) ? `<div class="cav">${head ? avU(m.sender, 30) : ''}</div>` : ''}
-        <div class="cbody">${head ? `<span class="cname">${esc(uidName(m.sender))}</span>` : ''}${bubble(m)}<span class="ctime">${fmtT(m.created_at)}</span></div></div>`;
+        <div class="cbody">${head ? `<span class="cname">${esc(uidName(m.sender))}</span>` : ''}${bubble(m)}${rxPill(m)}<span class="ctime">${fmtT(m.created_at)}</span></div></div>`;
       lastSender = m.sender; lastT = t;
     });
     if (C.sending) html += `<div class="cm me"><div class="cbody"><div class="bub sending">Sending ${C.sending > 1 ? C.sending + ' files' : '…'}</div></div></div>`;
@@ -192,6 +221,9 @@ export function createChat(ctx) {
     const stop = () => { if (t) clearTimeout(t); t = null; };
     el.addEventListener('touchstart', start, { passive: true }); el.addEventListener('touchend', stop); el.addEventListener('touchmove', stop, { passive: true });
     el.addEventListener('contextmenu', e => { e.preventDefault(); actions(+el.dataset.mid); });
+    let lastTap = 0;
+    el.addEventListener('touchend', e => { if (e.target.closest('button, a, video, [data-ca]')) return; const n = Date.now(); if (n - lastTap < 300) { lastTap = 0; react(+el.dataset.mid, '❤️'); } else lastTap = n; });
+    el.addEventListener('dblclick', e => { if (e.target.closest('button, a, video, [data-ca]')) return; e.preventDefault(); react(+el.dataset.mid, '❤️'); });
   }
   let readT = null;
   function markRead() {
@@ -274,7 +306,8 @@ export function createChat(ctx) {
     opts.push(['hide', 'Delete for me']);
     if (canDeleteAll(m)) opts.push(['all', 'Delete for everyone', true]);
     const L = document.createElement('div'); L.className = 'scrim'; L.id = 'cact';
-    L.innerHTML = `<div class="sheet" role="dialog" aria-modal="true"><div class="grab"></div>${opts.map(o => `<button class="btn wide ${o[2] ? 'danger' : 'ghost'} tap" data-ca="act" data-v="${o[0]}" data-m="${mid}">${o[1]}</button>`).join('')}<button class="btn wide ghost tap" data-ca="actx">Cancel</button></div>`;
+    const myRx = (C.rx[mid] || []).find(r => r.user_id === D.user.id)?.emoji;
+    L.innerHTML = `<div class="sheet" role="dialog" aria-modal="true"><div class="grab"></div>${m.deleted_for_all ? '' : `<div class="rxbar">${RX.map(x => `<button class="tap ${myRx === x ? 'on' : ''}" data-ca="rx" data-v="${x}" data-m="${mid}" aria-label="React ${x}">${x}</button>`).join('')}</div>`}${opts.map(o => `<button class="btn wide ${o[2] ? 'danger' : 'ghost'} tap" data-ca="act" data-v="${o[0]}" data-m="${mid}">${o[1]}</button>`).join('')}<button class="btn wide ghost tap" data-ca="actx">Cancel</button></div>`;
     L.addEventListener('click', e => { if (e.target === L) L.remove(); });
     document.body.append(L);
   }
@@ -373,6 +406,8 @@ export function createChat(ctx) {
     else if (a === 'more') { const first = C.msgs[0]; if (first) loadMsgs(first.created_at); }
     else if (a === 'view') viewer(+v);
     else if (a === 'act') doAction(v, +b.dataset.m);
+    else if (a === 'rx') react(+b.dataset.m, v);
+    else if (a === 'rxWho') rxWho(+v);
     else if (a === 'actx') $('#cact')?.remove();
     else if (a === 'newDm') newDm();
     else if (a === 'newx') $('#cnew')?.remove();
@@ -408,7 +443,14 @@ export function createChat(ctx) {
     listT = setTimeout(() => loadList().then(() => { if (U.tab === 'chat' && !C.open) ctx.render(false); }), 400);
   }
   function subscribe() {
-    sb.channel('chat').on('postgres_changes', { event: '*', schema: 'public', table: 'messages' }, onChange).subscribe();
+    sb.channel('chat').on('postgres_changes', { event: '*', schema: 'public', table: 'messages' }, onChange)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'message_reactions' }, p => {
+        const r = p.new && p.new.message_id ? p.new : p.old; if (!r || !r.message_id || !(r.message_id in C.rx)) return;
+        if (r.user_id === D.user.id) return; // own reactions are already shown
+        const L = (C.rx[r.message_id] || []).filter(x => x.user_id !== r.user_id);
+        if (p.eventType !== 'DELETE') L.push(p.new);
+        C.rx[r.message_id] = L; if (C.open) paint(false);
+      }).subscribe();
   }
 
   function setGroupPhoto(cid, url) {

@@ -109,6 +109,21 @@ Deno.serve(async req => {
     const users = ((await db.from('players').select('user_id').in('id', ids)).data || []).map(r => r.user_id).filter(u => u && u !== payload.by);
     return json({ sent: await pushTo(users, '🏆 That’s a wrap!', `${se.title || 'Open play'} awards are in. See who won tonight and grab your cards.`, 'wrap-' + se.id, '/?tab=awards', true, 'tab:awards', 'award') });
   }
+  if (payload.reaction_msg) {
+    const { data: m } = await db.from('messages').select('id,sender,conversation_id,kind,body,deleted_for_all').eq('id', payload.reaction_msg).maybeSingle();
+    if (!m || m.deleted_for_all || m.sender === payload.reactor) return json({ skipped: true });
+    if (!(await db.from('message_reactions').select('emoji').eq('message_id', m.id).eq('user_id', payload.reactor).maybeSingle()).data) return json({ skipped: true, reason: 'removed' });
+    const { data: rp } = await db.from('players').select('name').eq('user_id', payload.reactor).maybeSingle();
+    const what = m.kind === 'text' ? `“${(m.body || '').replace(/\s+/g, ' ').slice(0, 60)}${(m.body || '').length > 60 ? '…' : ''}”` : ({ sticker: 'your sticker', gif: 'your GIF', image: 'your photo', video: 'your video' } as Record<string, string>)[m.kind] || 'your message';
+    const { data: subs } = await db.from('push_subscriptions').select('*').eq('user_id', m.sender);
+    const k = await vapid(); webpush.setVapidDetails('mailto:insideoutpickleclub@gmail.com', k.pub, k.priv);
+    let sent = 0;
+    await Promise.all((subs || []).map(async s => {
+      try { await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, JSON.stringify({ title: `${rp?.name || 'Someone'} reacted ${payload.emoji}`, body: `to ${what}`, tag: 'react-' + m.id, url: `/?chat=${m.conversation_id}` }), { TTL: 60 * 60 * 6, urgency: 'normal' }); sent++; }
+      catch (e) { const code = (e as { statusCode?: number }).statusCode; if (code === 404 || code === 410) await db.from('push_subscriptions').delete().eq('endpoint', s.endpoint); }
+    }));
+    return json({ sent });
+  }
   if (payload.call_id) {
     const { data: c } = await db.from('calls').select('*').eq('id', payload.call_id).maybeSingle();
     if (!c) return json({ skipped: true });
