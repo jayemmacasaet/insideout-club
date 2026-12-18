@@ -8,6 +8,10 @@ export function createChat(ctx) {
   const GIPHY = import.meta.env.VITE_GIPHY_KEY || '';
   const C = { list: [], open: null, msgs: [], hides: new Set(), urls: {}, more: false, panel: null, sending: 0, ment: [], rx: {} };
   const RX = ['❤️', '😂', '😮', '😢', '😡', '👍'];
+  // chat themes: my bubbles + a background tint. null = follow the app's color
+  const THEMES = [[null, 'Default', 'var(--acc)'], ['club', 'Club', 'linear-gradient(135deg,#0b5a3a,#c8e62b)'], ['pink', 'Pink', 'linear-gradient(135deg,#e0306e,#ff8fb8)'], ['ocean', 'Ocean', 'linear-gradient(135deg,#1167b1,#5cc8ff)'], ['purple', 'Purple', 'linear-gradient(135deg,#5b33b0,#b89bff)'], ['sunset', 'Sunset', 'linear-gradient(135deg,#ff6a3d,#ffb347)'], ['mint', 'Mint', 'linear-gradient(135deg,#0f9b8e,#7ee8c6)'], ['berry', 'Berry', 'linear-gradient(135deg,#7b1fa2,#ff4f8b)'], ['black', 'Black', 'linear-gradient(135deg,#0d0d0d,#5a5a5a)']];
+  const themeName = t => (THEMES.find(x => x[0] === (t === 'default' ? null : t)) || THEMES[0])[1];
+  const canTheme = c => c.kind === 'dm' || D.admin;
   const uidName = uid => { const p = D.players.find(x => x.user_id === uid); return p ? p.name : 'Member'; };
   const uidPlayer = uid => D.players.find(x => x.user_id === uid);
   const avU = (uid, sz) => { const p = uidPlayer(uid); return p ? av(p.id, sz) : `<span class="av" style="width:${sz}px;height:${sz}px;background:#0b5136">?</span>`; };
@@ -18,6 +22,7 @@ export function createChat(ctx) {
   const preview = c => {
     if (!c.last_at) return c.kind === 'general' ? 'Say hi to the club 👋' : c.kind === 'admins' ? 'Admins only' : 'No messages yet';
     const who = c.last_sender === D.user.id ? 'You: ' : c.kind !== 'dm' ? uidName(c.last_sender).split(' ')[0] + ': ' : '';
+    if (c.last_kind === 'theme') return `🎨 ${c.last_sender === D.user.id ? 'You' : uidName(c.last_sender).split(' ')[0]} changed the theme`;
     if (c.last_kind === 'joined') return c.last_sender === D.user.id ? '🎉 You joined the club' : `🎉 ${uidName(c.last_sender).split(' ')[0]} just joined`;
     if (c.last_deleted) return who + 'Message deleted';
     return who + ({ sticker: 'Sticker', gif: 'GIF', image: '📷 Photo', video: '🎬 Video' }[c.last_kind] || (c.last_body || ''));
@@ -36,8 +41,10 @@ export function createChat(ctx) {
   }
 
   async function loadList() {
-    const { data, error } = await sb.rpc('chat_overview');
+    const [{ data, error }, th] = await Promise.all([sb.rpc('chat_overview'), sb.from('conversations').select('id,theme')]);
     if (!error) C.list = data || [];
+    const tm = Object.fromEntries((th.data || []).map(r => [r.id, r.theme]));
+    C.list.forEach(c => { c.theme = tm[c.id] || null; });
     badge();
   }
   function badge() {
@@ -68,7 +75,7 @@ export function createChat(ctx) {
     $('#chatv')?.remove();
     C.open = c; C.msgs = []; C.more = false; C.panel = null; C.ment = [];
     document.querySelectorAll('.chrow').forEach(r => r.classList.toggle('on', r.dataset.v === cid));
-    const wrap = document.createElement('div'); wrap.id = 'chatv'; wrap.className = 'chatv';
+    const wrap = document.createElement('div'); wrap.id = 'chatv'; wrap.className = 'chatv'; if (c.theme) wrap.dataset.ct = c.theme;
     wrap.innerHTML = `<div class="chd glass"><button class="tap chback" data-ca="close" aria-label="Back"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M15 5l-7 7 7 7"/></svg></button>
       ${c.kind === 'dm' ? avU(c.other, 36) : D.admin ? `<label class="gpic tap" id="gpic" aria-label="Change group photo">${groupIcon(c, 36)}<span class="gcam"><svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.2"/></svg></span><input type="file" accept="image/*" hidden id="gfile"></label>` : `<span id="gpic">${groupIcon(c, 36)}</span>`}
       <div class="tx"><b>${esc(title(c))}</b><span id="chsub">${subline(c)}</span></div><button class="tap chmore" data-ca="menu" aria-label="Chat options"><svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg></button></div>
@@ -201,6 +208,7 @@ export function createChat(ctx) {
     ms.forEach(m => {
       const d = dayLabel(m.created_at), t = +new Date(m.created_at);
       if (d !== lastDay) { html += `<div class="cday"><span>${d}</span></div>`; lastDay = d; lastSender = null; }
+      if (m.kind === 'theme') { html += `<div class="cjoin cthm" data-mid="${m.id}"><span>🎨 <b>${mine(m.sender) ? 'You' : esc(uidName(m.sender).split(' ')[0])}</b> changed the theme to <b>${esc(themeName(m.body))}</b></span></div>`; lastSender = null; return; }
       if (m.kind === 'joined') { html += `<div class="cjoin" data-mid="${m.id}">${avU(m.sender, 24)}<span>${mine(m.sender) ? '🎉 <b>You</b> joined Inside Out. Welcome!' : `🎉 <b>${esc(uidName(m.sender))}</b> just joined Inside Out. Say hi! 👋`}</span></div>`; lastSender = null; return; }
       const head = group && !mine(m.sender) && (m.sender !== lastSender || t - lastT > 5 * 60e3);
       html += `<div class="cm ${mine(m.sender) ? 'me' : 'them'}${head ? ' head' : ''}" data-mid="${m.id}">
@@ -337,7 +345,7 @@ export function createChat(ctx) {
   // ---------- chat options: mute, delete, clear ----------
   function menu() {
     const c = C.open; if (!c) return;
-    const opts = [['mute', c.muted ? 'Unmute notifications' : 'Mute notifications']];
+    const opts = [...(canTheme(c) ? [['theme', `Theme · ${themeName(c.theme)}`]] : []), ['mute', c.muted ? 'Unmute notifications' : 'Mute notifications']];
     if (c.kind === 'dm') opts.push(['delchat', 'Delete chat', true]);
     else if (D.owner) opts.push(['clear', 'Clear chat for everyone', true]);
     const L = document.createElement('div'); L.className = 'scrim'; L.id = 'cact';
@@ -347,8 +355,27 @@ export function createChat(ctx) {
     L.addEventListener('click', e => { if (e.target === L) L.remove(); });
     document.body.append(L);
   }
+  function themePicker() {
+    const c = C.open; if (!c) return;
+    const L = document.createElement('div'); L.className = 'scrim'; L.id = 'cact';
+    L.innerHTML = `<div class="sheet" role="dialog" aria-modal="true"><div class="grab"></div><h2>Chat <span class="ser">theme</span></h2><p>${c.kind === 'dm' ? 'You both see the new theme.' : 'Everyone in this chat sees the new theme.'}</p>
+      <div class="thgrid">${THEMES.map(([k, l, g]) => `<button class="thopt tap" aria-pressed="${(c.theme || null) === k}" data-ca="setTheme" data-v="${k || ''}"><span class="thsw" style="background:${g}"><i></i><i></i></span><span>${l}</span></button>`).join('')}</div>
+      <button class="btn wide ghost tap" data-ca="actx">Cancel</button></div>`;
+    L.addEventListener('click', e => { if (e.target === L) L.remove(); });
+    document.body.append(L);
+  }
+  async function setTheme(v) {
+    const c = C.open; if (!c) return; const t = v || null;
+    $('#cact')?.remove();
+    if ((c.theme || null) === t) return;
+    const { error } = await sb.rpc('set_chat_theme', { cid: c.id, t });
+    if (error) return toast(error.message, true);
+    c.theme = t; const w = $('#chatv'); if (w) { if (t) w.dataset.ct = t; else delete w.dataset.ct; }
+    play('tick'); toast(`Theme: ${themeName(t)}`, false); loadMsgs();
+  }
   async function chatOpt(v) {
     $('#cact')?.remove(); const c = C.open; if (!c) return;
+    if (v === 'theme') return themePicker();
     if (v === 'mute') {
       const { error } = c.muted ? await sb.from('chat_mutes').delete().eq('conversation_id', c.id).eq('user_id', D.user.id)
         : await sb.from('chat_mutes').insert({ conversation_id: c.id, user_id: D.user.id });
@@ -407,6 +434,7 @@ export function createChat(ctx) {
     else if (a === 'view') viewer(+v);
     else if (a === 'act') doAction(v, +b.dataset.m);
     else if (a === 'rx') react(+b.dataset.m, v);
+    else if (a === 'setTheme') setTheme(v);
     else if (a === 'rxWho') rxWho(+v);
     else if (a === 'actx') $('#cact')?.remove();
     else if (a === 'newDm') newDm();
@@ -429,7 +457,8 @@ export function createChat(ctx) {
   function onChange(payload) {
     if (payload.eventType === 'DELETE') { if (C.open) loadMsgs(); clearTimeout(listT); listT = setTimeout(() => loadList().then(() => { if (U.tab === 'chat' && !C.open) ctx.render(false); }), 400); return; }
     const m = payload.new; if (!m || !m.conversation_id) return;
-    if (payload.eventType === 'INSERT' && m.sender !== D.user.id && m.kind !== 'joined') {
+    if (payload.eventType === 'INSERT' && m.kind === 'theme' && C.open && C.open.id === m.conversation_id) { C.open.theme = m.body === 'default' ? null : m.body; const w = $('#chatv'); if (w) { if (C.open.theme) w.dataset.ct = C.open.theme; else delete w.dataset.ct; } }
+    if (payload.eventType === 'INSERT' && m.sender !== D.user.id && m.kind !== 'joined' && m.kind !== 'theme') {
       const l = C.list.find(x => x.id === m.conversation_id);
       if ((C.open && C.open.id === m.conversation_id) || !(l && l.muted) || m.mention_all || (m.mentions || []).includes(D.user.id)) { if (m.kind === 'sticker' && C.open && C.open.id === m.conversation_id) playSticker(m.body); else play('receive'); }
     }
