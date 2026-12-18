@@ -2448,7 +2448,7 @@ function loginScreen(msg) {
   $('#root').innerHTML = `<div class="login"><div class="box">
    <span class="mk m-badge bdg" role="img" aria-label="Inside Out badge"></span><span class="mk m-word wm" role="img" aria-label="Inside Out Pickle Club"></span>
    <h1 class="title" style="margin:0">Welcome to <span style="white-space:nowrap">the <span class="ser">club</span></span></h1>
-   <p>New or returning, sign in with your email to join open play, see the courts and follow the standings.</p>
+   <p>Sign in with your email to play, chat and keep up with the club.</p>
    <input id="email" type="email" inputmode="email" autocomplete="email" placeholder="you@email.com">
    <button class="btn tap" data-a="emailLink">Email me a sign-in code</button>
    <div id="codeBox" hidden style="width:100%;display:grid;gap:10px"><input id="code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="8" placeholder="6-digit code" style="text-align:center;font-size:22px;letter-spacing:.3em"><button class="btn tap" data-a="verifyCode">Sign in</button></div>
