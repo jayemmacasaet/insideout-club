@@ -250,7 +250,7 @@ function home() {
       : s.fee > 0 && D.me && D.club.pay_mode === 'paymongo' ? `<button class="paycta tap" data-a="pay"><span class="ic">${ic(I.qr)}</span><span class="tx"><b>Pay ${peso(s.fee)} to join</b><span>Scan with GCash, Maya or any bank app</span></span>${ic(I.arrow).replace('<svg', '<svg width="20" height="20"')}</button><p class="sub" style="text-align:center;margin:10px 0 0">Or pay at the desk and an admin will check you in.</p>`
       : `<div class="item glass"><div class="ic">${ic(I.cash)}</div><div class="tx"><b>${s.fee > 0 ? 'Pay ' + peso(s.fee) + ' at the desk to join' : 'Free to join'}</b><span>An admin will check you in.</span></div></div>`}`;
   } else {
-    hero = `<div class="empty glass">${ic(I.cal).replace('<svg', '<svg width="34" height="34"')}<h2 style="margin:8px 0 4px;color:var(--ink)">No open play scheduled</h2><p style="margin:0">Check back soon for the next session.</p></div>`;
+    hero = `<div class="empty glass">${ic(I.cal).replace('<svg', '<svg width="34" height="34"')}<h2 style="margin:8px 0 4px;color:var(--ink)">No open play or event scheduled</h2><p style="margin:0">Check back soon for the next one.</p></div>`;
   }
   const shownS = new Set([D.session?.id, ...(D.upcoming || []).map(x => x.id)]);
   const pend = D.admin ? (D.allClaims || []).filter(c => c.status === 'pending' && !shownS.has(c.session_id)) : [];
