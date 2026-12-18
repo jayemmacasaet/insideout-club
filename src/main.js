@@ -885,7 +885,7 @@ function ago(iso) {
   return fmtDate(iso, { month: 'short', day: 'numeric' }) + ' · ' + tm;
 }
 function annWho(a, sz) {
-  const p = byUser(a.created_by);
+  const p = a.as_club ? null : byUser(a.created_by);
   return p ? `${av(p.id, sz)}<div class="anw"><b>${esc(p.name)}</b><span>${ago(a.created_at)}${a.edited_at ? ' · Edited' : ''}</span></div>` : `<span class="anclub" style="width:${sz}px;height:${sz}px"><span class="mk m-badge" role="img" aria-label="Inside Out"></span></span><div class="anw"><b>Inside Out Pickle Club</b><span>${ago(a.created_at)}${a.edited_at ? ' · Edited' : ''}</span></div>`;
 }
 const HEART = '<svg viewBox="0 0 24 24" width="17" height="17" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 20.5s-7.5-4.6-9.3-9.2C1.4 7.9 3.6 4.5 7.2 4.5c2 0 3.6 1.1 4.8 2.7 1.2-1.6 2.8-2.7 4.8-2.7 3.6 0 5.8 3.4 4.5 6.8-1.8 4.6-9.3 9.2-9.3 9.2z"/></svg>';
@@ -1157,7 +1157,7 @@ function sheetHTML() {
     <input class="search" type="search" placeholder="Search by name or email" data-c="msearch" value="${esc(U.mq || '')}">
     <div class="list" id="mList">${memberRows()}</div>
     <button class="btn wide ghost tap" data-a="close">Done</button>`;
-  if (k === 'newAnn') { const x = U.sheet.id ? D.ann.find(z => z.id === U.sheet.id) : null; return `<h2>${x ? 'Edit update' : 'Post an update'}</h2><p>${x ? 'Changes show for everyone right away. Members aren’t notified again.' : 'Everyone sees it on Home.'}</p><div class="form"><label>Headline<input id="fT" type="text" maxlength="80" value="${esc(x?.title || '')}"></label><label>Details<textarea id="fB" class="dbox" rows="7" maxlength="3000" data-c="grow" placeholder="Write as much as you need. Line breaks and numbered lists show as typed.">${esc(x?.body || '')}</textarea><small class="ccount" id="fBc">${(x?.body || '').length} / 3000</small></label></div><p class="err" id="err"></p><button class="btn wide tap" data-a="saveAnn">${x ? 'Save changes' : 'Post'}</button><button class="btn wide ghost tap" data-a="close">Cancel</button>`; }
+  if (k === 'newAnn') { const x = U.sheet.id ? D.ann.find(z => z.id === U.sheet.id) : null; return `<h2>${x ? 'Edit update' : 'Post an update'}</h2><p>${x ? 'Changes show for everyone right away. Members aren’t notified again.' : 'Everyone sees it on Home.'}</p><div class="form"><div class="postas"><span>Post as</span><div class="chips">${[['club', 'Club'], ['me', D.me ? `You (${esc(D.me.name.split(' ')[0])})` : 'You']].map(([k, l]) => `<button aria-pressed="${(U.sheet.as || (x ? (x.as_club ? 'club' : 'me') : 'club')) === k}" data-a="annAs" data-v="${k}">${l}</button>`).join('')}</div></div><label>Headline<input id="fT" type="text" maxlength="80" value="${esc(U.sheet.t ?? x?.title ?? '')}"></label><label>Details<textarea id="fB" class="dbox" rows="7" maxlength="3000" data-c="grow" placeholder="Write as much as you need. Line breaks and numbered lists show as typed.">${esc(U.sheet.b ?? x?.body ?? '')}</textarea><small class="ccount" id="fBc">${(U.sheet.b ?? x?.body ?? '').length} / 3000</small></label></div><p class="err" id="err"></p><button class="btn wide tap" data-a="saveAnn">${x ? 'Save changes' : 'Post'}</button><button class="btn wide ghost tap" data-a="close">Cancel</button>`; }
   if (k === 'ev') return evHTML();
   if (k === 'evAdmin') return evAdminHTML();
   if (k === 'newEvent') return evFormHTML();
@@ -2010,6 +2010,7 @@ const act = {
   clvl: async v => { const [i, l] = [+v.split(':')[0], v.split(':').slice(1).join(':')];
     if (await mutate(s => { s.cl = s.cl || []; while (s.cl.length <= i) s.cl.push([]); const a = s.cl[i]; s.cl[i] = a.includes(l) ? a.filter(x => x !== l) : [...a, l]; const c = s.courts[i]; if (c && !c.t0) { s.q.unshift(...[...c.a, ...c.b].filter(Boolean).map(id => ({ id, tag: '', since: new Date().toISOString() }))); s.courts[i] = null; } fill(s, ratings()); })) update(false); },
   installApp: async () => { if (!INSTALL) return toast('Use your browser menu → Install app', false); INSTALL.prompt(); const r = await INSTALL.userChoice.catch(() => null); INSTALL = null; update(false); if (r && r.outcome === 'accepted') play('success'); },
+  annAs: v => { U.sheet.as = v; U.sheet.t = $('#fT')?.value; U.sheet.b = $('#fB')?.value; sheetRerender(); },
   awBack: () => { U.awSess = null; update(false); window.scrollTo(0, 0); },
   cDel: async v => {
     const i = +v, S = D.session.state, c = S.courts[i], n = c ? [...c.a, ...c.b].filter(Boolean).length : 0;
@@ -2099,7 +2100,7 @@ const act = {
       play('success'); confetti(); setTimeout(() => openSheet({ k: 'wrap' }), 450);
     } finally { b.classList.remove('loading'); }
   },
-  saveAnn: async () => { const t = $('#fT').value.trim(); if (!t) return err('Add a headline.'); const id = U.sheet?.id, row = { title: t, body: $('#fB').value.trim() || null };
+  saveAnn: async () => { const t = $('#fT').value.trim(); if (!t) return err('Add a headline.'); const id = U.sheet?.id, x0 = id ? D.ann.find(z => z.id === id) : null, row = { title: t, body: $('#fB').value.trim() || null, as_club: (U.sheet.as || (x0 ? (x0.as_club ? 'club' : 'me') : 'club')) === 'club' };
     const { error } = id ? await sb.from('announcements').update({ ...row, edited_at: new Date().toISOString() }).eq('id', id) : await sb.from('announcements').insert(row);
     if (!error && id) { await loadAll(); closeSheet(); return toast('Update saved', false); } if (error) return err(error.message); await loadAll(); closeSheet(); toast('Update posted'); },
   delAnn: async v => { if (!confirm('Delete this update?')) return; const { error } = await sb.from('announcements').delete().eq('id', +v); if (error) return toast(error.message); await loadAll(); update(false); },
