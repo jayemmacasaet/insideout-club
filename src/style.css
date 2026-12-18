@@ -1442,3 +1442,13 @@ button.slot{width:100%;text-align:left;border:0;font:inherit;color:inherit}
 .lreq.sent{box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--acc) 55%,transparent)}
 .lrnote{font-style:italic;opacity:.8;font-size:12.5px}
 .login .title{line-height:.98}
+/* share invite */
+.hshare{position:absolute;top:16px;right:16px;z-index:3;width:40px;height:40px;border-radius:50%;border:0;display:grid;place-items:center;background:rgba(255,255,255,.16);color:#fff;-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
+.hero:not(.photo) .hshare{background:var(--glass2);color:var(--ink)}
+.invprev{position:relative;aspect-ratio:4/5;border-radius:18px;overflow:hidden;background:var(--glass2);margin:6px 0 14px}
+.invprev img{width:100%;height:100%;object-fit:cover;display:block;opacity:0;transition:opacity .3s}
+.invprev.ready img{opacity:1}
+.invload{position:absolute;inset:0;display:grid;place-items:center;font-size:14px;opacity:.6}
+.invprev.ready .invload{display:none}
+#invActs{display:grid;gap:8px}
+.hero .hshare{position:absolute!important;top:14px;right:14px;bottom:auto;left:auto;margin:0}

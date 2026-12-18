@@ -231,9 +231,27 @@ function eventHero(e) {
   return `<section class="hero glass ${ph ? 'photo' : ''} evhero">${ph ? `<div class="hbg" style="background-image:url('${esc(ph)}')"></div>` : courtArt}<span class="hnext"><i class="stag ev">Event</i>${today ? 'Today' : 'Next · ' + fmtDate(pht(e.starts_on), { weekday: 'long', month: 'short', day: 'numeric' })}</span><h2>${esc(e.name)}</h2>
     <div class="hloc">${e.start_time ? `<span class="htime">${CLOCK}${evTime(e)}</span>` : ''}${e.location ? `<span class="loc">${PIN}${esc(e.location)}</span>` : ''}</div>
     <div class="meta">${e.fee ? `${peso(e.fee)} per ${e.fee_per === 'player' ? 'player' : 'pair'}` : 'Free'}${(e.divisions || []).length ? ` · ${e.divisions.map(d => esc(d.name)).join(', ')}` : ''}</div>
-    <button class="play tap" aria-label="See event" data-a="sheet" data-v="ev:${e.id}">${ic(I.arrow).replace('<svg', '<svg width="24" height="24"')}</button></section>${D.admin ? regPendBox(e.id) : ''}
+    <button class="hshare tap" data-a="invite" data-v="e:${e.id}" aria-label="Share invite image"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3M7 8l5-5 5 5"/><path d="M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></svg></button><button class="play tap" aria-label="See event" data-a="sheet" data-v="ev:${e.id}">${ic(I.arrow).replace('<svg', '<svg width="24" height="24"')}</button></section>${D.admin ? regPendBox(e.id) : ''}
     ${r ? `<div class="goal"><div class="ic">${ic(I.check).replace('<svg', '<svg width="22" height="22"')}</div><div style="flex:1"><b>${r.status === 'confirmed' ? 'You’re registered' : 'Registration pending'}</b><span>${r.status === 'confirmed' ? 'See you there!' : 'We’re checking your payment.'}</span></div></div>`
       : regOpen && D.me ? `<button class="paycta tap" data-a="sheet" data-v="ev:${e.id}"><span class="ic">${ic(I.trophy)}</span><span class="tx"><b>Register${e.fee ? ' · ' + peso(regAmount(e)) : ''}</b><span>Tap to see the details and sign up</span></span>${ic(I.arrow).replace('<svg', '<svg width="20" height="20"')}</button>` : ''}`;
+}
+function inviteData(v) {
+  const [k, id] = [v.slice(0, 1), v.slice(2)], url = location.origin;
+  if (k === 's') {
+    const s = D.session; if (!s || s.id !== id) return null;
+    const nc = s.state?.nc || 1;
+    return { kind: 'Open play', title: s.title, url, cta: 'Reserve your spot in the Inside Out app',
+      date: fmtDate(s.starts_at, { weekday: 'short', month: 'short', day: 'numeric' }),
+      time: fmtDate(s.starts_at, { hour: 'numeric', minute: '2-digit' }) + (s.ends_at ? ' – ' + fmtDate(s.ends_at, { hour: 'numeric', minute: '2-digit' }) : ''),
+      venue: s.venue || '', photo: locPhoto(s.venue) || D.club.court_photo,
+      stats: [[s.fee ? peso(s.fee) : 'Free', s.fee ? 'per player' : 'entry'], [String(s.cap), 'spots'], [String(nc), nc === 1 ? 'court' : 'courts']] };
+  }
+  const e = (D.events || []).find(x => String(x.id) === id); if (!e) return null;
+  const dv = (e.divisions || []).length;
+  return { kind: 'Event', title: e.name, url, cta: e.reg_type !== 'none' ? 'Register in the Inside Out app' : 'Details in the Inside Out app',
+    date: fmtDate(pht(e.starts_on), { weekday: 'short', month: 'short', day: 'numeric' }), time: evTime(e), venue: e.location || '',
+    photo: locPhoto(e.location) || D.club.court_photo,
+    stats: [[e.fee ? peso(e.fee) : 'Free', e.fee ? 'per ' + (e.fee_per === 'player' ? 'player' : 'pair') : 'entry'], dv ? [String(dv), dv === 1 ? 'division' : 'divisions'] : null] };
 }
 function home() {
   const s = D.session, me = myPos(), hev = heroEvent();
@@ -243,7 +261,7 @@ function home() {
     const S = s.state, n = S.checked.length;
     const ph = locPhoto(s.venue) || D.club.court_photo;
     hero = `<section class="hero glass ${ph ? 'photo' : ''}">${ph ? `<div class="hbg" style="background-image:url('${esc(ph)}')"></div>` : courtArt}${isToday(s.starts_at) ? '<span class="mk m-ton script" role="img" aria-label="Tonight"></span>' : `<span class="hnext">Next · ${fmtDate(s.starts_at, { weekday: 'long', month: 'short', day: 'numeric' })}</span>`}<h2>${esc(s.title)}</h2><div class="hloc"><span class="htime"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>${fmtDate(s.starts_at, { hour: 'numeric', minute: '2-digit' })}${s.ends_at ? ' – ' + fmtDate(s.ends_at, { hour: 'numeric', minute: '2-digit' }) : ''}</span>${s.venue ? locLink(s.venue) : ''}</div><div class="meta">${S.nc} court${S.nc === 1 ? '' : 's'} · ${MODES[S.mode][0]} games</div>
-    <button class="play tap" aria-label="See courts" data-a="tab" data-v="courts">${ic(I.arrow).replace('<svg', '<svg width="24" height="24"')}</button></section>${pendBox(claimsFor(s.id), true)}
+    <button class="hshare tap" data-a="invite" data-v="s:${s.id}" aria-label="Share invite image"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3M7 8l5-5 5 5"/><path d="M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></svg></button><button class="play tap" aria-label="See courts" data-a="tab" data-v="courts">${ic(I.arrow).replace('<svg', '<svg width="24" height="24"')}</button></section>${pendBox(claimsFor(s.id), true)}
     <div class="grid2">
      <div class="tile glass tap" data-a="sheet" data-v="roster:${s.id}" role="button" aria-label="See who joined"><div class="lab">${ic(I.users)}Slots filled<span class="see">See all ›</span></div><b>${cnt(n)}<small> / ${s.cap}</small></b><div class="pbar"><i style="width:${Math.min(100, n / s.cap * 100)}%"></i></div></div>
      <div class="tile glass"><div class="lab">${ic(I.cash)}Fee</div><b>₱${cnt(s.fee)}</b><span class="s">per player</span></div>
@@ -1169,6 +1187,9 @@ function sheetHTML() {
     <div class="list">${LEVELS.filter(l => l[1] !== cur).map(l => `<button class="qrow glass tap ${sel === l[0] ? 'sel' : ''}" data-a="lrPick" data-v="${l[0]}"><div class="tx"><b>${l[1]}</b><span>${esc(l[2])}</span></div>${sel === l[0] ? '<span class="pill ok">✓</span>' : ''}</button>`).join('')}</div>
     <div class="form" style="margin-top:12px"><label>Reason <small style="font-weight:500;opacity:.6">(optional)</small><input id="lrNote" type="text" maxlength="200" placeholder="e.g. I’ve played for 2 years at another club" value="${esc(U.sheet.note || '')}"></label></div>
     <p class="err" id="err"></p><button class="btn wide tap" data-a="lrSend" ${sel ? '' : 'disabled style="opacity:.5"'}>Send request</button><button class="btn wide ghost tap" data-a="close">Cancel</button>`; }
+  if (k === 'invite') return `<h2>Share <span class="ser">invite</span></h2><p>A 4:5 image you can post or send in Messenger. The link to the app is on it.</p>
+    <div class="invprev"><img id="invImg" alt="Invite image preview"><span class="invload">Making your invite…</span></div>
+    <div id="invActs" hidden><button class="btn wide tap" data-a="invShare">Share</button><button class="btn wide ghost tap" data-a="invSave">Save image</button></div>`;
   if (k === 'plvl') { const x = P(U.sheet.id), st = ratings(), s0 = st[x.id] || { g: 0, r: +(x.rating0 ?? 3.2) }, cur = x.rating0 == null && x.user_id && !s0.g ? null : lvlOf(s0.r);
     return `<h2>${esc(x.name.split(' ')[0])}’s <span class="ser">level</span></h2><p>${cur ? `${cur} · rating ${(+s0.r).toFixed(2)} · ${s0.g} game${s0.g === 1 ? '' : 's'}.` : 'No level picked yet.'} ${s0.g ? 'Their rating restarts at the level you pick, then keeps adjusting after every game. Past games and standings don’t change.' : 'They haven’t played yet, so this just sets their starting level.'}</p>
     <div class="list">${LEVELS.map(l => `<button class="qrow glass tap ${cur === l[1] ? 'sel' : ''}" data-a="plvlPick" data-v="${l[0]}"><div class="tx"><b>${l[1]} <small style="opacity:.6;font-weight:600">${l[3].toFixed(1)}</small></b><span>${esc(l[2])}</span></div>${cur === l[1] ? '<span class="pill ok">Current</span>' : ''}</button>`).join('')}</div>
@@ -2233,6 +2254,28 @@ const act = {
   storyX: () => { $('#story').innerHTML = ''; },
   storyClose: (v, b, e) => { if (e.target === b) $('#story').innerHTML = ''; },
   share: (v, b) => saveCard(b),
+  invite: async v => {
+    const d = inviteData(v); if (!d) return toast('Couldn’t find that open play', true);
+    U.inv = null; openSheet({ k: 'invite' });
+    try {
+      const { makeInvite } = await import('./invite.js'), blob = await makeInvite(d);
+      const slug = String(d.title).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+      U.inv = { blob, file: new File([blob], `insideout-${slug || 'invite'}.png`, { type: 'image/png' }), text: `${d.title} · ${d.date} · ${d.url}` };
+      const im = $('#invImg'); if (im) { im.src = URL.createObjectURL(blob); im.closest('.invprev')?.classList.add('ready'); }
+      $('#invActs')?.removeAttribute('hidden');
+    } catch (e) { console.error(e); toast('Couldn’t make the image. Try again.', true); }
+  },
+  invShare: async () => {
+    const x = U.inv; if (!x) return;
+    if (navigator.canShare && navigator.canShare({ files: [x.file] })) { try { await navigator.share({ files: [x.file], text: x.text }); } catch (e) {} return; }
+    act.invSave();
+  },
+  invSave: () => {
+    const x = U.inv; if (!x) return;
+    if (IOS && navigator.canShare && navigator.canShare({ files: [x.file] })) { navigator.share({ files: [x.file] }).then(() => toast('Tap “Save Image” to add it to Photos', false)).catch(() => {}); return; }
+    const u = URL.createObjectURL(x.blob), l = document.createElement('a'); l.href = u; l.download = x.file.name; document.body.append(l); l.click(); l.remove();
+    setTimeout(() => URL.revokeObjectURL(u), 4000); toast('Image saved to your downloads', false);
+  },
   // login
   google: async () => { const { error } = await sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: location.origin } }); if (error) toast(error.message); },
   emailLink: async (v, b) => {
