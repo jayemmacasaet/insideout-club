@@ -260,20 +260,10 @@ function home() {
     <div class="cbtns"><button class="btn sm tap" data-a="claimOk" data-v="${c.id}">Confirm</button><button class="btn sm ghost tap" data-a="sheet" data-v="reject:${c.id}">Reject</button></div></div>`).join('')}</div>` : '';
   return `<h1 class="title"${live() ? ' style="margin-bottom:16px"' : ''}>Let’s <span class="ser">Play</span></h1>
   ${live() ? '' : '<p class="sub">Inside Out Pickle Club</p>'}
-  ${WIDE.matches ? homeWide(hero, approvals) : `<div class="cols"><div class="c1">${hero}
-  ${D.admin ? `<div class="createrow"><button class="btn create tap" data-a="sheet" data-v="create"><span class="plus">+</span>Create</button>${live() && !heroEvent() ? `<button class="btn ghost tap" data-a="sheet" data-v="newSession:${s.id}">Edit open play</button>` : ''}</div>` : ''}
-  ${(() => { const h = annHot(); return h.length ? `<div class="list hot">${h.map(annCard).join('')}</div>` : ''; })()}
-  ${scheduleHTML()}
-  ${preorderCards()}
-  ${approvals}
-  </div><div class="c2">${(() => { const h = annHot(), r = D.ann.filter(a => !h.includes(a)), sh = U.more.ann ? r : r.slice(0, 3);
-    if (!r.length && !(D.admin && !D.ann.length)) return '';
-    return `<div class="shead"><h2>Updates</h2>${D.ann.length ? `<span>${D.ann.length} posted</span>` : ''}</div>
-  <div class="list">${r.length ? sh.map(annCard).join('') : '<p class="sub">No updates yet. Post one from Create when there’s news.</p>'}</div>${moreBtn('ann', r.length, 3)}`; })()}
-  </div></div>`}`;
+  ${homeWide(hero, approvals, WIDE.matches)}`;
 }
 // Tablet and computer: open play + schedule on the left, updates + pre-orders on the right
-function homeWide(hero, approvals) {
+function homeWide(hero, approvals, wide) {
   const s = D.session, h = annHot(), r = D.ann.filter(a => !h.includes(a)), sh = U.more.ann ? r : r.slice(0, 3);
   const updates = D.ann.length || D.admin ? `<div class="shead first"><h2>Updates</h2>${D.ann.length ? `<span>${D.ann.length} posted</span>` : ''}</div>
     ${h.length ? `<div class="list hot">${h.map(annCard).join('')}</div>` : ''}
@@ -282,6 +272,7 @@ function homeWide(hero, approvals) {
   const left = `${hero}
     ${D.admin ? `<div class="createrow">${'<button class="btn create tap" data-a="sheet" data-v="create"><span class="plus">+</span>Create</button>'}${live() && !heroEvent() ? `<button class="btn ghost tap" data-a="sheet" data-v="newSession:${s.id}">Edit open play</button>` : ''}</div>` : ''}
     ${scheduleHTML()}${approvals}`;
+  if (!wide) return `<div class="homephone">${left}${right}</div>`; // phone: card, schedule, updates, pre-orders
   return right.trim() ? `<div class="cols homew"><div class="c1">${left}</div><div class="c2">${right}</div></div>` : `<div class="homeone">${left}</div>`;
 }
 
