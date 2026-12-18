@@ -1376,5 +1376,5 @@ button.slot{width:100%;text-align:left;border:0;font:inherit;color:inherit}
 :root[data-mode=light] .clvh,:root[data-mode=light] .clvtag{color:color-mix(in srgb,var(--acc) 55%,#1a2a00)}
 .clvtag{display:block;font-size:10.5px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--acc);margin:-4px 0 8px}
 .gchips{flex:none}.gchips button{padding:7px 10px;font-size:12px}
-#fB{min-height:150px;resize:vertical}
+.dbox{min-height:150px;resize:vertical}
 .ccount{display:block;text-align:right;font-size:11.5px;color:var(--mute);margin-top:4px;font-weight:600}

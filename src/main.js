@@ -757,7 +757,7 @@ function poNewHTML() {
   ${(() => { const k = o.kind !== undefined ? o.kind : (x0?.kind || ''), isO = k && !PO_KINDS.includes(k), sel = isO || o.kindO ? 'Other' : k;
     return `<div class="fld">Type<div class="chips kinds">${[...PO_KINDS, 'Other'].map(t => `<button aria-pressed="${sel === t}" data-a="poKind" data-v="${t}">${t}</button>`).join('')}</div>
     ${sel === 'Other' ? `<input id="pKo" maxlength="30" placeholder="e.g. Cap, towel, hoodie" value="${esc(dr?.kindOther ?? (isO ? k : ''))}" style="margin-top:8px">` : ''}</div>`; })()}
-  <label class="fld">Details (optional)<textarea id="pD" maxlength="600" rows="3" placeholder="Fabric, release date, pickup info…">${esc(x?.description || '')}</textarea></label>
+  <label class="fld">Details (optional)<textarea id="pD" class="dbox" maxlength="3000" rows="7" data-c="grow" placeholder="Fabric, release date, pickup info…">${esc(x?.description || '')}</textarea><small class="ccount" id="pDc">${(x?.description || '').length} / 3000</small></label>
   <div class="row2"><label class="fld">Price (₱)<input id="pP" type="number" min="1" value="${x?.price || ''}"></label><label class="fld">Orders close<input id="pC" type="date" value="${dv}"></label></div>
   <label class="fld">Cuts<input id="pCuts" value="${esc((x?.cuts || ["Men's", "Women's"]).map(t => t.trim()).join(', '))}"></label>
   <label class="fld">Sizes<input id="pSz" value="${esc((x?.sizes || ['XS', 'S', 'M', 'L', 'XL', '2XL', '3XL']).map(t => t.trim()).join(', '))}"></label>
@@ -856,7 +856,7 @@ function evFormHTML() {
   return `<h2>${e ? 'Edit event' : 'Add an event'}</h2><p>Shows in the Schedule on Home.</p><div class="form">
   <label>Name<input id="fN" type="text" maxlength="60" value="${esc(f.name)}"></label>
   <div class="fld" style="margin-top:0">Location (optional)<div id="locPick">${locPickHTML()}</div></div>
-  <label>Details (optional)<textarea id="fI" maxlength="600" rows="3">${esc(f.info)}</textarea></label>
+  <label>Details (optional)<textarea id="fI" class="dbox" maxlength="3000" rows="7" data-c="grow" placeholder="Format, schedule, prizes, what to bring…">${esc(f.info)}</textarea><small class="ccount" id="fIc">${(f.info || '').length} / 3000</small></label>
   <div class="row2"><label>Date<input id="fD" type="date" value="${f.date}"></label><label>Fee (₱)<input id="fF" type="number" min="0" value="${esc(f.fee)}"></label></div>
   <div class="row2"><label>Starts<input id="fT0" type="time" value="${f.t0 || ''}"></label><label>Ends (optional)<input id="fT1" type="time" value="${f.t1 || ''}"></label></div>
   <div class="fld">Registration<div class="chips kinds full">${[['none', 'None'], ['solo', 'Solo'], ['pairs', 'Pairs']].map(([k, l]) => `<button aria-pressed="${f.reg === k}" data-a="evReg" data-v="${k}">${l}</button>`).join('')}</div>
@@ -1156,7 +1156,7 @@ function sheetHTML() {
     <input class="search" type="search" placeholder="Search by name or email" data-c="msearch" value="${esc(U.mq || '')}">
     <div class="list" id="mList">${memberRows()}</div>
     <button class="btn wide ghost tap" data-a="close">Done</button>`;
-  if (k === 'newAnn') return `<h2>Post an update</h2><p>Everyone sees it on Home.</p><div class="form"><label>Headline<input id="fT" type="text" maxlength="80"></label><label>Details<textarea id="fB" rows="7" maxlength="3000" data-c="annBody" placeholder="Write as much as you need. Line breaks and numbered lists show as typed."></textarea><small class="ccount" id="fBc">0 / 3000</small></label></div><p class="err" id="err"></p><button class="btn wide tap" data-a="saveAnn">Post</button><button class="btn wide ghost tap" data-a="close">Cancel</button>`;
+  if (k === 'newAnn') return `<h2>Post an update</h2><p>Everyone sees it on Home.</p><div class="form"><label>Headline<input id="fT" type="text" maxlength="80"></label><label>Details<textarea id="fB" class="dbox" rows="7" maxlength="3000" data-c="grow" placeholder="Write as much as you need. Line breaks and numbered lists show as typed."></textarea><small class="ccount" id="fBc">0 / 3000</small></label></div><p class="err" id="err"></p><button class="btn wide tap" data-a="saveAnn">Post</button><button class="btn wide ghost tap" data-a="close">Cancel</button>`;
   if (k === 'ev') return evHTML();
   if (k === 'evAdmin') return evAdminHTML();
   if (k === 'newEvent') return evFormHTML();
@@ -2215,7 +2215,7 @@ document.addEventListener('click', async e => {
   U.busy = true; try { await fn(b.dataset.v, b, e); } catch (x) { console.error(x); toast('Something went wrong'); } finally { U.busy = false; clearTimeout(spin); if (b.classList.contains('auto')) b.classList.remove('loading', 'auto'); }
 });
 document.addEventListener('input', e => {
-  if (e.target.dataset.c === 'annBody') { const t = e.target; t.style.height = 'auto'; t.style.height = Math.min(t.scrollHeight + 2, innerHeight * .5) + 'px'; const c = $('#fBc'); if (c) c.textContent = `${t.value.length} / 3000`; }
+  if (e.target.dataset.c === 'grow') { const t = e.target; t.style.height = 'auto'; t.style.height = Math.min(t.scrollHeight + 2, innerHeight * .5) + 'px'; const c = document.getElementById(t.id + 'c'); if (c) c.textContent = `${t.value.length} / ${t.maxLength}`; }
   if (e.target.dataset.c === 'acGq') { U.sheet.gq = e.target.value; clearTimeout(U.gqT); U.gqT = setTimeout(() => acGifs(U.sheet.gq.trim()), 350); return; }
   if (e.target.dataset.c === 'lockQ') { U.sheet.q = e.target.value; const v = e.target.value; sheetRerender(); const i = $('[data-c=lockQ]'); if (i) { i.focus(); i.setSelectionRange(v.length, v.length); } return; }
   if (e.target.dataset.c === 'nslotQ') { U.sheet.q = e.target.value; const v = e.target.value; sheetRerender(); const i = $('[data-c=nslotQ]'); if (i) { i.focus(); i.setSelectionRange(v.length, v.length); } return; }
