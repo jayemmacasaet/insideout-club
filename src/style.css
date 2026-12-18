@@ -1261,4 +1261,4 @@ img.acmedia{object-fit:cover}
 .tnm .nmb{font:inherit;font-size:17px;font-weight:700;color:var(--ink);background:none;border:0;padding:0;white-space:nowrap}
 .tnm .nmb.me{color:var(--acc)}
 :root[data-mode=light] .tnm .nmb.me{color:color-mix(in srgb,var(--acc) 55%,#1a2a00)}
-.ctc .twin{margin-top:auto;width:100%;justify-content:center}
+.ctc .twin{margin-top:auto;width:auto;min-width:62%;padding:8px 16px;justify-content:center}
