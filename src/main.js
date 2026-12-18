@@ -7,7 +7,7 @@ setAssetBase('/');
 import { play, sfxOn, setSfx, playSticker } from './sfx.js';
 import { STICKERS, STICKER_IDS } from './stickers.js';
 import { registerSW, syncPush, enablePush, disablePush, pushState, pushIsOn } from './push.js';
-import { MODES, LEVELS, lvlOf, replay, fill, validScore, afterGame, sessionAwards, planNext, history, repeatNote } from './logic.js';
+import { MODES, LEVELS, lvlOf, replay, fill, validScore, afterGame, sessionAwards, planNext, reshuffleNext, history, repeatNote } from './logic.js';
 
 const SB_URL = import.meta.env.VITE_SUPABASE_URL, SB_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY;
 const sb = SB_URL && SB_KEY ? createClient(SB_URL, SB_KEY) : null;
@@ -268,9 +268,13 @@ function courts() {
     ${rdy && full ? (A ? `<button class="btn wide tap startg" data-a="cStart" data-v="${i}">${PLAY} Start game</button><p class="rdyh">Timer starts when you tap Start. Use the pencil to swap players first.</p>` : `<div class="rnote rdyn"><b>▶</b>Head to the court. The game starts soon.</div>`) : ''}
     ${!full ? `<div class="rnote"><b>!</b>${A ? 'An open spot needs a player. Tap the pencil to add one.' : 'Waiting for one more player.'}</div>` : ''}`}</article>`;
   };
-  const nextCard = (m, i) => `<article class="court glass cc nextc"><div class="hd"><h3>Up next ${i + 1}</h3>
-      ${A ? `<button class="cx tap" data-a="callNext" data-v="${i}" aria-label="Tell these players to get ready">${BELL}</button><button class="cx tap" data-a="rebuild" data-v="${i}" aria-label="Rebuild this match">${REB}</button>` : ''}</div>
-    ${board(m, 'n' + i)}${note(m)}</article>`;
+  const nslot = (i, t, pos, id) => `<button class="slot tap" data-a="sheet" data-v="nslot:${i}:${t}:${pos}">${av(id, 30)}<span class="sltx"><b>${esc(P(id).name)}</b><small>${lv(id)} · ${rt(id).toFixed(1)}</small></span><span class="swp">Swap</span></button>`;
+  const nextCard = (m, i) => { const ed = A && U.nedit === i;
+    return `<article class="court glass cc nextc ${ed ? 'editing' : ''}"><div class="hd"><h3>Up next ${i + 1}</h3>
+      ${A ? `${ed ? '' : `<button class="cx tap" data-a="callNext" data-v="${i}" aria-label="Tell these players to get ready">${BELL}</button>`}<button class="cx tap ${ed ? 'on' : ''}" data-a="nEdit" data-v="${i}" aria-label="${ed ? 'Done editing' : 'Edit this match'}">${ed ? '✓' : PEN}</button>${ed ? '' : `<button class="cx tap" data-a="rebuild" data-v="${i}" aria-label="Reshuffle this match">${REB}</button>`}` : ''}</div>
+    ${ed ? `<div class="slots"><div class="sl t1"><span class="tl">Team 1</span>${m.a.map((id, p) => nslot(i, 'a', p, id)).join('')}</div><div class="sl t2"><span class="tl">Team 2</span>${m.b.map((id, p) => nslot(i, 'b', p, id)).join('')}</div></div>
+      <div class="edbar"><button class="btn sm ghost tap" data-a="nSwapTeams" data-v="${i}">Switch partners</button><button class="btn sm ghost tap" data-a="rebuild" data-v="${i}">${REB} Reshuffle</button></div><button class="btn wide tap" data-a="nEdit" data-v="${i}" style="margin-top:10px">Done</button>`
+      : `${board(m, 'n' + i)}${note(m)}`}</article>`; };
   // ---- where am I ----
   const me = D.me?.id, avgLen = (() => { const L = G.filter(g => g.started_at).map(g => Date.parse(g.created_at) - Date.parse(g.started_at)).filter(x => x > 60e3 && x < 3600e3); return L.length ? L.reduce((a, b) => a + b, 0) / L.length : 12 * 60e3; })();
   const where = (() => {
@@ -299,7 +303,7 @@ function courts() {
   <div class="shead"><h2>Courts</h2>${A && S.nc < 6 ? `<button class="btn sm ghost tap" data-a="nc" data-v="1">+ Add court</button>` : `<span>${S.nc} in use</span>`}</div>
   <div class="courts">${S.courts.map(courtCard).join('')}</div>
   ${A ? (() => { const r = S.courts.filter(c => c && !c.t0 && [...c.a, ...c.b].every(Boolean)).length; return r > 1 ? `<button class="btn wide tap startg" data-a="cStartAll" style="margin-top:12px">${PLAY} Start all ${r} ready courts</button>` : ''; })() : ''}
-  ${next.length || A ? `<div class="shead"><h2>Up next</h2>${A ? `<button class="btn sm ghost tap" data-a="rebuild" data-v="all">${REB} Refresh</button>` : `<span>Next on court</span>`}</div>
+  ${next.length || A ? `<div class="shead"><h2>Up next</h2>${A ? `<button class="btn sm ghost tap" data-a="rebuild" data-v="all">${REB} Reshuffle</button>` : `<span>Next on court</span>`}</div>
   <div class="courts">${next.length ? next.map(nextCard).join('') : '<p class="sub">Needs 4 more players waiting.</p>'}</div>` : ''}
   ${waitHTML}${queueHTML}`;
   const demo = D.players.filter(p => p.demo && !S.checked.includes(p.id));
@@ -1031,6 +1035,16 @@ function sheetHTML() {
   if (k === 'newEvent') return evFormHTML();
   if (k === 'locs') return locsHTML();
   if (k === 'cslot') return cslotHTML();
+  if (k === 'nslot') {
+    const S = D.session.state, { ni, t, pos } = U.sheet, m = (S.next || [])[ni]; if (!m) return '<h2>This match changed</h2><button class="btn wide ghost tap" data-a="close">Close</button>';
+    const st = ratings(), r = id => st[id]?.r ?? +(P(id).rating0 ?? 3.2), cur = m[t][pos], inM = new Set([...m.a, ...m.b]);
+    const where = id => { const k = (S.next || []).findIndex((o, j) => j !== ni && [...o.a, ...o.b].includes(id)); return k >= 0 ? ` · in Up next ${k + 1} (they’ll trade places)` : ''; };
+    const q = (U.sheet.q || '').toLowerCase(), L = S.q.filter(e => !inM.has(e.id) && P(e.id).name.toLowerCase().includes(q));
+    return `<h2>Swap ${esc(P(cur).name.split(' ')[0])}</h2><p>Up next ${ni + 1} · Team ${t === 'a' ? 1 : 2}. Pick who plays instead. ${esc(P(cur).name.split(' ')[0])} stays in the queue.</p>
+    <input class="search" type="search" placeholder="Search the queue" data-c="nslotQ" value="${esc(U.sheet.q || '')}" style="margin-top:6px">
+    <div class="list swapl">${L.length ? L.map(e => `<button class="qrow glass tap" data-a="nPick" data-v="${e.id}">${av(e.id, 30)}<div class="tx"><b>${esc(P(e.id).name)}</b><span>${lvlOf(r(e.id))} · ${r(e.id).toFixed(1)}${where(e.id)}</span></div></button>`).join('') : '<p class="sub">No one else is waiting.</p>'}</div>
+    <button class="btn ghost wide tap" data-a="close" style="margin-top:12px">Cancel</button>`;
+  }
   if (k === 'inbox') return inboxHTML();
   if (k === 'ann') return annHTML();
   if (k === 'locEdit') return locEditHTML();
@@ -1486,6 +1500,7 @@ const act = {
     if (v.startsWith('evEdit:')) return openSheet({ k: 'newEvent', id: +v.slice(7) });
     if (v === 'newEvent') return openSheet({ k: 'newEvent' });
     if (v.startsWith('cslot:')) { const [, ci, t, pos] = v.split(':'); return openSheet({ k: 'cslot', ci: +ci, t, pos: +pos }); }
+    if (v.startsWith('nslot:')) { const [, ni, t, pos] = v.split(':'); return openSheet({ k: 'nslot', ni: +ni, t, pos: +pos }); }
     if (v.startsWith('ann:')) { openSheet({ k: 'ann', id: +v.slice(4), seen: (D.acom || []).filter(c => c.ann_id === +v.slice(4) && c.user_id !== D.user.id).length }); const l = $('.sheet'); if (l) l.scrollTop = 0; return; }
     if (v.startsWith('locEdit:')) return openSheet({ k: 'locEdit', id: v === 'locEdit:new' ? null : +v.slice(8) });
     if (v.startsWith('roster:')) { U.rq = ''; return openSheet({ k: 'roster', sid: v.slice(7) }); }
@@ -1578,7 +1593,21 @@ const act = {
     const ci = +v; if (!confirm(`Cancel the game on ${CN(ci)}? The 4 players go back to the front of the queue.`)) return;
     if (await mutate(s => { const c = s.courts[ci]; if (!c) return; s.q.unshift(...[...c.a, ...c.b].filter(Boolean).map(id => ({ id, tag: '', since: new Date().toISOString() }))); s.courts[ci] = null; fill(s, ratings()); })) { toast('Game cancelled', false); update(false); }
   },
-  rebuild: async v => { if (await mutate(s => { s.next = s.next || []; planNext(s, ratings(), v === 'all' ? 'all' : +v); })) { toast(v === 'all' ? 'Up next refreshed' : 'Match rebuilt', false); update(false); } },
+  rebuild: async v => { if (await mutate(s => { s.next = s.next || []; reshuffleNext(s, ratings(), v === 'all' ? 'all' : +v); })) { play('tick'); toast(v === 'all' ? 'Up next reshuffled' : 'New matchup', false); update(false); } },
+  nEdit: v => { U.nedit = U.nedit === +v ? null : +v; update(false); },
+  nPick: async v => {
+    const { ni, t, pos } = U.sheet;
+    const ok = await mutate(s => {
+      const m = (s.next || [])[ni]; if (!m) return; const old = m[t][pos]; if (!old || old === v) return;
+      // if the new player is in another Up next match, trade places with them
+      (s.next || []).forEach((o, k) => { if (k !== ni) ['a', 'b'].forEach(tt => { const j = o[tt].indexOf(v); if (j >= 0) { const arr = o[tt].slice(); arr[j] = old; s.next[k] = { ...o, [tt]: arr }; } }); });
+      const arr = m[t].slice(); arr[pos] = v; s.next[ni] = { ...m, [t]: arr };
+    });
+    if (ok) { closeSheet(); toast(`${P(v).name} is in Up next ${ni + 1}`, false); update(false); }
+  },
+  nSwapTeams: async v => {
+    const i = +v; if (await mutate(s => { const m = (s.next || [])[i]; if (!m) return; s.next[i] = { a: [m.a[0], m.b[0]], b: [m.a[1], m.b[1]] }; })) { toast('Partners switched', false); update(false); }
+  },
   logAll: () => { U.logAll = !U.logAll; update(false); },
   swapIn: async v => {
     const { where, id } = U.sheet, onCourt = where[0] === 'c', i = +where.slice(1), nowS = new Date().toISOString();
@@ -1991,6 +2020,7 @@ document.addEventListener('click', async e => {
 });
 document.addEventListener('input', e => {
   if (e.target.dataset.c === 'acGq') { U.sheet.gq = e.target.value; clearTimeout(U.gqT); U.gqT = setTimeout(() => acGifs(U.sheet.gq.trim()), 350); return; }
+  if (e.target.dataset.c === 'nslotQ') { U.sheet.q = e.target.value; const v = e.target.value; sheetRerender(); const i = $('[data-c=nslotQ]'); if (i) { i.focus(); i.setSelectionRange(v.length, v.length); } return; }
   if (e.target.dataset.c === 'cslotQ') { U.sheet.q = e.target.value; const v = e.target.value; sheetRerender(); const i = $('[data-c=cslotQ]'); if (i) { i.focus(); i.setSelectionRange(v.length, v.length); } return; }
   if (e.target.dataset.c === 'msearch') { U.mq = e.target.value; const l = $('#mList'); if (l) l.innerHTML = memberRows(); }
   if (e.target.dataset.c === 'evPq') { U.sheet.pq = e.target.value; const l = $('#evPl'); if (l) l.innerHTML = partnerList(); return; }

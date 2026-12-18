@@ -282,3 +282,31 @@ export function sessionAwards(players, priorGames, tonightGames) {
   if (x) give('rise', 'Rising star', 'Biggest rating jump', [x.id], [['+' + (x.r - x.r0).toFixed(2), 'Rating'], [x.r.toFixed(2), 'New rating'], [rec(x), 'Record']]);
   return out;
 }
+
+// Reshuffle "Up next": always gives a different matchup when one exists.
+// Tries a new group of four (staying near the front of the queue), and if the
+// same four are the only option, swaps the partners instead. Keeps each match in its place.
+const mkey = m => [m.a.slice().sort().join(','), m.b.slice().sort().join(',')].sort().join('|');
+export function reshuffleNext(state, st, idx) {
+  state.next = (state.next || []).filter(m => validNext(state, m));
+  const idxs = idx === 'all' ? state.next.map((_, i) => i) : [idx];
+  for (const i of idxs) {
+    const old = state.next[i]; if (!old) continue;
+    const others = new Set(state.next.flatMap((m, k) => (k === i ? [] : [...m.a, ...m.b])));
+    const pool = state.q.filter(e => !others.has(e.id));
+    let best = null;
+    for (let tries = 0; tries < 20 && !best; tries++) {
+      const q = pool.map(e => ({ ...e })), w = Math.min(q.length, 4 + Math.min(6, tries));
+      for (let j = w - 1; j > 0; j--) { const r = Math.floor(Math.random() * (j + 1)); [q[j], q[r]] = [q[r], q[j]]; }
+      const sim = { ...state, q };
+      const t = sim.mode === 'king' ? teams(q.slice(0, 4).map(e => e.id), st) : pickFour(sim, st);
+      if (t && mkey(t) !== mkey(old)) best = { a: t.a, b: t.b };
+    }
+    if (!best) {
+      const ids = [...old.a, ...old.b];
+      for (const p of [[0, 2, 1, 3], [0, 3, 1, 2], [0, 1, 2, 3]]) { const m = { a: [ids[p[0]], ids[p[1]]], b: [ids[p[2]], ids[p[3]]] }; if (mkey(m) !== mkey(old)) { best = m; break; } }
+    }
+    if (best) state.next[i] = best;
+  }
+  return planNext(state, st);
+}
