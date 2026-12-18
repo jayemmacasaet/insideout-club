@@ -225,7 +225,7 @@ function home() {
     <div class="cbtns"><button class="btn sm tap" data-a="claimOk" data-v="${c.id}">Confirm</button><button class="btn sm ghost tap" data-a="sheet" data-v="reject:${c.id}">Reject</button></div></div>`).join('')}</div>` : '';
   return `<h1 class="title"${live() ? ' style="margin-bottom:16px"' : ''}>Let’s <span class="ser">Play</span></h1>
   ${live() ? '' : '<p class="sub">Inside Out Pickle Club</p>'}
-  <div class="cols"><div class="c1">${hero}
+  ${WIDE.matches ? homeWide(hero, approvals) : `<div class="cols"><div class="c1">${hero}
   ${D.admin ? `<div class="createrow"><button class="btn create tap" data-a="sheet" data-v="create"><span class="plus">+</span>Create</button>${live() ? `<button class="btn ghost tap" data-a="sheet" data-v="newSession:${s.id}">Edit open play</button>` : ''}</div>` : ''}
   ${(() => { const h = annHot(); return h.length ? `<div class="list hot">${h.map(annCard).join('')}</div>` : ''; })()}
   ${scheduleHTML()}
@@ -235,7 +235,19 @@ function home() {
     if (!r.length && !(D.admin && !D.ann.length)) return '';
     return `<div class="shead"><h2>Updates</h2>${D.ann.length ? `<span>${D.ann.length} posted</span>` : ''}</div>
   <div class="list">${r.length ? sh.map(annCard).join('') : '<p class="sub">No updates yet. Post one from Create when there’s news.</p>'}</div>${moreBtn('ann', r.length, 3)}`; })()}
-  </div></div>`;
+  </div></div>`}`;
+}
+// Tablet and computer: open play + schedule on the left, updates + pre-orders on the right
+function homeWide(hero, approvals) {
+  const s = D.session, h = annHot(), r = D.ann.filter(a => !h.includes(a)), sh = U.more.ann ? r : r.slice(0, 3);
+  const updates = D.ann.length || D.admin ? `<div class="shead first"><h2>Updates</h2>${D.ann.length ? `<span>${D.ann.length} posted</span>` : ''}</div>
+    ${h.length ? `<div class="list hot">${h.map(annCard).join('')}</div>` : ''}
+    ${r.length ? `<div class="list" ${h.length ? 'style="margin-top:12px"' : ''}>${sh.map(annCard).join('')}</div>${moreBtn('ann', r.length, 3)}` : h.length ? '' : '<p class="sub">No updates yet. Post one from Create when there’s news.</p>'}` : '';
+  const right = `${updates}${preorderCards()}`;
+  const left = `${hero}
+    ${D.admin ? `<div class="createrow">${'<button class="btn create tap" data-a="sheet" data-v="create"><span class="plus">+</span>Create</button>'}${live() ? `<button class="btn ghost tap" data-a="sheet" data-v="newSession:${s.id}">Edit open play</button>` : ''}</div>` : ''}
+    ${scheduleHTML()}${approvals}`;
+  return right.trim() ? `<div class="cols homew"><div class="c1">${left}</div><div class="c2">${right}</div></div>` : `<div class="homeone">${left}</div>`;
 }
 
 const clock = ms => { const t = Math.max(0, Math.floor(ms / 1000)), h = Math.floor(t / 3600), m = Math.floor(t / 60) % 60, x = t % 60; return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(x).padStart(2, '0'); };
@@ -1186,6 +1198,7 @@ function countUp(root) {
 const TABS = ['home', 'courts', 'stand', 'awards', 'chat'];
 let chat = null;
 const WIDE = matchMedia('(min-width: 760px)');
+WIDE.addEventListener?.('change', () => { if (U.tab === 'home' && !U.sheet) update(false); });
 function shell() {
   $('#root').innerHTML = `<div id="app">
   <header><span class="mk m-badge badge" role="img" aria-label="Inside Out badge"></span><span class="mk m-word word" role="img" aria-label="Inside Out Pickle Club"></span>
