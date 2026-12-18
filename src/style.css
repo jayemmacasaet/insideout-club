@@ -1361,3 +1361,7 @@ button.slot{width:100%;text-align:left;border:0;font:inherit;color:inherit}
 .hnext .stag{margin-right:8px;vertical-align:1px}
 .evhero .meta{margin-top:4px;font-size:12.5px}
 .hero.photo .hnext .stag.ev{background:#f5a623;color:#1a1200;border:0}
+/* big-card titles: max two lines, tight leading */
+.hero h2,.awst{line-height:1.08}
+.hero h2.clamp2,.awst.clamp2{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.hero + .paycta,.hero + .goal,.hero + .item,.pendbox + .paycta,.pendbox + .goal{margin-top:12px}

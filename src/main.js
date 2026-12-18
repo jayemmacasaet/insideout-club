@@ -195,6 +195,16 @@ function myPos() {
 }
 const courtArt = `<svg class="court" viewBox="0 0 200 140" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true" style="color:var(--acc)"><g transform="rotate(-18 100 70)" opacity=".8"><rect x="30" y="20" width="140" height="100" rx="3"/><path d="M30 70h48M122 70h48M78 20v100M122 20v100"/><path d="M100 14v112" stroke-width="3"/></g><circle cx="150" cy="40" r="9" fill="#C8E62B" stroke="none"/><g fill="#023020" stroke="none"><circle cx="147" cy="37" r="1.4"/><circle cx="153" cy="39" r="1.4"/><circle cx="149" cy="43" r="1.4"/></g></svg>`;
 
+// Long names on the big cards shrink until they fit on two lines (never smaller than 18px, then "…")
+function fitHeads(root) {
+  root.querySelectorAll('.hero h2, .awst').forEach(h => {
+    h.style.fontSize = ''; h.classList.remove('clamp2');
+    let fs = parseFloat(getComputedStyle(h).fontSize); const lh = () => parseFloat(getComputedStyle(h).lineHeight) || fs * 1.15;
+    while (fs > 18 && h.scrollHeight > lh() * 2 + 2) { fs -= 1; h.style.fontSize = fs + 'px'; }
+    if (h.scrollHeight > lh() * 2 + 2) h.classList.add('clamp2');
+  });
+}
+addEventListener('resize', () => { const v = document.getElementById('view'); if (v) fitHeads(v); });
 // ---------- screens ----------
 // The earliest upcoming item gets the big card: an open play (always, once it has started) or an event
 const evStart = e => pht(e.starts_on, (e.start_time || '00:00').slice(0, 5)).getTime();
@@ -1254,6 +1264,7 @@ function render(enter) {
   const v = $('#view'); if (!v) return;
   v.innerHTML = U.tab === 'home' ? home() : U.tab === 'courts' ? courts() : U.tab === 'stand' ? stand() : U.tab === 'awards' ? awards() : U.tab === 'chat' ? (chat ? chat.listHTML() : '') : me();
   v.classList.remove('enter');
+  fitHeads(v);
   if (enter && !RM) { [...v.children].forEach((c, i) => c.style.setProperty('--i', Math.min(i, 10))); void v.offsetWidth; v.classList.add('enter'); countUp(v); }
   document.querySelectorAll('nav.tabs button').forEach(b => b.setAttribute('aria-current', b.dataset.v === U.tab));
   const ti = TABS.indexOf(U.tab), ind = $('#ind'); if (ind) { ind.style.setProperty('--ti', Math.max(0, ti)); ind.style.transform = ''; ind.style.opacity = ti < 0 ? 0 : 1; } v.dataset.tab = U.tab;
