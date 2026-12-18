@@ -23,6 +23,8 @@ const mnl = v => { const o = {}; _mp.formatToParts(new Date(v ?? Date.now())).fo
 const pht = (day, time) => new Date(`${day}T${time || '00:00'}:00+08:00`);
 const ic = d => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
 const I = {
+  mixed: '<circle cx="8" cy="10" r="4.5"/><path d="M8 14.5V21M5.5 18.5h5"/><circle cx="16.5" cy="9.5" r="4.5"/><path d="M19.7 6.3L22 4M18.5 4H22v3.5"/>',
+  levels: '<rect x="3" y="4" width="8" height="7" rx="1.5"/><rect x="13" y="4" width="8" height="7" rx="1.5"/><rect x="3" y="13" width="8" height="7" rx="1.5"/><rect x="13" y="13" width="8" height="7" rx="1.5"/><path d="M7 7.5h0M17 7.5h0"/>',
   qr: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><path d="M14 14h3v3h-3zM20 14v.01M14 20h.01M17 20h4v-3"/>',
   users: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.5 3.3-5.5 6.5-5.5s5.7 2 6.5 5.5"/><circle cx="17" cy="9" r="2.5"/><path d="M16.5 14.5c2.5 0 4.3 1.6 5 4.5"/>',
   cash: '<rect x="2.5" y="6" width="19" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/>',
@@ -47,7 +49,7 @@ const I = {
   cal: '<rect x="3.5" y="5" width="17" height="15" rx="2"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',
   out: '<path d="M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10"/>'
 };
-const MODE_IC = { fcfs: I.queue, skill: I.target, balanced: I.scale, wvl: I.swap, king: I.crown, social: I.users };
+const MODE_IC = { fcfs: I.queue, skill: I.target, balanced: I.scale, wvl: I.swap, king: I.crown, social: I.users, mixed: I.mixed, courts: I.levels };
 
 // ---------- data ----------
 const D = { owner: false, admins: [], emails: {}, user: null, me: null, admin: false, players: [], pm: {}, session: null, games: [], ann: [], events: [], club: {} };
@@ -165,7 +167,7 @@ function av(id, sz, ring) {
 const cnt = (n, suf = '') => `<span data-count="${n}" data-suf="${suf}">${n}${suf}</span>`;
 const isMe = id => D.me && id === D.me.id;
 const nm = id => `${esc(P(id).name)}${isMe(id) ? ' (you)' : ''}`;
-function ratings() { const st = replay(D.players, D.games); st.__hist = history(sessGames()); return st; }
+function ratings() { const st = replay(D.players, D.games); st.__hist = history(sessGames()); st.__g = Object.fromEntries(D.players.filter(p => p.gender).map(p => [p.id, p.gender])); return st; }
 function fmtDate(iso, opt) { return new Date(iso).toLocaleString('en-PH', { ...opt, timeZone: TZ }); }
 const mapUrl = v => 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(v);
 const PIN = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>';
@@ -311,9 +313,9 @@ function courts() {
   const slot = (ci, t, pos, id) => id ? `<div class="slot">${av(id, 30)}<span class="sltx"><b>${esc(P(id).name)}</b><small>${lv(id)} · ${rt(id).toFixed(1)}</small></span><button class="x tap" data-a="cRemove" data-v="${ci}:${t}:${pos}" aria-label="Take ${esc(P(id).name)} off the court">×</button></div>`
     : `<button class="slot add tap" data-a="sheet" data-v="cslot:${ci}:${t}:${pos}"><span class="plus">+</span><span class="sltx"><b>Add player</b><small>Pick or auto-fill</small></span></button>`;
   const courtCard = (c, i) => {
-    if (!c) return `<article class="court glass empty"><div class="hd"><h3 style="color:var(--ink)">${esc(CN(i))}</h3>${A && S.nc > 1 ? `<button class="cx tap" data-a="cDel" data-v="${i}" aria-label="Remove this court">×</button>` : ''}</div>Waiting for 4 players in the queue.</article>`;
+    if (!c) return `<article class="court glass empty"><div class="hd"><h3 style="color:var(--ink)">${esc(CN(i))}</h3>${A && S.nc > 1 ? `<button class="cx tap" data-a="cDel" data-v="${i}" aria-label="Remove this court">×</button>` : ''}</div>${S.mode === 'courts' && (S.cl?.[i] || []).length ? `<span class="clvtag">${esc(S.cl[i].join(' · '))}</span>` : ''}Waiting for 4 ${S.mode === 'courts' && (S.cl?.[i] || []).length ? S.cl[i].join(' or ') + ' ' : ''}players in the queue.</article>`;
     const full = [...c.a, ...c.b].every(Boolean), ed = A && U.cedit === i, rdy = !c.t0;
-    return `<article class="court glass cc ${U.flash === i ? 'flash' : ''} ${ed ? 'editing' : ''} ${rdy ? 'ready' : ''}"><div class="hd"><h3>${esc(CN(i))}</h3>${rdy ? '<span class="pill rdy">Ready</span>' : `<span class="pill livep"><i></i>Live<span class="ctime" data-t0="${c.t0}">${since(c.t0)}</span></span>`}${S.mode === 'king' && c.streak ? `<span class="pill ok">${c.streak} win streak</span>` : ''}
+    return `<article class="court glass cc ${U.flash === i ? 'flash' : ''} ${ed ? 'editing' : ''} ${rdy ? 'ready' : ''}"><div class="hd"><h3>${esc(CN(i))}${S.mode === 'courts' && (S.cl?.[i] || []).length ? `<small class="clvh">${esc(S.cl[i].map(l => l === 'Intermediate' ? 'Interm' : l).join(' · '))}</small>` : ''}</h3>${rdy ? '<span class="pill rdy">Ready</span>' : `<span class="pill livep"><i></i>Live<span class="ctime" data-t0="${c.t0}">${since(c.t0)}</span></span>`}${S.mode === 'king' && c.streak ? `<span class="pill ok">${c.streak} win streak</span>` : ''}
       ${A ? `${ed ? '' : `<button class="cx tap" data-a="callCourt" data-v="${i}" aria-label="Call players to ${CN(i)}">${BELL}</button>`}<button class="cx tap ${ed ? 'on' : ''}" data-a="cEdit" data-v="${i}" aria-label="${ed ? 'Done editing' : 'Edit players'}">${ed ? '✓' : PEN}</button>${ed || S.nc < 2 ? '' : `<button class="cx tap" data-a="cDel" data-v="${i}" aria-label="Remove this court">×</button>`}` : ''}</div>
     ${ed ? `<label class="cnm"><span>Court name</span><input type="text" maxlength="24" placeholder="Court ${i + 1}" value="${esc(S.cnames?.[i] || '')}" data-c="cname" data-i="${i}" enterkeyhint="done"></label><div class="slots"><div class="sl t1"><span class="tl">Team 1</span>${c.a.map((id, p) => slot(i, 'a', p, id)).join('')}</div><div class="sl t2"><span class="tl">Team 2</span>${c.b.map((id, p) => slot(i, 'b', p, id)).join('')}</div></div>
       <div class="edbar">${full ? '' : `<button class="btn sm tap" data-a="cFill" data-v="${i}">Auto-fill open spots</button>`}<button class="btn sm ghost tap" data-a="cEdit" data-v="${i}">Done</button></div><button class="lnk tap cclr" data-a="cancelGame" data-v="${i}">Send all 4 back to the queue</button>`
@@ -376,6 +378,15 @@ function courts() {
   const settingsHTML = `<div class="shead"><h2>Game mode</h2><span>How matches are made</span></div>
   <div class="modes2">${Object.entries(MODES).map(([k, m]) => `<button class="glass tap" aria-pressed="${S.mode === k}" data-a="mode" data-v="${k}">${ic(MODE_IC[k])}<span>${m[0]}</span></button>`).join('')}</div>
   <p class="mdesc">${MODES[S.mode][1]}</p>
+  ${S.mode === 'mixed' ? (() => { const here = [...hereSet(S)].filter(id => D.pm[id]), m = here.filter(id => P(id).gender === 'm').length, f = here.filter(id => P(id).gender === 'f').length, un = here.filter(id => !P(id).gender);
+    return `<div class="shead"><h2>Players for mixed</h2><span>${m} men · ${f} women</span></div><div class="settings glass" style="padding:12px 14px">
+      <p class="sub" style="margin:0 0 8px">${m === f ? 'Even numbers, so every game can be mixed.' : `Uneven numbers. When a mixed game isn’t possible, that court plays regular balanced doubles so nobody waits too long.`}</p>
+      ${un.length ? `<p class="sub" style="margin:0 0 6px"><b>${un.length} without a gender set</b>. They only play in regular games until you set it:</p><div class="list">${un.map(id => `<div class="qrow cirow">${av(id, 30)}<div class="tx"><b>${esc(P(id).name)}</b></div><div class="chips gchips"><button data-a="setG" data-v="${id}:m">Man</button><button data-a="setG" data-v="${id}:f">Woman</button></div></div>`).join('')}</div>` : ''}</div>`; })() : ''}
+  ${S.mode === 'courts' ? (() => { const st = ratings(), here = [...hereSet(S)].filter(id => D.pm[id]), cl = S.cl || [], covered = l => S.courts.some((c, i) => !(cl[i] || []).length || (cl[i] || []).includes(l));
+    const lost = LEVELS.map(l => l[1]).filter(l => !covered(l)).map(l => [l, here.filter(id => lvlOf(st[id]?.r ?? +(P(id).rating0 ?? 3.2)) === l).length]).filter(x => x[1]);
+    return `<div class="shead"><h2>Court levels</h2><span>Tap levels for each court</span></div><div class="settings glass" style="padding:6px 14px">
+      ${S.courts.map((c, i) => `<div class="set clv"><label>${esc(CN(i))}<small>${(cl[i] || []).length ? (cl[i] || []).join(', ') : 'Any level'}</small></label><div class="chips">${LEVELS.map(l => `<button aria-pressed="${(cl[i] || []).includes(l[1])}" data-a="clvl" data-v="${i}:${l[1]}">${l[1] === 'Intermediate' ? 'Interm' : l[1]}</button>`).join('')}</div></div>`).join('')}
+      ${lost.length ? `<div class="rnote" style="margin:8px 0"><b>!</b><span>${lost.map(([l, n]) => `${n} ${l}`).join(', ')} checked in, but no court is set for ${lost.length === 1 ? 'that level' : 'those levels'}. They won’t get games until a court allows it.</span></div>` : ''}</div>`; })() : ''}
   <div class="shead"><h2>Session settings</h2></div><div class="settings glass">
     <div class="set"><span class="ic">${ic(I.court)}</span><label>Courts in use<small>1 to 6</small></label><div class="step"><button class="tap" data-a="nc" data-v="-1" aria-label="Fewer courts">−</button><b>${S.nc}</b><button class="tap" data-a="nc" data-v="1" aria-label="More courts">+</button></div></div>
     <div class="set"><span class="ic">${ic(I.target)}</span><label>Games to</label><div class="chips">${[11, 15, 21].map(t => `<button aria-pressed="${S.T === t}" data-a="T" data-v="${t}">${t}</button>`).join('')}</div></div>
@@ -548,6 +559,7 @@ function me() {
   <div class="grid3"><div class="tile glass"><b>${cnt(s0.g)}</b><span>Games</span></div><div class="tile glass"><b>${cnt(s0.w)}</b><span>Wins</span></div><div class="tile glass"><b>${(+s0.r).toFixed(2)}</b><span>Rating</span></div></div>
   </div><div class="c2"><div class="shead first"><h2>Personal info</h2></div><div class="settings glass">
    <div class="set"><span class="ic">${ic(I.person)}</span><label for="pname">Display name<small>Shown on courts and awards</small></label><input id="pname" type="text" maxlength="24" value="${esc(p.name)}" data-c="name"></div>
+   <div class="set"><span class="ic">${ic(I.mixed)}</span><label>Gender<small>Optional. Only used for mixed doubles</small></label><div class="chips">${[['m', 'Man'], ['f', 'Woman']].map(([k, l]) => `<button aria-pressed="${p.gender === k}" data-a="myG" data-v="${k}">${l}</button>`).join('')}</div></div>
    <div class="set lvls"><span class="ic">${ic(I.target)}</span><label>Skill level<small>Adjusts after every game</small></label><div class="chips">${LEVELS.map(l => `<button aria-pressed="${lv === l[1]}" data-a="setlvl" data-v="${l[0]}" title="${esc(l[2])}" aria-label="${l[1]}">${l[1] === 'Intermediate' ? 'Interm' : l[1]}</button>`).join('')}</div></div>
    <div class="set"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1" fill="currentColor"/></svg></span><label for="ig">Instagram<small>Shown on your award cards so people can tag you</small></label><input id="ig" type="text" maxlength="31" placeholder="@yourhandle" autocapitalize="off" autocorrect="off" value="${esc(p.instagram ? '@' + p.instagram : '')}" data-c="ig"></div>
    <div class="set"><span class="ic">${ic(I.trophy)}</span><label for="dupr">DUPR ID<small>Optional, for rated play later</small></label><input id="dupr" type="text" maxlength="12" placeholder="e.g. 4KX92M" value="${esc(p.dupr_id || '')}" data-c="dupr"></div>
@@ -1679,7 +1691,7 @@ const act = {
   close: () => closeSheet(),
   scrim: (v, b, e) => { if (e.target === b) closeSheet(); },
   // admin: queue
-  mode: async v => { if (await mutate(s => { s.mode = v; s.next = []; planNext(s, ratings()); })) { toast(MODES[v][0] + ' is on'); update(false); } },
+  mode: async v => { if (await mutate(s => { s.mode = v; s.next = []; fill(s, ratings()); })) { toast(MODES[v][0] + ' is on'); update(false); } },
   nc: async v => { if (await mutate(s => { s.nc = Math.max(1, Math.min(6, s.nc + +v)); fill(s, ratings()); })) update(false); },
   T: async v => { if (await mutate(s => { s.T = +v; })) update(false); },
   wb2: async () => { if (await mutate(s => { s.wb2 = !s.wb2; })) update(false); },
@@ -1988,13 +2000,17 @@ const act = {
     if (U.awSess === v) U.awSess = null;
     await loadAll(); update(false); toast('Awards deleted', false);
   },
+  setG: async v => { const [id, g] = v.split(':'); const { error } = await sb.from('players').update({ gender: g }).eq('id', id); if (error) return toast(error.message, true); D.pm[id].gender = g; await loadAll(); await autoFill(); update(false); },
+  myG: async v => { const g = D.me.gender === v ? null : v; const { error } = await sb.from('players').update({ gender: g }).eq('id', D.me.id); if (error) return toast(error.message, true); await loadAll(); update(false); toast(g ? 'Saved' : 'Cleared', false); },
+  clvl: async v => { const [i, l] = [+v.split(':')[0], v.split(':').slice(1).join(':')];
+    if (await mutate(s => { s.cl = s.cl || []; while (s.cl.length <= i) s.cl.push([]); const a = s.cl[i]; s.cl[i] = a.includes(l) ? a.filter(x => x !== l) : [...a, l]; const c = s.courts[i]; if (c && !c.t0) { s.q.unshift(...[...c.a, ...c.b].filter(Boolean).map(id => ({ id, tag: '', since: new Date().toISOString() }))); s.courts[i] = null; } fill(s, ratings()); })) update(false); },
   awBack: () => { U.awSess = null; update(false); window.scrollTo(0, 0); },
   cDel: async v => {
     const i = +v, S = D.session.state, c = S.courts[i], n = c ? [...c.a, ...c.b].filter(Boolean).length : 0;
     if (S.nc < 2) return toast('You need at least one court', true);
     if (!confirm(`Remove ${CN(i)}?${n ? `\n\nThe ${n} player${n === 1 ? '' : 's'} on it go back to the front of the queue.` : ''}`)) return;
     const name = CN(i);
-    const ok = await mutate(s => { const cc = s.courts[i]; if (cc) s.q.unshift(...[...cc.a, ...cc.b].filter(Boolean).map(id => ({ id, tag: '', since: new Date().toISOString() }))); s.courts.splice(i, 1); if (s.cnames) s.cnames.splice(i, 1); s.nc = Math.max(1, s.nc - 1); fill(s, ratings()); });
+    const ok = await mutate(s => { const cc = s.courts[i]; if (cc) s.q.unshift(...[...cc.a, ...cc.b].filter(Boolean).map(id => ({ id, tag: '', since: new Date().toISOString() }))); s.courts.splice(i, 1); if (s.cnames) s.cnames.splice(i, 1); if (s.cl) s.cl.splice(i, 1); s.nc = Math.max(1, s.nc - 1); fill(s, ratings()); });
     if (ok) { U.cedit = null; toast(`${name} removed`, false); update(false); }
   },
   cEdit: v => { U.cedit = U.cedit === +v ? null : +v; update(false); },

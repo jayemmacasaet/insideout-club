@@ -6,7 +6,9 @@ export const MODES = {
   balanced: ['Auto balanced', 'Each team’s total rating comes out even, like 4.0 + 2.0 vs 3.0 + 3.0.'],
   wvl: ['Winners vs losers', 'Winners meet winners, losers meet losers.'],
   king: ['King of court', 'Winners stay on for up to 3 games; challengers come from the queue.'],
-  social: ['Social mix', 'Rotates partners before repeating and spreads opponents. Ratings aren’t used.']
+  social: ['Social mix', 'Rotates partners before repeating and spreads opponents. Ratings aren’t used.'],
+  mixed: ['Mixed doubles', 'Every team is one man and one woman, with team totals kept even. Set each player’s gender in Players.'],
+  courts: ['Skill courts', 'Each court plays the levels you pick for it, with its own line. Set them up below.']
 };
 
 const NOW = () => new Date().toISOString();
@@ -107,7 +109,7 @@ function take(state, ids) {
 const SPLITS = [[0, 1, 2, 3], [0, 2, 1, 3], [0, 3, 1, 2]];
 // Rules (modelled on PickleQ): queue order first; the first person in line always plays; nobody is
 // passed over more than twice; locked partners always play on the same team.
-function pickBest(state, st, noLocks) {
+function pickBest(state, st, noLocks, wide) {
   const mode = state.mode, h = st && st.__hist, rr = id => r(st, id), Q = state.q;
   const qi = {}; Q.forEach((e, i) => (qi[e.id] = i));
   const lockOf = {}, hold = new Set();
@@ -120,6 +122,14 @@ function pickBest(state, st, noLocks) {
     });
   }
   let pool = Q.map((e, i) => ({ id: e.id, tag: e.tag, i, sk: e.skips || 0 })).filter(p => !hold.has(p.id));
+  const G = (st && st.__g) || {}, mixed = mode === 'mixed' && !state.__nomix;
+  if (mixed) {
+    // someone without a gender set who was passed over twice gets a regular game now
+    if (pool.some(p => !G[p.id] && p.sk >= 2)) return pickBest({ ...state, __nomix: true }, st, noLocks);
+    const g = pool.filter(p => G[p.id]);
+    if (g.filter(p => G[p.id] === 'm').length < 2 || g.filter(p => G[p.id] === 'f').length < 2) return pickBest({ ...state, __nomix: true }, st, noLocks);
+    pool = g;
+  }
   if (pool.length < 4) { if (noLocks) return null; return pickBest(state, st, true); }
   const first = pool[0];
   if (mode === 'skill') {
@@ -128,7 +138,7 @@ function pickBest(state, st, noLocks) {
   } else if (mode === 'wvl') {
     const same = pool.filter(p => p.tag === first.tag); if (same.length >= 4) pool = same;
   }
-  const W = pool.slice(0, mode === 'fcfs' ? 6 : 8);
+  const W = pool.slice(0, mode === 'fcfs' ? 6 : wide ? 16 : 8);
   pool.forEach(p => { if (p.sk >= 2 && !W.includes(p)) W.push(p); });
   // units: single players, or a locked pair that goes together
   const units = [], seen = new Set();
@@ -145,6 +155,7 @@ function pickBest(state, st, noLocks) {
   let best = null;
   const score = (chosen) => {
     const f = chosen.flatMap(u => u.ids);
+    if (mixed && (f.filter(id => G[id] === 'm').length !== 2 || f.filter(id => G[id] === 'f').length !== 2)) return;
     let base = PW * chosen.reduce((s2, u) => s2 + units.indexOf(u) * u.ids.length, 0);
     if (sameFour(f)) base += 120;
     if (h && h.n) base += 18 * f.filter(id => h.lastIdx[id] === h.n - 1).length;
@@ -153,13 +164,14 @@ function pickBest(state, st, noLocks) {
     for (const [p, q, s2, t] of SPLITS) {
       const a = [f[p], f[q]], b = [f[s2], f[t]];
       if (pairs.some(([x, y]) => (a.includes(x) && !a.includes(y)) || (b.includes(x) && !b.includes(y)))) continue;
+      if (mixed && (G[a[0]] === G[a[1]] || G[b[0]] === G[b[1]])) continue;
       const locked = T => pairs.some(([x, y]) => T.includes(x) && T.includes(y));
       let sc = base;
       if (!locked(a)) sc += 25 * (h?.last[a[0]]?.partner === a[1] ? 1 : 0) + 8 * pp(a[0], a[1]);
       if (!locked(b)) sc += 25 * (h?.last[b[0]]?.partner === b[1] ? 1 : 0) + 8 * pp(b[0], b[1]);
       sc += (mode === 'social' ? 3 : 1) * a.reduce((s3, x) => s3 + b.reduce((u, y) => u + op(x, y), 0), 0);
       const diff = Math.abs(rr(a[0]) + rr(a[1]) - rr(b[0]) - rr(b[1]));
-      sc += diff * (mode === 'balanced' ? 30 : mode === 'social' || mode === 'fcfs' ? 0 : 8);
+      sc += diff * (mode === 'balanced' || mode === 'mixed' || mode === 'courts' ? 30 : mode === 'social' || mode === 'fcfs' ? 0 : 8);
       if (!best || sc < best.sc) best = { sc, a, b };
     }
   };
@@ -172,10 +184,19 @@ function pickBest(state, st, noLocks) {
     for (let j = k; j < rest.length; j++) if (size + rest[j].ids.length <= 4) go(j + 1, [...chosen, rest[j]], size + rest[j].ids.length);
   };
   go(0, must, n);
-  if (!best && !noLocks) return pickBest(state, st, true); // locks can't fit this round
+  if (!best && !noLocks) return pickBest(state, st, true, wide); // locks can't fit this round
+  if (!best && mixed && !wide) return pickBest(state, st, noLocks, true); // look further down the line for a mixed four
+  if (!best && mixed) return pickBest({ ...state, __nomix: true }, st, noLocks); // no mixed game possible: regular balanced doubles
   return best;
 }
 
+// Skill courts: court i only takes players whose level is in state.cl[i] (empty = any level)
+function pickForCourt(state, st, i) {
+  const L = (state.cl || [])[i] || [], ok = e => !L.length || L.includes(lvlOf(r(st, e.id)));
+  const q = state.q.filter(ok); if (q.length < 4) return null;
+  const m = pickBest({ ...state, mode: 'balanced', q: q.map(e => ({ ...e })) }, st); if (!m) return null;
+  take(state, [...m.a, ...m.b]); return { a: m.a, b: m.b };
+}
 export function pickFour(state, st) {
   const Q = state.q;
   if (Q.length < 4) return null;
@@ -192,6 +213,7 @@ export function fill(state, st) {
     if (c) state.q.unshift(...[...c.a, ...c.b].filter(Boolean).map(id => ({ id, tag: '', since: NOW() })));
   }
   state.next = (state.next || []).filter(m => validNext(state, m));
+  if (state.mode === 'courts') { state.next = []; state.courts = state.courts.map((c, i) => c || (t => (t ? { ...t, streak: 0, t0: null } : null))(pickForCourt(state, st, i))); return state; }
   state.courts = state.courts.map(c => {
     if (c) return c;
     let t = null;
@@ -217,6 +239,7 @@ function validNext(state, m) {
 // Keep up to 2 matches lined up from the queue, so players know they're next
 export function planNext(state, st, rebuild) {
   if (state.started === false) return state;
+  if (state.mode === 'courts') { state.next = []; return state; }
   const want = Math.min(2, Math.max(1, state.nc || 1));
   if (rebuild === 'all') state.next = [];
   else if (Number.isInteger(rebuild)) state.next.splice(rebuild, 1);
