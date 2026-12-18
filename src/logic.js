@@ -27,12 +27,13 @@ export function history(games) {
 }
 
 // A short heads-up when a match repeats what just happened
-export function repeatNote(m, h, name) {
+export function repeatNote(m, h, name, locked) {
   if (!h || !m) return '';
   const four = [...m.a, ...m.b];
   const l0 = h.last[four[0]];
   if (l0 && four.every(id => l0.four.includes(id))) return 'Same four players as their last game';
   for (const T of [m.a, m.b]) {
+    if (locked && locked(T[0], T[1])) continue;
     const n = h.pp[key(T[0], T[1])] || 0, back = h.last[T[0]]?.partner === T[1];
     if (back) return `${name(T[0])} & ${name(T[1])} just partnered`;
     if (n >= 2) return `${name(T[0])} & ${name(T[1])} have partnered ${n}× tonight`;
@@ -88,6 +89,9 @@ function teams(ids, st) {
 }
 function take(state, ids) {
   const t = Date.now();
+  // anyone ahead in line who was passed over gets a skip; after 2 skips they're guaranteed in the next match
+  let lastI = -1; state.q.forEach((e, i) => { if (ids.includes(e.id)) lastI = i; });
+  state.q.forEach((e, i) => { if (i < lastI && !ids.includes(e.id)) e.skips = (e.skips || 0) + 1; });
   state.q.filter(e => ids.includes(e.id) && e.since).forEach(e => { state.wsum = (state.wsum || 0) + Math.max(0, t - Date.parse(e.since)); state.wn = (state.wn || 0) + 1; });
   state.q = state.q.filter(e => !ids.includes(e.id));
 }
@@ -101,9 +105,22 @@ function take(state, ids) {
 //  - for Skill separated: everyone at the same level, ratings close
 // Lowest score wins.
 const SPLITS = [[0, 1, 2, 3], [0, 2, 1, 3], [0, 3, 1, 2]];
-function pickBest(state, st) {
-  const mode = state.mode, h = st && st.__hist, rr = id => r(st, id);
-  let pool = state.q.map((e, i) => ({ id: e.id, tag: e.tag, i }));
+// Rules (modelled on PickleQ): queue order first; the first person in line always plays; nobody is
+// passed over more than twice; locked partners always play on the same team.
+function pickBest(state, st, noLocks) {
+  const mode = state.mode, h = st && st.__hist, rr = id => r(st, id), Q = state.q;
+  const qi = {}; Q.forEach((e, i) => (qi[e.id] = i));
+  const lockOf = {}, hold = new Set();
+  if (!noLocks) {
+    const busy = new Set([...(state.courts || []).filter(Boolean).flatMap(c => [...c.a, ...c.b]), ...(state.next || []).filter(Boolean).flatMap(m => [...m.a, ...m.b])]);
+    (state.locks || []).forEach(([x, y]) => {
+      if (qi[x] != null && qi[y] != null) { lockOf[x] = y; lockOf[y] = x; }
+      else if (qi[x] != null && busy.has(y)) hold.add(x); // partner still playing: wait for them
+      else if (qi[y] != null && busy.has(x)) hold.add(y);
+    });
+  }
+  let pool = Q.map((e, i) => ({ id: e.id, tag: e.tag, i, sk: e.skips || 0 })).filter(p => !hold.has(p.id));
+  if (pool.length < 4) { if (noLocks) return null; return pickBest(state, st, true); }
   const first = pool[0];
   if (mode === 'skill') {
     const lv = lvlOf(rr(first.id)), same = pool.filter(p => lvlOf(rr(p.id)) === lv);
@@ -111,28 +128,51 @@ function pickBest(state, st) {
   } else if (mode === 'wvl') {
     const same = pool.filter(p => p.tag === first.tag); if (same.length >= 4) pool = same;
   }
-  const W = pool.slice(0, mode === 'fcfs' ? 6 : 8), rest = W.slice(1);
+  const W = pool.slice(0, mode === 'fcfs' ? 6 : 8);
+  pool.forEach(p => { if (p.sk >= 2 && !W.includes(p)) W.push(p); });
+  // units: single players, or a locked pair that goes together
+  const units = [], seen = new Set();
+  for (const p of W) {
+    if (seen.has(p.id)) continue; seen.add(p.id);
+    const m = lockOf[p.id];
+    if (m) { seen.add(m); units.push({ ids: [p.id, m], sk: Math.max(p.sk, Q[qi[m]].skips || 0) }); }
+    else units.push({ ids: [p.id], sk: p.sk });
+  }
+  const forced = units.filter((u, k) => k === 0 || u.sk >= 2);
   const PW = mode === 'fcfs' ? 4 : 1.2;
   const pp = (x, y) => (h?.pp[key(x, y)] || 0), op = (x, y) => (h?.op[key(x, y)] || 0);
   const sameFour = four => four.some(id => { const l = h?.last[id]?.four; return l && four.every(x => l.includes(x)); });
   let best = null;
-  for (let i = 0; i < rest.length; i++) for (let j = i + 1; j < rest.length; j++) for (let k = j + 1; k < rest.length; k++) {
-    const f = [first.id, rest[i].id, rest[j].id, rest[k].id];
-    let base = PW * (i + j + k + 3);
+  const score = (chosen) => {
+    const f = chosen.flatMap(u => u.ids);
+    let base = PW * chosen.reduce((s2, u) => s2 + units.indexOf(u) * u.ids.length, 0);
     if (sameFour(f)) base += 120;
-    if (h && h.n) base += 18 * f.filter(id => h.lastIdx[id] === h.n - 1).length; // just stepped off court
+    if (h && h.n) base += 18 * f.filter(id => h.lastIdx[id] === h.n - 1).length;
     if (mode === 'skill') { const R = f.map(rr); base += 6 * (Math.max(...R) - Math.min(...R)); }
+    const pairs = chosen.filter(u => u.ids.length === 2).map(u => u.ids);
     for (const [p, q, s2, t] of SPLITS) {
       const a = [f[p], f[q]], b = [f[s2], f[t]];
+      if (pairs.some(([x, y]) => (a.includes(x) && !a.includes(y)) || (b.includes(x) && !b.includes(y)))) continue;
+      const locked = T => pairs.some(([x, y]) => T.includes(x) && T.includes(y));
       let sc = base;
-      sc += 25 * ((h?.last[a[0]]?.partner === a[1] ? 1 : 0) + (h?.last[b[0]]?.partner === b[1] ? 1 : 0));
-      sc += 8 * (pp(a[0], a[1]) + pp(b[0], b[1]));
-      sc += (mode === 'social' ? 3 : 1) * a.reduce((s, x) => s + b.reduce((u, y) => u + op(x, y), 0), 0);
+      if (!locked(a)) sc += 25 * (h?.last[a[0]]?.partner === a[1] ? 1 : 0) + 8 * pp(a[0], a[1]);
+      if (!locked(b)) sc += 25 * (h?.last[b[0]]?.partner === b[1] ? 1 : 0) + 8 * pp(b[0], b[1]);
+      sc += (mode === 'social' ? 3 : 1) * a.reduce((s3, x) => s3 + b.reduce((u, y) => u + op(x, y), 0), 0);
       const diff = Math.abs(rr(a[0]) + rr(a[1]) - rr(b[0]) - rr(b[1]));
       sc += diff * (mode === 'balanced' ? 30 : mode === 'social' || mode === 'fcfs' ? 0 : 8);
       if (!best || sc < best.sc) best = { sc, a, b };
     }
-  }
+  };
+  // everyone forced in first (up to 4 players), then try every way to fill the rest
+  const must = []; let n = 0;
+  for (const u of forced) if (n + u.ids.length <= 4) { must.push(u); n += u.ids.length; }
+  const rest = units.filter(u => !must.includes(u));
+  const go = (k, chosen, size) => {
+    if (size === 4) return score(chosen);
+    for (let j = k; j < rest.length; j++) if (size + rest[j].ids.length <= 4) go(j + 1, [...chosen, rest[j]], size + rest[j].ids.length);
+  };
+  go(0, must, n);
+  if (!best && !noLocks) return pickBest(state, st, true); // locks can't fit this round
   return best;
 }
 

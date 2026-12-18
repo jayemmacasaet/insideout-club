@@ -231,6 +231,9 @@ function home() {
 
 const clock = ms => { const t = Math.max(0, Math.floor(ms / 1000)), h = Math.floor(t / 3600), m = Math.floor(t / 60) % 60, x = t % 60; return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(x).padStart(2, '0'); };
 const PLAY = '<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l11-6.5a1 1 0 0 0 0-1.72l-11-6.5A1 1 0 0 0 8 5.5z"/></svg>';
+const LOCK = '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>';
+const lockMate = id => { const l = (D.session?.state?.locks || []).find(x => x.includes(id)); return l ? l.find(x => x !== id) : null; };
+const isLocked = (x, y) => !!x && !!y && lockMate(x) === y;
 const CN = i => (String(D.session?.state?.cnames?.[i] ?? '').trim()) || 'Court ' + (i + 1);
 const since = iso => iso ? clock(Date.now() - Date.parse(iso)) : '';
 const BELL = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10 21a2 2 0 0 0 4 0"/></svg>';
@@ -251,9 +254,9 @@ function courts() {
     <small>${ids.filter(Boolean).map(id => `${lv(id).replace('Intermediate', 'Interm')} ${rt(id).toFixed(1)}`).join(' · ')}</small></span>${win ? `<button class="twin tap" data-a="winOpen" data-v="${win}" aria-label="This team won">${ic(I.trophy).replace('<svg', '<svg width="15" height="15"')}Won</button>` : ''}</div>`;
   const nmA = (id, where) => A ? `<button class="nmb tap ${isMe(id) ? 'me' : ''}" data-a="sheet" data-v="pmove:${where}:${id}">${first(id)}</button>` : `<b class="${isMe(id) ? 'me' : ''}">${first(id)}</b>`;
   const teamCol = (ids, k, where, win) => `<div class="ctc t${k}"><span class="avs">${ids.map(id => id ? av(id, 40) : '<span class="avx"></span>').join('')}</span>
-    <div class="tpl"><div class="tnm">${ids.map(id => id ? nmA(id, where) : '<i class="open">Open spot</i>').join('<span class="amp">&amp;</span>')}</div><small>${ids.filter(Boolean).map(id => `${lv(id).replace('Intermediate', 'Interm')} ${rt(id).toFixed(1)}`).join(' · ')}</small></div>${win ? `<button class="twin tap" data-a="winOpen" data-v="${win}" aria-label="This team won">${ic(I.trophy).replace('<svg', '<svg width="15" height="15"')}Won</button>` : ''}</div>`;
+    <div class="tpl"><div class="tnm">${ids.map(id => id ? nmA(id, where) : '<i class="open">Open spot</i>').join('<span class="amp">&amp;</span>')}</div><small>${isLocked(ids[0], ids[1]) ? `<i class="lk">${LOCK} Locked pair</i>` : ''}${ids.filter(Boolean).map(id => `${lv(id).replace('Intermediate', 'Interm')} ${rt(id).toFixed(1)}`).join(' · ')}</small></div>${win ? `<button class="twin tap" data-a="winOpen" data-v="${win}" aria-label="This team won">${ic(I.trophy).replace('<svg', '<svg width="15" height="15"')}Won</button>` : ''}</div>`;
   const board = (m, where, wa, wb) => `<div class="vsrow">${teamCol(m.a, 1, where, wa)}<div class="vsm"><span>vs</span></div>${teamCol(m.b, 2, where, wb)}</div>`;
-  const note = (m, up) => { if ([...m.a, ...m.b].some(x => !x)) return ''; const n = repeatNote(m, H, id => P(id).name.split(' ')[0]); return n ? `<div class="rnote"><b>!</b>${esc(n)}${up && n.startsWith('Same four') && D.session.state.q.length > 4 ? '. We’ll mix in a new player when a court frees up.' : ''}</div>` : ''; };
+  const note = (m, up) => { if ([...m.a, ...m.b].some(x => !x)) return ''; const n = repeatNote(m, H, id => P(id).name.split(' ')[0], isLocked); return n ? `<div class="rnote"><b>!</b>${esc(n)}${up && n.startsWith('Same four') && D.session.state.q.length > 4 ? '. We’ll mix in a new player when a court frees up.' : ''}</div>` : ''; };
   // ---- edit mode slots ----
   const slot = (ci, t, pos, id) => id ? `<div class="slot">${av(id, 30)}<span class="sltx"><b>${esc(P(id).name)}</b><small>${lv(id)} · ${rt(id).toFixed(1)}</small></span><button class="x tap" data-a="cRemove" data-v="${ci}:${t}:${pos}" aria-label="Take ${esc(P(id).name)} off the court">×</button></div>`
     : `<button class="slot add tap" data-a="sheet" data-v="cslot:${ci}:${t}:${pos}"><span class="plus">+</span><span class="sltx"><b>Add player</b><small>Pick or auto-fill</small></span></button>`;
@@ -315,6 +318,9 @@ function courts() {
     <div class="set" style="margin-top:6px"><span class="ic">${ic(I.plus)}</span><label for="guest">Walk-in guest<small>No account needed</small></label><input id="guest" type="text" maxlength="24" placeholder="Name" style="width:130px"><button class="btn sm tap" data-a="addGuest">Add</button></div>
    </div>
    ${demo.length ? `<button class="btn ghost wide tap" data-a="demoIn" style="margin-top:10px">🧪 Check in ${demo.length} demo players</button>` : ''}
+   <div class="shead"><h2>Partner locks</h2><span>Always on the same team</span></div>
+   <div class="settings glass" style="padding:12px 14px">${(S.locks || []).length ? `<div class="lkl">${S.locks.map(([x, y], k) => `<div class="lkr">${av(x, 30)}${av(y, 30)}<b>${esc(P(x).name.split(' ')[0])} &amp; ${esc(P(y).name.split(' ')[0])}</b><button class="x tap" data-a="unlock" data-v="${k}" aria-label="Unlock this pair">×</button></div>`).join('')}</div>` : '<p class="sub" style="margin:0 0 8px">Couples or friends who came together? Lock them so they always play as a team.</p>'}
+    <button class="btn ghost wide tap" data-a="sheet" data-v="lockPick">${LOCK} Lock a pair</button></div>
    ${queueHTML}`;
   const settingsHTML = `<div class="shead"><h2>Game mode</h2><span>How matches are made</span></div>
   <div class="modes2">${Object.entries(MODES).map(([k, m]) => `<button class="glass tap" aria-pressed="${S.mode === k}" data-a="mode" data-v="${k}">${ic(MODE_IC[k])}<span>${m[0]}</span></button>`).join('')}</div>
@@ -956,6 +962,8 @@ function pmoveHTML() {
   return `<h2>${esc(P(id).name)}</h2><p>${onCourt ? `Playing on ${CN(idx)}` : `In Up next ${idx + 1}`}. Swap them with someone waiting, or take them out.</p>
   <div class="shead" style="margin-top:4px"><h2 style="font-size:15px">Swap with</h2><span>${pool.length} waiting</span></div>
   <div class="list swapl">${pool.length ? pool.map(e => `<button class="qrow glass tap" data-a="swapIn" data-v="${e.id}">${av(e.id, 30)}<div class="tx"><b>${esc(P(e.id).name)}</b><span>${lvlOf(ratings()[e.id]?.r ?? 3.2)}${inNext.has(e.id) ? ' · in Up next' : ''}</span></div></button>`).join('') : '<p class="sub">Nobody else is waiting.</p>'}</div>
+  ${(() => { const m = onCourt ? S.courts[idx] : (S.next || [])[idx]; const mate = m ? (m.a.includes(id) ? m.a : m.b).find(x => x && x !== id) : null; const cur = lockMate(id);
+    return cur ? `<button class="btn ghost wide tap" data-a="unlockP" data-v="${id}" style="margin-top:12px">${LOCK} Unlock from ${esc(P(cur).name.split(' ')[0])}</button>` : mate && !lockMate(mate) ? `<button class="btn ghost wide tap" data-a="lockPair" data-v="${id}:${mate}" style="margin-top:12px">${LOCK} Lock with ${esc(P(mate).name.split(' ')[0])}</button>` : ''; })()}
   <button class="btn ghost wide tap" data-a="benchP" style="margin-top:12px">${onCourt ? 'Send back to the queue' : 'Skip this round (stay in queue)'}</button>
   <button class="btn ghost wide tap danger" data-a="dropP">Remove from tonight’s session</button>`;
 }
@@ -1035,6 +1043,15 @@ function sheetHTML() {
   if (k === 'newEvent') return evFormHTML();
   if (k === 'locs') return locsHTML();
   if (k === 'cslot') return cslotHTML();
+  if (k === 'lockPick') {
+    const S = D.session.state, sel = U.sheet.sel || [], q = (U.sheet.q || '').toLowerCase();
+    const L = (S.checked || []).filter(id => !lockMate(id) && P(id).name.toLowerCase().includes(q));
+    return `<h2>Lock a <span class="ser">pair</span></h2><p>Pick two players. They’ll always be on the same team until you unlock them.</p>
+    <input class="search" type="search" placeholder="Search checked-in players" data-c="lockQ" value="${esc(U.sheet.q || '')}" style="margin-top:6px">
+    <div class="list swapl">${L.length ? L.map(id => `<button class="qrow glass tap ${sel.includes(id) ? 'sel' : ''}" data-a="lkSel" data-v="${id}">${av(id, 30)}<div class="tx"><b>${esc(P(id).name)}</b><span>${lvlOf(ratings()[id]?.r ?? 3.2)}</span></div>${sel.includes(id) ? '<span class="pill ok">✓</span>' : ''}</button>`).join('') : '<p class="sub">Check players in first.</p>'}</div>
+    <button class="btn wide tap" data-a="lockPair" data-v="${sel.join(':')}" ${sel.length === 2 ? '' : 'disabled'} style="margin-top:12px">${sel.length === 2 ? `Lock ${esc(P(sel[0]).name.split(' ')[0])} &amp; ${esc(P(sel[1]).name.split(' ')[0])}` : `Pick ${2 - sel.length} more`}</button>
+    <button class="btn ghost wide tap" data-a="close">Cancel</button>`;
+  }
   if (k === 'nslot') {
     const S = D.session.state, { ni, t, pos } = U.sheet, m = (S.next || [])[ni]; if (!m) return '<h2>This match changed</h2><button class="btn wide ghost tap" data-a="close">Close</button>';
     const st = ratings(), r = id => st[id]?.r ?? +(P(id).rating0 ?? 3.2), cur = m[t][pos], inM = new Set([...m.a, ...m.b]);
@@ -1594,6 +1611,15 @@ const act = {
     if (await mutate(s => { const c = s.courts[ci]; if (!c) return; s.q.unshift(...[...c.a, ...c.b].filter(Boolean).map(id => ({ id, tag: '', since: new Date().toISOString() }))); s.courts[ci] = null; fill(s, ratings()); })) { toast('Game cancelled', false); update(false); }
   },
   rebuild: async v => { if (await mutate(s => { s.next = s.next || []; reshuffleNext(s, ratings(), v === 'all' ? 'all' : +v); })) { play('tick'); toast(v === 'all' ? 'Up next reshuffled' : 'New matchup', false); update(false); } },
+  lkSel: v => { const o = U.sheet; o.sel = o.sel || []; o.sel = o.sel.includes(v) ? o.sel.filter(x => x !== v) : [...o.sel, v].slice(-2); sheetRerender(); },
+  lockPair: async v => {
+    const [x, y] = v.split(':'); if (!x || !y) return;
+    const ok = await mutate(s => { s.locks = (s.locks || []).filter(l => !l.includes(x) && !l.includes(y)); s.locks.push([x, y]); planNext(s, ratings(), 'all'); });
+    if (ok) { closeSheet(); play('tick'); toast(`${P(x).name.split(' ')[0]} & ${P(y).name.split(' ')[0]} locked as partners`, false); update(false); }
+  },
+  unlock: async v => { const k = +v, l = (D.session.state.locks || [])[k]; if (!l) return;
+    if (await mutate(s => { s.locks = (s.locks || []).filter(z => !(z[0] === l[0] && z[1] === l[1])); planNext(s, ratings(), 'all'); })) { toast('Unlocked', false); update(false); } },
+  unlockP: async v => { if (await mutate(s => { s.locks = (s.locks || []).filter(z => !z.includes(v)); planNext(s, ratings(), 'all'); })) { closeSheet(); toast('Unlocked', false); update(false); } },
   nEdit: v => { U.nedit = U.nedit === +v ? null : +v; update(false); },
   nPick: async v => {
     const { ni, t, pos } = U.sheet;
@@ -2020,6 +2046,7 @@ document.addEventListener('click', async e => {
 });
 document.addEventListener('input', e => {
   if (e.target.dataset.c === 'acGq') { U.sheet.gq = e.target.value; clearTimeout(U.gqT); U.gqT = setTimeout(() => acGifs(U.sheet.gq.trim()), 350); return; }
+  if (e.target.dataset.c === 'lockQ') { U.sheet.q = e.target.value; const v = e.target.value; sheetRerender(); const i = $('[data-c=lockQ]'); if (i) { i.focus(); i.setSelectionRange(v.length, v.length); } return; }
   if (e.target.dataset.c === 'nslotQ') { U.sheet.q = e.target.value; const v = e.target.value; sheetRerender(); const i = $('[data-c=nslotQ]'); if (i) { i.focus(); i.setSelectionRange(v.length, v.length); } return; }
   if (e.target.dataset.c === 'cslotQ') { U.sheet.q = e.target.value; const v = e.target.value; sheetRerender(); const i = $('[data-c=cslotQ]'); if (i) { i.focus(); i.setSelectionRange(v.length, v.length); } return; }
   if (e.target.dataset.c === 'msearch') { U.mq = e.target.value; const l = $('#mList'); if (l) l.innerHTML = memberRows(); }
