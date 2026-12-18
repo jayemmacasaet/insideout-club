@@ -253,7 +253,7 @@ function courts() {
   const teamCol = (ids, k, where, win) => `<div class="ctc t${k}"><span class="avs">${ids.map(id => id ? av(id, 40) : '<span class="avx"></span>').join('')}</span>
     <div class="tpl"><div class="tnm">${ids.map(id => id ? nmA(id, where) : '<i class="open">Open spot</i>').join('<span class="amp">&amp;</span>')}</div><small>${ids.filter(Boolean).map(id => `${lv(id).replace('Intermediate', 'Interm')} ${rt(id).toFixed(1)}`).join(' · ')}</small></div>${win ? `<button class="twin tap" data-a="winOpen" data-v="${win}" aria-label="This team won">${ic(I.trophy).replace('<svg', '<svg width="15" height="15"')}Won</button>` : ''}</div>`;
   const board = (m, where, wa, wb) => `<div class="vsrow">${teamCol(m.a, 1, where, wa)}<div class="vsm"><span>vs</span></div>${teamCol(m.b, 2, where, wb)}</div>`;
-  const note = m => { if ([...m.a, ...m.b].some(x => !x)) return ''; const n = repeatNote(m, H, id => P(id).name.split(' ')[0]); return n ? `<div class="rnote"><b>!</b>${esc(n)}</div>` : ''; };
+  const note = (m, up) => { if ([...m.a, ...m.b].some(x => !x)) return ''; const n = repeatNote(m, H, id => P(id).name.split(' ')[0]); return n ? `<div class="rnote"><b>!</b>${esc(n)}${up && n.startsWith('Same four') && D.session.state.q.length > 4 ? '. We’ll mix in a new player when a court frees up.' : ''}</div>` : ''; };
   // ---- edit mode slots ----
   const slot = (ci, t, pos, id) => id ? `<div class="slot">${av(id, 30)}<span class="sltx"><b>${esc(P(id).name)}</b><small>${lv(id)} · ${rt(id).toFixed(1)}</small></span><button class="x tap" data-a="cRemove" data-v="${ci}:${t}:${pos}" aria-label="Take ${esc(P(id).name)} off the court">×</button></div>`
     : `<button class="slot add tap" data-a="sheet" data-v="cslot:${ci}:${t}:${pos}"><span class="plus">+</span><span class="sltx"><b>Add player</b><small>Pick or auto-fill</small></span></button>`;
@@ -274,7 +274,7 @@ function courts() {
       ${A ? `${ed ? '' : `<button class="cx tap" data-a="callNext" data-v="${i}" aria-label="Tell these players to get ready">${BELL}</button>`}<button class="cx tap ${ed ? 'on' : ''}" data-a="nEdit" data-v="${i}" aria-label="${ed ? 'Done editing' : 'Edit this match'}">${ed ? '✓' : PEN}</button>${ed ? '' : `<button class="cx tap" data-a="rebuild" data-v="${i}" aria-label="Reshuffle this match">${REB}</button>`}` : ''}</div>
     ${ed ? `<div class="slots"><div class="sl t1"><span class="tl">Team 1</span>${m.a.map((id, p) => nslot(i, 'a', p, id)).join('')}</div><div class="sl t2"><span class="tl">Team 2</span>${m.b.map((id, p) => nslot(i, 'b', p, id)).join('')}</div></div>
       <div class="edbar"><button class="btn sm ghost tap" data-a="nSwapTeams" data-v="${i}">Switch partners</button><button class="btn sm ghost tap" data-a="rebuild" data-v="${i}">${REB} Reshuffle</button></div><button class="btn wide tap" data-a="nEdit" data-v="${i}" style="margin-top:10px">Done</button>`
-      : `${board(m, 'n' + i)}${note(m)}`}</article>`; };
+      : `${board(m, 'n' + i)}${note(m, true)}`}</article>`; };
   // ---- where am I ----
   const me = D.me?.id, avgLen = (() => { const L = G.filter(g => g.started_at).map(g => Date.parse(g.created_at) - Date.parse(g.started_at)).filter(x => x > 60e3 && x < 3600e3); return L.length ? L.reduce((a, b) => a + b, 0) / L.length : 12 * 60e3; })();
   const where = (() => {

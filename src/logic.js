@@ -3,7 +3,7 @@
 export const MODES = {
   fcfs: ['First come', 'Next four in line go on, in the order they joined.'],
   skill: ['Skill separated', 'Players only play others at their own level.'],
-  balanced: ['Auto balanced', 'Strongest pairs with weakest so teams come out even.'],
+  balanced: ['Auto balanced', 'Each team’s total rating comes out even, like 4.0 + 2.0 vs 3.0 + 3.0.'],
   wvl: ['Winners vs losers', 'Winners meet winners, losers meet losers.'],
   king: ['King of court', 'Winners stay on for up to 3 games; challengers come from the queue.'],
   social: ['Social mix', 'Rotates partners before repeating and spreads opponents. Ratings aren’t used.']
@@ -14,7 +14,8 @@ const key = (x, y) => (x < y ? x + '|' + y : y + '|' + x);
 
 // Who partnered / played against whom tonight, and each player's last game
 export function history(games) {
-  const pp = {}, op = {}, last = {};
+  const pp = {}, op = {}, last = {}, lastIdx = {};
+  games.forEach((g, gi) => [...g.team_a, ...g.team_b].forEach(id => (lastIdx[id] = gi)));
   for (const g of games) {
     for (const T of [g.team_a, g.team_b]) { const k = key(T[0], T[1]); pp[k] = (pp[k] || 0) + 1; }
     for (const x of g.team_a) for (const y of g.team_b) { const k = key(x, y); op[k] = (op[k] || 0) + 1; }
@@ -22,7 +23,7 @@ export function history(games) {
     g.team_a.forEach((id, i) => (last[id] = { partner: g.team_a[1 - i], four: all }));
     g.team_b.forEach((id, i) => (last[id] = { partner: g.team_b[1 - i], four: all }));
   }
-  return { pp, op, last };
+  return { pp, op, last, lastIdx, n: games.length };
 }
 
 // A short heads-up when a match repeats what just happened
@@ -78,8 +79,12 @@ export function replay(players, games, base) {
 const r = (st, id) => (st[id] ? st[id].r : DEFAULT_R);
 
 function teams(ids, st) {
-  const s = [...ids].sort((x, y) => r(st, y) - r(st, x));
-  return { a: [s[0], s[3]], b: [s[1], s[2]] };
+  let best = null;
+  for (const [i, j, k, l] of [[0, 1, 2, 3], [0, 2, 1, 3], [0, 3, 1, 2]]) {
+    const d = Math.abs(r(st, ids[i]) + r(st, ids[j]) - r(st, ids[k]) - r(st, ids[l]));
+    if (!best || d < best.d - 1e-9) best = { d, a: [ids[i], ids[j]], b: [ids[k], ids[l]] };
+  }
+  return { a: best.a, b: best.b };
 }
 function take(state, ids) {
   const t = Date.now();
@@ -87,17 +92,44 @@ function take(state, ids) {
   state.q = state.q.filter(e => !ids.includes(e.id));
 }
 
-// Social mix: pick 4 from the front of the line (always including the first person) and pair them
-// so partners repeat as little as possible, then opponents.
-function socialPick(Q, h) {
-  const W = Q.slice(0, 8).map(e => e.id), first = W[0], rest = W.slice(1);
+// Matchmaking: always include the first person in line, then look a little further back
+// (up to 8 people) for the best group of four and the best way to pair them. A match is scored on:
+//  - staying close to the front of the line (fairness)
+//  - NOT repeating the exact same four as someone's last game (big penalty)
+//  - not repeating partners (especially back to back), and in Social mix, opponents
+//  - for Auto balanced: team totals as equal as possible (4.0 + 2.0 vs 3.0 + 3.0)
+//  - for Skill separated: everyone at the same level, ratings close
+// Lowest score wins.
+const SPLITS = [[0, 1, 2, 3], [0, 2, 1, 3], [0, 3, 1, 2]];
+function pickBest(state, st) {
+  const mode = state.mode, h = st && st.__hist, rr = id => r(st, id);
+  let pool = state.q.map((e, i) => ({ id: e.id, tag: e.tag, i }));
+  const first = pool[0];
+  if (mode === 'skill') {
+    const lv = lvlOf(rr(first.id)), same = pool.filter(p => lvlOf(rr(p.id)) === lv);
+    pool = same.length >= 4 ? same : [first, ...pool.slice(1).sort((x, y) => Math.abs(rr(x.id) - rr(first.id)) - Math.abs(rr(y.id) - rr(first.id)))];
+  } else if (mode === 'wvl') {
+    const same = pool.filter(p => p.tag === first.tag); if (same.length >= 4) pool = same;
+  }
+  const W = pool.slice(0, mode === 'fcfs' ? 6 : 8), rest = W.slice(1);
+  const PW = mode === 'fcfs' ? 4 : 1.2;
   const pp = (x, y) => (h?.pp[key(x, y)] || 0), op = (x, y) => (h?.op[key(x, y)] || 0);
+  const sameFour = four => four.some(id => { const l = h?.last[id]?.four; return l && four.every(x => l.includes(x)); });
   let best = null;
   for (let i = 0; i < rest.length; i++) for (let j = i + 1; j < rest.length; j++) for (let k = j + 1; k < rest.length; k++) {
-    const f = [first, rest[i], rest[j], rest[k]], pos = (i + j + k) * 0.6;
-    for (const [a, b] of [[[f[0], f[1]], [f[2], f[3]]], [[f[0], f[2]], [f[1], f[3]]], [[f[0], f[3]], [f[1], f[2]]]]) {
-      const back = (h?.last[a[0]]?.partner === a[1] ? 1 : 0) + (h?.last[b[0]]?.partner === b[1] ? 1 : 0);
-      const sc = 10 * (pp(a[0], a[1]) + pp(b[0], b[1])) + 20 * back + 3 * a.reduce((s, x) => s + b.reduce((t, y) => t + op(x, y), 0), 0) + pos;
+    const f = [first.id, rest[i].id, rest[j].id, rest[k].id];
+    let base = PW * (i + j + k + 3);
+    if (sameFour(f)) base += 120;
+    if (h && h.n) base += 18 * f.filter(id => h.lastIdx[id] === h.n - 1).length; // just stepped off court
+    if (mode === 'skill') { const R = f.map(rr); base += 6 * (Math.max(...R) - Math.min(...R)); }
+    for (const [p, q, s2, t] of SPLITS) {
+      const a = [f[p], f[q]], b = [f[s2], f[t]];
+      let sc = base;
+      sc += 25 * ((h?.last[a[0]]?.partner === a[1] ? 1 : 0) + (h?.last[b[0]]?.partner === b[1] ? 1 : 0));
+      sc += 8 * (pp(a[0], a[1]) + pp(b[0], b[1]));
+      sc += (mode === 'social' ? 3 : 1) * a.reduce((s, x) => s + b.reduce((u, y) => u + op(x, y), 0), 0);
+      const diff = Math.abs(rr(a[0]) + rr(a[1]) - rr(b[0]) - rr(b[1]));
+      sc += diff * (mode === 'balanced' ? 30 : mode === 'social' || mode === 'fcfs' ? 0 : 8);
       if (!best || sc < best.sc) best = { sc, a, b };
     }
   }
@@ -107,19 +139,8 @@ function socialPick(Q, h) {
 export function pickFour(state, st) {
   const Q = state.q;
   if (Q.length < 4) return null;
-  let ids;
-  if (state.mode === 'social') { const m = socialPick(Q, st && st.__hist); take(state, [...m.a, ...m.b]); return { a: m.a, b: m.b }; }
-  if (state.mode === 'fcfs') { ids = Q.slice(0, 4).map(e => e.id); take(state, ids); return { a: [ids[0], ids[1]], b: [ids[2], ids[3]] }; }
-  if (state.mode === 'skill') {
-    const lv = lvlOf(r(st, Q[0].id)), same = Q.filter(e => lvlOf(r(st, e.id)) === lv);
-    ids = same.length >= 4 ? same.slice(0, 4).map(e => e.id)
-      : [Q[0].id, ...Q.slice(1).sort((x, y) => Math.abs(r(st, x.id) - r(st, Q[0].id)) - Math.abs(r(st, y.id) - r(st, Q[0].id))).slice(0, 3).map(e => e.id)];
-  } else if (state.mode === 'wvl') {
-    const same = Q.filter(e => e.tag === Q[0].tag);
-    ids = (same.length >= 4 ? same : Q).slice(0, 4).map(e => e.id);
-  } else ids = Q.slice(0, 4).map(e => e.id);
-  take(state, ids);
-  return teams(ids, st);
+  if (state.mode === 'king') { const ids = Q.slice(0, 4).map(e => e.id); take(state, ids); return teams(ids, st); }
+  const m = pickBest(state, st); take(state, [...m.a, ...m.b]); return { a: m.a, b: m.b };
 }
 
 export function fill(state, st) {
@@ -133,11 +154,17 @@ export function fill(state, st) {
   state.courts = state.courts.map(c => {
     if (c) return c;
     let t = null;
-    if (state.next.length) { t = state.next.shift(); take(state, [...t.a, ...t.b]); t = { a: t.a, b: t.b }; }
+    if (state.next.length && !(isSameFour(state.next[0], st) && state.q.length > 4)) { t = state.next.shift(); take(state, [...t.a, ...t.b]); t = { a: t.a, b: t.b }; }
+    else if (state.next.length) { state.next.shift(); t = pickFour(state, st); } // planned match would repeat the same four: mix one in
     else t = pickFour(state, st);
     return t ? { ...t, streak: 0, t0: null } : null;
   });
   return planNext(state, st);
+}
+
+export function isSameFour(m, st) {
+  const h = st && st.__hist, four = [...m.a, ...m.b]; if (!h) return false;
+  return four.some(id => { const l = h.last[id]?.four; return l && four.every(x => l.includes(x)); });
 }
 
 // A queued match is still good if all four are waiting in the queue (not on a court, not in another match)
