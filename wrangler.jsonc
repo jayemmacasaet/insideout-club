@@ -1,6 +1,6 @@
 // Cloudflare: serve the built app (dist) as static files. No server code.
 {
-  "name": "insideout-club",
+  "name": "insideout",
   "compatibility_date": "2026-12-01",
   "assets": {
     "directory": "./dist",
