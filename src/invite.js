@@ -97,9 +97,14 @@ export async function makeInvite(d) {
 
   // date in the club's script, then the kind tag
   ctx.font = 'italic 500 60px "Editors Note"'; ctx.fillStyle = LIME; ctx.fillText(d.date, M, y); y -= 84;
-  ctx.font = '700 24px Inter'; const tw = ctx.measureText(d.kind.toUpperCase()).width + 40;
-  rrect(ctx, M, y - 30, tw, 46, 23); ctx.fillStyle = LIME; ctx.fill();
-  ctx.fillStyle = GREEN; ctx.letterSpacing = '2px'; ctx.fillText(d.kind.toUpperCase(), M + 20, y + 2); ctx.letterSpacing = '0px';
+  // measure with the same letter spacing we draw with, then center the label in the pill
+  const tag = d.kind.toUpperCase(), ls = 2;
+  ctx.font = '700 24px Inter'; ctx.letterSpacing = ls + 'px';
+  const tw = ctx.measureText(tag).width - ls, pw = tw + 44, ph = 48, py = y - 32;
+  rrect(ctx, M, py, pw, ph, ph / 2); ctx.fillStyle = LIME; ctx.fill();
+  ctx.fillStyle = GREEN; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText(tag, M + pw / 2 + ls / 2, py + ph / 2 + 1);
+  ctx.letterSpacing = '0px'; ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
 
   return new Promise(res => c.toBlob(res, 'image/png'));
 }
