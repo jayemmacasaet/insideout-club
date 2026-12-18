@@ -886,7 +886,7 @@ function ago(iso) {
 }
 function annWho(a, sz) {
   const p = byUser(a.created_by);
-  return p ? `${av(p.id, sz)}<div class="anw"><b>${esc(p.name)}</b><span>${ago(a.created_at)}</span></div>` : `<span class="anclub" style="width:${sz}px;height:${sz}px"><span class="mk m-badge" role="img" aria-label="Inside Out"></span></span><div class="anw"><b>Inside Out Pickle Club</b><span>${ago(a.created_at)}</span></div>`;
+  return p ? `${av(p.id, sz)}<div class="anw"><b>${esc(p.name)}</b><span>${ago(a.created_at)}${a.edited_at ? ' · Edited' : ''}</span></div>` : `<span class="anclub" style="width:${sz}px;height:${sz}px"><span class="mk m-badge" role="img" aria-label="Inside Out"></span></span><div class="anw"><b>Inside Out Pickle Club</b><span>${ago(a.created_at)}${a.edited_at ? ' · Edited' : ''}</span></div>`;
 }
 const HEART = '<svg viewBox="0 0 24 24" width="17" height="17" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 20.5s-7.5-4.6-9.3-9.2C1.4 7.9 3.6 4.5 7.2 4.5c2 0 3.6 1.1 4.8 2.7 1.2-1.6 2.8-2.7 4.8-2.7 3.6 0 5.8 3.4 4.5 6.8-1.8 4.6-9.3 9.2-9.3 9.2z"/></svg>';
 const annHearts = id => (D.ahearts || []).filter(h => h.ann_id === id);
@@ -956,14 +956,14 @@ function openLink(link) {
 }
 function annCard(a) {
   const cs = (D.acom || []).filter(c => c.ann_id === a.id), last = cs[cs.length - 1], lp = last && byUser(last.user_id);
-  return `<div class="annc glass tap ${a.pinned ? 'pinned' : ''}" role="button" tabindex="0" data-a="sheet" data-v="ann:${a.id}">${a.pinned ? `<span class="antag pin">${PIN2}Pinned</span>` : annFresh(a) ? '<span class="antag new">New</span>' : ''}<div class="anh">${annWho(a, 34)}${D.admin ? `<button class="x tap anpin ${a.pinned ? 'on' : ''}" aria-label="${a.pinned ? 'Unpin' : 'Pin to top'}" data-a="annPin" data-v="${a.id}">${PIN2}</button><button class="x tap" aria-label="Delete update" data-a="delAnn" data-v="${a.id}">×</button>` : ''}</div>
+  return `<div class="annc glass tap ${a.pinned ? 'pinned' : ''}" role="button" tabindex="0" data-a="sheet" data-v="ann:${a.id}">${a.pinned ? `<span class="antag pin">${PIN2}Pinned</span>` : annFresh(a) ? '<span class="antag new">New</span>' : ''}<div class="anh">${annWho(a, 34)}${D.admin ? `<button class="x tap anpin ${a.pinned ? 'on' : ''}" aria-label="${a.pinned ? 'Unpin' : 'Pin to top'}" data-a="annPin" data-v="${a.id}">${PIN2}</button><button class="x tap anpin" aria-label="Edit update" data-a="sheet" data-v="annEdit:${a.id}">${PEN}</button><button class="x tap" aria-label="Delete update" data-a="delAnn" data-v="${a.id}">×</button>` : ''}</div>
     <h3>${esc(a.title)}</h3>${a.body ? `<p>${esc(a.body)}</p>` : ''}
     <div class="anf">${heartBtn(a.id)}<span class="anc"><svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1.1-4.6A8 8 0 1 1 21 12z"/></svg>${cs.length ? `${cs.length} comment${cs.length === 1 ? '' : 's'}` : 'Comment'}</span>${last ? `<span class="anl"><b>${esc(lp ? lp.name.split(' ')[0] : 'Member')}:</b> ${esc(cPrev(last))}</span>` : ''}</div></div>`;
 }
 function annHTML() {
   const a = D.ann.find(x => x.id === U.sheet.id); if (!a) return '<h2>Update removed</h2><button class="btn wide ghost tap" data-a="close">Close</button>';
   const cs = (D.acom || []).filter(c => c.ann_id === a.id);
-  return `<div class="anh big">${annWho(a, 40)}</div>${D.admin ? `<button class="btn sm ghost tap anpinb" data-a="annPin" data-v="${a.id}">${PIN2}${a.pinned ? 'Unpin' : 'Pin to top'}</button>` : ''}<h2 class="anT">${esc(a.title)}</h2>${a.body ? `<p class="anB">${esc(a.body)}</p>` : ''}
+  return `<div class="anh big">${annWho(a, 40)}</div>${D.admin ? `<div class="anadm"><button class="btn sm ghost tap anpinb" data-a="annPin" data-v="${a.id}">${PIN2}${a.pinned ? 'Unpin' : 'Pin to top'}</button><button class="btn sm ghost tap anpinb" data-a="sheet" data-v="annEdit:${a.id}">${PEN}Edit</button></div>` : ''}<h2 class="anT">${esc(a.title)}</h2>${a.body ? `<p class="anB">${esc(a.body)}</p>` : ''}
   <div class="anrx">${heartBtn(a.id)}<span id="likedBy">${likedBy(a.id)}</span></div>
   <div class="shead"><h2 style="font-size:15px">Comments</h2><span>${cs.length}</span></div>
   <div class="acl" id="acl">${cs.map(c => { const p = byUser(c.user_id); return `<div class="acm">${p ? av(p.id, 30) : '<span class="anclub" style="width:30px;height:30px"></span>'}<div class="acb"><div><b>${esc(p ? p.name : 'Member')}</b><span>${ago(c.created_at)}</span></div>${cBody(c)}</div>${c.user_id === D.user.id || D.admin ? `<button class="x tap" aria-label="Delete comment" data-a="annDelC" data-v="${c.id}">×</button>` : ''}</div>`; }).join('') || '<p class="sub" style="margin:2px 0 6px">No comments yet. Be the first.</p>'}</div>
@@ -1157,7 +1157,7 @@ function sheetHTML() {
     <input class="search" type="search" placeholder="Search by name or email" data-c="msearch" value="${esc(U.mq || '')}">
     <div class="list" id="mList">${memberRows()}</div>
     <button class="btn wide ghost tap" data-a="close">Done</button>`;
-  if (k === 'newAnn') return `<h2>Post an update</h2><p>Everyone sees it on Home.</p><div class="form"><label>Headline<input id="fT" type="text" maxlength="80"></label><label>Details<textarea id="fB" class="dbox" rows="7" maxlength="3000" data-c="grow" placeholder="Write as much as you need. Line breaks and numbered lists show as typed."></textarea><small class="ccount" id="fBc">0 / 3000</small></label></div><p class="err" id="err"></p><button class="btn wide tap" data-a="saveAnn">Post</button><button class="btn wide ghost tap" data-a="close">Cancel</button>`;
+  if (k === 'newAnn') { const x = U.sheet.id ? D.ann.find(z => z.id === U.sheet.id) : null; return `<h2>${x ? 'Edit update' : 'Post an update'}</h2><p>${x ? 'Changes show for everyone right away. Members aren’t notified again.' : 'Everyone sees it on Home.'}</p><div class="form"><label>Headline<input id="fT" type="text" maxlength="80" value="${esc(x?.title || '')}"></label><label>Details<textarea id="fB" class="dbox" rows="7" maxlength="3000" data-c="grow" placeholder="Write as much as you need. Line breaks and numbered lists show as typed.">${esc(x?.body || '')}</textarea><small class="ccount" id="fBc">${(x?.body || '').length} / 3000</small></label></div><p class="err" id="err"></p><button class="btn wide tap" data-a="saveAnn">${x ? 'Save changes' : 'Post'}</button><button class="btn wide ghost tap" data-a="close">Cancel</button>`; }
   if (k === 'ev') return evHTML();
   if (k === 'evAdmin') return evAdminHTML();
   if (k === 'newEvent') return evFormHTML();
@@ -1653,6 +1653,7 @@ const act = {
     if (v.startsWith('evEdit:')) return openSheet({ k: 'newEvent', id: +v.slice(7) });
     if (v === 'newEvent') return openSheet({ k: 'newEvent' });
     if (v.startsWith('cslot:')) { const [, ci, t, pos] = v.split(':'); return openSheet({ k: 'cslot', ci: +ci, t, pos: +pos }); }
+    if (v.startsWith('annEdit:')) return openSheet({ k: 'newAnn', id: +v.slice(8) });
     if (v.startsWith('nslot:')) { const [, ni, t, pos] = v.split(':'); return openSheet({ k: 'nslot', ni: +ni, t, pos: +pos }); }
     if (v.startsWith('ann:')) { openSheet({ k: 'ann', id: +v.slice(4), seen: (D.acom || []).filter(c => c.ann_id === +v.slice(4) && c.user_id !== D.user.id).length }); const l = $('.sheet'); if (l) l.scrollTop = 0; return; }
     if (v.startsWith('locEdit:')) return openSheet({ k: 'locEdit', id: v === 'locEdit:new' ? null : +v.slice(8) });
@@ -2098,7 +2099,9 @@ const act = {
       play('success'); confetti(); setTimeout(() => openSheet({ k: 'wrap' }), 450);
     } finally { b.classList.remove('loading'); }
   },
-  saveAnn: async () => { const t = $('#fT').value.trim(); if (!t) return err('Add a headline.'); const { error } = await sb.from('announcements').insert({ title: t, body: $('#fB').value.trim() || null }); if (error) return err(error.message); await loadAll(); closeSheet(); toast('Update posted'); },
+  saveAnn: async () => { const t = $('#fT').value.trim(); if (!t) return err('Add a headline.'); const id = U.sheet?.id, row = { title: t, body: $('#fB').value.trim() || null };
+    const { error } = id ? await sb.from('announcements').update({ ...row, edited_at: new Date().toISOString() }).eq('id', id) : await sb.from('announcements').insert(row);
+    if (!error && id) { await loadAll(); closeSheet(); return toast('Update saved', false); } if (error) return err(error.message); await loadAll(); closeSheet(); toast('Update posted'); },
   delAnn: async v => { if (!confirm('Delete this update?')) return; const { error } = await sb.from('announcements').delete().eq('id', +v); if (error) return toast(error.message); await loadAll(); update(false); },
   saveEvent: async () => {
     evDraft(); const f = U.sheet.d, n = f.name.trim(), d = f.date; if (!n || !d) return err('Add a name and date.');

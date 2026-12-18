@@ -1387,3 +1387,5 @@ button.slot{width:100%;text-align:left;border:0;font:inherit;color:inherit}
 :root[data-mode=dark][data-accent=black]{--acc:#f0f0f0;--acc2:#bdbdbd;--on:#0a0a0a;--ball:#e6e6e6;--b1:#2c2c2c;--b2:#3b3b3b;--b3:#1b1b1b;--glass2:rgba(255,255,255,.1);--stroke:rgba(255,255,255,.13);--hair:rgba(255,255,255,.08);--inner:rgba(255,255,255,.06);--track:rgba(255,255,255,.1);--sho:rgba(0,0,0,.25);--sk1:rgba(255,255,255,.05);--sk2:rgba(255,255,255,.12)}
 :root[data-mode=dark][data-accent=black] .live{background:rgba(255,255,255,.14)}
 :root[data-accent=black] .men.me{background:rgba(128,128,128,.3)}
+.anadm{display:flex;gap:8px;flex-wrap:wrap}.anadm .anpinb{gap:6px}.anadm svg{width:14px;height:14px}
+.anh .x.anpin svg{width:15px;height:15px}
