@@ -100,6 +100,15 @@ Deno.serve(async req => {
     if (payload.event === 'rejected') return json({ sent: await pushTo([r.user_id], 'Registration not confirmed', r.reason ? `Reason: ${r.reason}. Tap to try again.` : 'Tap to see why and try again.', 'reg-' + r.id, '/', false, 'ev:' + r.event_id, 'event') });
     return json({ skipped: true });
   }
+  if (payload.session_closed) {
+    const { data: se } = await db.from('sessions').select('id,title,state').eq('id', payload.session_closed).maybeSingle();
+    if (!se) return json({ skipped: true });
+    const { data: gs } = await db.from('games').select('team_a,team_b').eq('session_id', se.id);
+    if (!gs || !gs.length) return json({ skipped: true, reason: 'no games' });
+    const ids = [...new Set([...((se.state && se.state.checked) || []), ...gs.flatMap((g: any) => [...g.team_a, ...g.team_b])])];
+    const users = ((await db.from('players').select('user_id').in('id', ids)).data || []).map(r => r.user_id).filter(u => u && u !== payload.by);
+    return json({ sent: await pushTo(users, '🏆 That’s a wrap!', `${se.title || 'Open play'} awards are in. See who won tonight and grab your cards.`, 'wrap-' + se.id, '/?tab=awards', true, 'tab:awards', 'award') });
+  }
   if (payload.call_id) {
     const { data: c } = await db.from('calls').select('*').eq('id', payload.call_id).maybeSingle();
     if (!c) return json({ skipped: true });

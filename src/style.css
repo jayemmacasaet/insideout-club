@@ -1275,3 +1275,26 @@ button.slot{width:100%;text-align:left;border:0;font:inherit;color:inherit}
 :root[data-mode=light] .lk{color:color-mix(in srgb,var(--acc) 55%,#1a2a00)}
 .btn .lk,.btn svg{vertical-align:-1px}
 .tpl small .lk{display:flex;justify-content:center;margin-bottom:2px}
+/* end session + wrap-up */
+.wrapst{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:12px 0}
+.wrapst > div{display:flex;flex-direction:column;align-items:center;padding:12px 6px;border-radius:16px;background:var(--glass2)}
+.wrapst b{font-size:22px;line-height:1.1}
+.wrapst span{font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--mute);margin-top:3px}
+.rnote > span{flex:1;min-width:0}
+.btn.warnb{background:color-mix(in srgb,#ff3b30 18%,transparent);color:#ff5a4f;box-shadow:inset 0 0 0 1px color-mix(in srgb,#ff3b30 40%,transparent)}
+:root[data-mode=light] .btn.warnb{color:#d92d20}
+.wraphd{text-align:center;padding:6px 0 4px}
+.wraphd h2{font-size:30px;margin:6px 0 4px}
+.wraphd p{margin:0;color:var(--mute)}
+.wrapic{width:64px;height:64px;margin:0 auto;border-radius:50%;display:grid;place-items:center;font-size:32px;background:color-mix(in srgb,var(--acc) 22%,transparent);box-shadow:0 0 0 6px color-mix(in srgb,var(--acc) 10%,transparent);animation:wpop .6s cubic-bezier(.2,1.6,.4,1) both}
+@keyframes wpop{from{transform:scale(.4);opacity:0}}
+.wrapaw{display:grid;gap:8px;margin:16px 0 4px}
+.wrapa{display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:18px;border:0;font:inherit;color:inherit;text-align:left;width:100%}
+.wrapa .avs{display:flex;flex:none}.wrapa .avs > * + *{margin-left:-12px;box-shadow:0 0 0 2px var(--bg);border-radius:50%}
+.wrapa .tx{flex:1;min-width:0;display:flex;flex-direction:column}
+.wrapa small{font-size:11px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--acc)}
+:root[data-mode=light] .wrapa small{color:color-mix(in srgb,var(--acc) 55%,#1a2a00)}
+.wrapa b{font-size:16px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wrapa .go{font-size:24px;color:var(--mute)}
+.ended{display:flex;flex-direction:column;align-items:center;text-align:center;gap:6px;padding:24px 18px;border-radius:24px;margin-top:8px}
+.ended b{font-size:19px;margin-top:8px}.ended span{color:var(--mute);margin-bottom:10px}

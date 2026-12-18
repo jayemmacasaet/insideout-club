@@ -240,7 +240,8 @@ const BELL = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke
 const PEN = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>';
 const REB = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5"/></svg>';
 function courts() {
-  if (!live()) return `<h1 class="title">Live <span class="ser">Courts</span></h1><p class="sub">No open play right now</p><div class="empty glass">Courts and the queue show up here when an admin starts a session.</div>`;
+  if (!live()) { const L = D.lastClosed, g = L ? D.games.filter(x => x.session_id === L.id).length : 0, today = L && (isToday(L.starts_at) || Date.now() - Date.parse(L.starts_at) < 20 * 3600e3);
+    return `<h1 class="title">Live <span class="ser">Courts</span></h1><p class="sub">No open play right now</p>${today && g ? `<div class="ended glass"><div class="wrapic">🏆</div><b>${esc(L.title || 'Open play')} has ended</b><span>${g} game${g === 1 ? '' : 's'} played. Thanks for coming!</span><button class="btn wide tap" data-a="seeAwards">See tonight’s awards</button></div>` : '<div class="empty glass">Courts and the queue show up here when an admin starts a session.</div>'}`; }
   const S = D.session.state, st = ratings(), A = D.admin, H = st.__hist, G = sessGames();
   const gp = {}; G.forEach(g => [...g.team_a, ...g.team_b].forEach(id => (gp[id] = (gp[id] || 0) + 1)));
   const rt = id => st[id]?.r ?? +(P(id).rating0 ?? 3.2), lv = id => lvlOf(rt(id));
@@ -444,7 +445,7 @@ function awards() {
   const icon = it => it.k === 'cover' ? I.cal : it.k === 'board' ? (I.chart || I.list || I.trophy) : it.k === 'podium' ? (I.crown || I.trophy) : I.trophy;
   return `<h1 class="title">${live() && aSess() === D.session ? 'Tonight’s' : 'Latest'} <span class="ser">Awards</span></h1>
   <p class="sub">Tap a card to see it and save it for your story or feed</p>
-  ${D.admin && live() ? `<button class="btn wide tap" data-a="sheet" data-v="closeSess" style="margin-bottom:14px">Close session and announce awards</button>` : ''}
+  ${D.admin && live() ? `<button class="btn wide tap" data-a="sheet" data-v="closeSess" style="margin-bottom:14px">End session and announce awards</button>` : ''}
   ${summaryHTML()}
   <div class="aw">${A.length ? A.map((it, i) => `<button class="awc glass tap" data-a="story" data-v="${i}"><span class="medal">${ic(icon(it))}</span><span class="tx"><small>${esc(it.label)}</small><b style="display:flex;align-items:center;gap:8px">${it.ids.slice(0, 3).map(id => av(id, 24)).join('')}${esc(it.who)}</b><span>${esc(it.why)}</span></span><span class="go">${ic(I.arrow).replace('<svg', '<svg width="18" height="18"')}</span></button>`).join('') : '<div class="empty glass">Awards appear once games are scored.</div>'}</div>`;
 }
@@ -829,7 +830,7 @@ function nBadge() {
   const b = $('#nbadge'); if (!b) return; const n = (D.notifs || []).filter(x => !x.read_at).length;
   b.hidden = !n; b.textContent = n > 9 ? '9+' : n; $('#bell')?.setAttribute('aria-label', n ? `Notifications, ${n} unread` : 'Notifications');
 }
-const NICON = { update: '📢', comment: '💬', pay: '💳', order: '👕', event: '🏆', call: '🏓', info: '🔔' };
+const NICON = { award: '🏆', update: '📢', comment: '💬', pay: '💳', order: '👕', event: '🏆', call: '🏓', info: '🔔' };
 function inboxHTML() {
   const L = D.notifs || [], un = L.filter(x => !x.read_at).length;
   return `<h2>Notifications</h2><p>${un ? `${un} unread` : 'You’re all caught up.'}</p>
@@ -1025,10 +1026,28 @@ function sheetHTML() {
     ${!s && (D.lastClosed || D.session) && (D.lastClosed || D.session).state?.checked?.length ? `<div class="settings glass" style="margin-top:12px"><div class="set"><span class="ic">${ic(I.users)}</span><label>Start with same players<small>Check in the ${(D.lastClosed || D.session).state.checked.length} players from “${esc((D.lastClosed || D.session).title)}” and keep its mode and scoring</small></label><button class="sw" role="switch" aria-checked="${!!U.samePl}" aria-label="Start with same players" data-a="samePl"></button></div></div>` : ''}
     <p class="err" id="err"></p><button class="btn wide tap" data-a="saveSession">${s ? 'Save changes' : 'Create open play'}</button><button class="btn wide ghost tap" data-a="close">Cancel</button>`;
   }
-  if (k === 'closeSess') return `<h2>End <span class="ser">session</span></h2><p>Awards are worked out from tonight’s games and shown to everyone.</p>${(() => { const on = (D.session?.state?.courts || []).filter(c => c && c.t0).length; return on ? `<div class="rnote"><b>!</b>${on} game${on === 1 ? ' is' : 's are'} still being played. Save ${on === 1 ? 'its score' : 'their scores'} first, or ${on === 1 ? 'it won’t' : 'they won’t'} count.</div>` : ''; })()}
-    <div class="gphoto"><label class="gpick tap" id="gPick">${U.groupFile ? `<img src="${URL.createObjectURL(U.groupFile)}" alt="Group photo">` : `${ic(I.cam)}<b>Add a group or court photo</b><span>Used on the session cover and standings cards</span>`}<input type="file" accept="image/*" hidden data-c="groupPhoto"></label></div>
-    <p class="err" id="err"></p><button class="btn wide tap" data-a="closeSession">End session and announce awards</button><button class="btn wide ghost tap" data-a="close">Cancel</button>
-    <p class="sub" style="text-align:center;font-size:12px;margin-top:8px">The photo is optional. Without one, the club court photo is used.</p>`;
+  if (k === 'closeSess') {
+    const S = D.session?.state || {}, G = sessGames(), on = (S.courts || []).map((c, i) => c && c.t0 ? i : -1).filter(i => i >= 0);
+    const played = new Set(G.flatMap(g => [...g.team_a, ...g.team_b])).size, t = x => Date.parse(x);
+    const dur = G.length ? Math.round((Math.max(...G.map(g => t(g.created_at))) - Math.min(...G.map(g => t(g.started_at || g.created_at)))) / 60000) : 0;
+    const durTx = dur >= 60 ? `${Math.floor(dur / 60)}h ${dur % 60}m` : `${dur}m`;
+    return `<h2>End <span class="ser">session</span></h2><p>We’ll work out tonight’s awards, celebrate the winners and let everyone who played know.</p>
+    <div class="wrapst"><div><b>${G.length}</b><span>Games</span></div><div><b>${played}</b><span>Players</span></div><div><b>${G.length ? durTx : '–'}</b><span>On court</span></div></div>
+    ${on.length ? `<div class="rnote"><b>!</b><span>${on.map(i => esc(CN(i))).join(', ')} ${on.length === 1 ? 'is' : 'are'} still playing. Save ${on.length === 1 ? 'that score' : 'those scores'} first, or ${on.length === 1 ? 'that game won’t' : 'those games won’t'} count.</span></div>
+      <button class="btn wide ghost tap" data-a="goSave" style="margin-top:8px">Save the score${on.length === 1 ? '' : 's'} first</button>` : ''}
+    ${G.length ? '' : '<div class="rnote"><b>!</b><span>No games were scored, so there won’t be any awards for this session.</span></div>'}
+    ${G.length ? `<div class="gphoto"><label class="gpick tap" id="gPick">${U.groupFile ? `<img src="${URL.createObjectURL(U.groupFile)}" alt="Group photo">` : `${ic(I.cam)}<b>Add a group or court photo</b><span>Optional. Used on the session cover and standings cards</span>`}<input type="file" accept="image/*" hidden data-c="groupPhoto"></label></div>` : ''}
+    <p class="err" id="err"></p><button class="btn wide tap ${on.length ? 'warnb' : ''}" data-a="closeSession">${on.length ? 'End anyway' : G.length ? '🏆 End and announce awards' : 'End session'}</button><button class="btn wide ghost tap" data-a="close">Keep playing</button>`;
+  }
+  if (k === 'wrap') {
+    const A = deck(), aw = A.map((it, i) => ({ it, i })).filter(x => x.it.k === 'award').slice(0, 3), G = aGames(), cover = A.findIndex(x => x.k === 'cover');
+    const played = new Set(G.flatMap(g => [...g.team_a, ...g.team_b])).size;
+    return `<div class="wraphd"><div class="wrapic">🏆</div><h2>That’s a <span class="ser">wrap!</span></h2><p>${esc(aSess()?.title || 'Open play')} · ${G.length} game${G.length === 1 ? '' : 's'} · ${played} player${played === 1 ? '' : 's'}</p></div>
+    ${aw.length ? `<div class="wrapaw">${aw.map(({ it, i }) => `<button class="wrapa glass tap" data-a="story" data-v="${i}"><span class="avs">${it.ids.slice(0, 2).map(id => av(id, 40)).join('')}</span><span class="tx"><small>${esc(it.label)}</small><b>${esc(it.who)}</b></span><span class="go">›</span></button>`).join('')}</div>` : '<p class="sub" style="text-align:center">No awards this time. Play a few games next session!</p>'}
+    <p class="sub" style="text-align:center;font-size:12.5px;margin:10px 0 4px">Everyone who played got a notification that the awards are in.</p>
+    ${cover >= 0 ? `<button class="btn wide tap" data-a="story" data-v="${cover}">Share the recap card</button>` : ''}
+    <button class="btn wide ghost tap" data-a="seeAwards">See all awards &amp; standings</button>`;
+  }
   if (k === 'crop') return `<h2>Adjust your <span class="ser">photo</span></h2><p>Drag to move. Pinch or use the slider to zoom.</p>
     <div class="crop" id="crop"><img id="cropImg" alt="Your photo" draggable="false"><i class="cring"></i></div>
     <input id="zoom" type="range" min="1" max="4" step="0.01" value="1" aria-label="Zoom">
@@ -1835,6 +1854,8 @@ const act = {
     await loadAll(); sheetRerender(); update(false);
   },
   cseg: v => { if (U.cseg === v) return; U.cseg = v; U.cedit = null; render(false); window.scrollTo({ top: 0, behavior: RM ? 'auto' : 'smooth' }); },
+  goSave: () => { closeSheet(); U.tab = 'courts'; U.cseg = 'live'; render(true); setTimeout(() => { const c = document.querySelector('.court.cc:not(.ready)'); if (c) c.scrollIntoView({ behavior: 'smooth', block: 'center' }); }, 150); },
+  seeAwards: () => { closeSheet(); U.tab = 'awards'; render(true); window.scrollTo(0, 0); },
   cDel: async v => {
     const i = +v, S = D.session.state, c = S.courts[i], n = c ? [...c.a, ...c.b].filter(Boolean).length : 0;
     if (S.nc < 2) return toast('You need at least one court', true);
@@ -1920,7 +1941,8 @@ const act = {
       if (f) { try { upd.group_photo = await uploadPhoto(f, `${D.user.id}/session-${D.session.id}.jpg`); } catch (e) { return err('Photo upload failed: ' + (e.message || e)); } }
       const { error } = await sb.from('sessions').update(upd).eq('id', D.session.id);
       if (error) return err(error.message);
-      U.groupFile = null; await loadAll(); closeSheet(); confetti(); toast('Session closed. Awards announced!'); U.tab = 'awards'; render(true);
+      U.groupFile = null; U.cedit = null; U.nedit = null; await loadAll(); closeSheet(); U.tab = 'awards'; render(true); window.scrollTo(0, 0);
+      play('success'); confetti(); setTimeout(() => openSheet({ k: 'wrap' }), 450);
     } finally { b.classList.remove('loading'); }
   },
   saveAnn: async () => { const t = $('#fT').value.trim(); if (!t) return err('Add a headline.'); const { error } = await sb.from('announcements').insert({ title: t, body: $('#fB').value.trim() || null }); if (error) return err(error.message); await loadAll(); closeSheet(); toast('Update posted'); },
