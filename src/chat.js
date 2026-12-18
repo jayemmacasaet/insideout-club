@@ -17,6 +17,7 @@ export function createChat(ctx) {
   const preview = c => {
     if (!c.last_at) return c.kind === 'general' ? 'Say hi to the club 👋' : c.kind === 'admins' ? 'Admins only' : 'No messages yet';
     const who = c.last_sender === D.user.id ? 'You: ' : c.kind !== 'dm' ? uidName(c.last_sender).split(' ')[0] + ': ' : '';
+    if (c.last_kind === 'joined') return c.last_sender === D.user.id ? '🎉 You joined the club' : `🎉 ${uidName(c.last_sender).split(' ')[0]} just joined`;
     if (c.last_deleted) return who + 'Message deleted';
     return who + ({ sticker: 'Sticker', gif: 'GIF', image: '📷 Photo', video: '🎬 Video' }[c.last_kind] || (c.last_body || ''));
   };
@@ -171,6 +172,7 @@ export function createChat(ctx) {
     ms.forEach(m => {
       const d = dayLabel(m.created_at), t = +new Date(m.created_at);
       if (d !== lastDay) { html += `<div class="cday"><span>${d}</span></div>`; lastDay = d; lastSender = null; }
+      if (m.kind === 'joined') { html += `<div class="cjoin" data-mid="${m.id}">${avU(m.sender, 24)}<span>${mine(m.sender) ? '🎉 <b>You</b> joined Inside Out. Welcome!' : `🎉 <b>${esc(uidName(m.sender))}</b> just joined Inside Out. Say hi! 👋`}</span></div>`; lastSender = null; return; }
       const head = group && !mine(m.sender) && (m.sender !== lastSender || t - lastT > 5 * 60e3);
       html += `<div class="cm ${mine(m.sender) ? 'me' : 'them'}${head ? ' head' : ''}" data-mid="${m.id}">
         ${group && !mine(m.sender) ? `<div class="cav">${head ? avU(m.sender, 30) : ''}</div>` : ''}
@@ -182,7 +184,7 @@ export function createChat(ctx) {
     const prevH = box.scrollHeight;
     box.innerHTML = html;
     if (toBottom || atBottom) box.scrollTop = box.scrollHeight; else box.scrollTop += box.scrollHeight - prevH;
-    box.querySelectorAll('.cm').forEach(el => bindPress(el));
+    box.querySelectorAll('.cm, .cjoin').forEach(el => bindPress(el));
   }
   function bindPress(el) {
     let t = null;
@@ -392,7 +394,7 @@ export function createChat(ctx) {
   function onChange(payload) {
     if (payload.eventType === 'DELETE') { if (C.open) loadMsgs(); clearTimeout(listT); listT = setTimeout(() => loadList().then(() => { if (U.tab === 'chat' && !C.open) ctx.render(false); }), 400); return; }
     const m = payload.new; if (!m || !m.conversation_id) return;
-    if (payload.eventType === 'INSERT' && m.sender !== D.user.id) {
+    if (payload.eventType === 'INSERT' && m.sender !== D.user.id && m.kind !== 'joined') {
       const l = C.list.find(x => x.id === m.conversation_id);
       if ((C.open && C.open.id === m.conversation_id) || !(l && l.muted) || m.mention_all || (m.mentions || []).includes(D.user.id)) { if (m.kind === 'sticker' && C.open && C.open.id === m.conversation_id) playSticker(m.body); else play('receive'); }
     }
