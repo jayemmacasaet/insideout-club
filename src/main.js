@@ -1487,7 +1487,7 @@ async function saveCrop() {
 const DARKQ = matchMedia('(prefers-color-scheme: dark)');
 const modePref = () => { try { return localStorage.getItem('iopc-mode') || 'system'; } catch (e) { return 'system'; } };
 const resolveMode = p => p === 'system' ? (DARKQ.matches ? 'dark' : 'light') : p;
-const ACCENTS = [['club', 'Club', 'linear-gradient(135deg,#023020 50%,#C8E62B 50%)'], ['pink', 'Pink', 'linear-gradient(135deg,#b3245f 50%,#ff7eb0 50%)'], ['ocean', 'Ocean', 'linear-gradient(135deg,#0b4f8a 50%,#5cc8ff 50%)'], ['purple', 'Purple', 'linear-gradient(135deg,#4b2a8c 50%,#b89bff 50%)']];
+const ACCENTS = [['club', 'Club', 'linear-gradient(135deg,#023020 50%,#C8E62B 50%)'], ['pink', 'Pink', 'linear-gradient(135deg,#b3245f 50%,#ff7eb0 50%)'], ['ocean', 'Ocean', 'linear-gradient(135deg,#0b4f8a 50%,#5cc8ff 50%)'], ['purple', 'Purple', 'linear-gradient(135deg,#4b2a8c 50%,#b89bff 50%)'], ['black', 'Black', 'linear-gradient(135deg,#0d0d0d 50%,#e9e9e9 50%)']];
 const accentPref = () => { try { return localStorage.getItem('iopc-accent') || 'club'; } catch (e) { return 'club'; } };
 function applyAccent(a) { try { localStorage.setItem('iopc-accent', a); } catch (e) { } if (a === 'club') delete document.documentElement.dataset.accent; else document.documentElement.dataset.accent = a; }
 // Android status bar / browser bar follows the app's light or dark look

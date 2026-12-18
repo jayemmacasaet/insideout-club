@@ -1382,3 +1382,8 @@ button.slot{width:100%;text-align:left;border:0;font:inherit;color:inherit}
 .set.colors,.set.colors .swrow{overflow:visible}
 .set.colors .swrow{padding-top:10px}
 .set.colors .acsw{padding:6px 2px 2px}
+/* Black: monochrome. Light mode = black buttons; dark mode flips to near-white so they stay visible */
+:root[data-accent=black]{--acc:#111111;--acc2:#3d3d3d;--on:#fff;--ball:#cfcfcf;--b1:#e2e2e2;--b2:#efefef;--b3:#dcdcdc;--glass2:rgba(0,0,0,.05);--stroke:rgba(0,0,0,.09);--hair:rgba(0,0,0,.09);--inner:rgba(0,0,0,.03);--track:rgba(0,0,0,.09);--sho:rgba(0,0,0,.1);--sk1:rgba(0,0,0,.04);--sk2:rgba(0,0,0,.1)}
+:root[data-mode=dark][data-accent=black]{--acc:#f0f0f0;--acc2:#bdbdbd;--on:#0a0a0a;--ball:#e6e6e6;--b1:#2c2c2c;--b2:#3b3b3b;--b3:#1b1b1b;--glass2:rgba(255,255,255,.1);--stroke:rgba(255,255,255,.13);--hair:rgba(255,255,255,.08);--inner:rgba(255,255,255,.06);--track:rgba(255,255,255,.1);--sho:rgba(0,0,0,.25);--sk1:rgba(255,255,255,.05);--sk2:rgba(255,255,255,.12)}
+:root[data-mode=dark][data-accent=black] .live{background:rgba(255,255,255,.14)}
+:root[data-accent=black] .men.me{background:rgba(128,128,128,.3)}
