@@ -1257,3 +1257,8 @@ img.acmedia{object-fit:cover}
 .tnm b{font-size:17px;white-space:nowrap}
 .tnm .amp{font-size:15px;color:var(--mute);font-weight:500}
 .tpl > small{font-size:11.5px;color:var(--mute)}
+/* admin extras on the scoreboard: tappable names + Won button at the bottom of each team */
+.tnm .nmb{font:inherit;font-size:17px;font-weight:700;color:var(--ink);background:none;border:0;padding:0;white-space:nowrap}
+.tnm .nmb.me{color:var(--acc)}
+:root[data-mode=light] .tnm .nmb.me{color:color-mix(in srgb,var(--acc) 55%,#1a2a00)}
+.ctc .twin{margin-top:auto;width:100%;justify-content:center}
