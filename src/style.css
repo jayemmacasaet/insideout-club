@@ -1368,3 +1368,5 @@ button.slot{width:100%;text-align:left;border:0;font:inherit;color:inherit}
 /* no single word left alone on the last line of a big title */
 .hero h2,.awst{text-wrap:balance}
 .homephone > .shead.first{margin-top:28px}
+.awsw2{position:relative}
+.awdel{position:absolute;top:12px;right:12px;z-index:3;width:34px;height:34px;border-radius:50%;border:0;font-size:20px;line-height:1;color:#fff;background:rgba(0,0,0,.55);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);display:grid;place-items:center}

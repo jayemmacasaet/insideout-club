@@ -514,12 +514,12 @@ function awardsList() {
     const G = D.games.filter(g => g.session_id === x.id), live = x.status === 'open', A = deck(x), top = A.find(it => it.k === 'award');
     const players = new Set(G.flatMap(g => [...g.team_a, ...g.team_b])).size, ph = x.group_photo || locPhoto(x.venue) || D.club.court_photo;
     const when = live ? 'Live now' : isToday(x.starts_at) ? 'Tonight' : fmtDate(x.starts_at, { weekday: 'short', month: 'short', day: 'numeric' });
-    return `<button class="awsc glass tap ${ph ? 'photo' : ''}" data-a="awPick" data-v="${x.id}">${ph ? `<span class="hbg" style="background-image:url('${esc(ph)}')"></span>` : courtArt}<span class="awsx">
+    return `<div class="awsw2">${D.admin && !live ? `<button class="awdel tap" data-a="awDel" data-v="${x.id}" aria-label="Delete these awards">×</button>` : ''}<button class="awsc glass tap ${ph ? 'photo' : ''}" data-a="awPick" data-v="${x.id}">${ph ? `<span class="hbg" style="background-image:url('${esc(ph)}')"></span>` : courtArt}<span class="awsx">
       ${live ? '<span class="pill livep"><i></i>Live · updating</span>' : `<span class="pill awd">${esc(when)}</span>`}
       <b class="awst">${esc(x.title || 'Open play')}</b>
       ${x.venue ? `<span class="awsm">${PIN}<span>${esc(x.venue)}</span></span>` : ''}<span class="awsm">${G.length} game${G.length === 1 ? '' : 's'} · ${players} players</span>
       ${top ? `<span class="awsw"><span class="avs">${top.ids.slice(0, 2).map(id => av(id, 26)).join('')}</span><span><small>${esc(top.label)}</small>${esc(top.who)}</span></span>` : ''}</span>
-      <span class="play" aria-hidden="true">${ic(I.arrow).replace('<svg', '<svg width="22" height="22"')}</span></button>`;
+      <span class="play" aria-hidden="true">${ic(I.arrow).replace('<svg', '<svg width="22" height="22"')}</span></button></div>`;
   };
   return `<h1 class="title">Club <span class="ser">Awards</span></h1><p class="sub">${L.length ? 'Tap a session to see its winners and save the award cards.' : 'Awards show up here after the first scored games of an open play.'}</p>
   ${L.length ? `<div class="awsl">${L.map(card).join('')}</div>` : '<div class="empty glass">No awards yet. Play a few games and they’ll appear here.</div>'}`;
@@ -1977,6 +1977,17 @@ const act = {
   gAdjust: () => cropGroup(),
   gRemove: () => { U.groupFile = null; U.groupOrig = null; sheetRerender(); },
   awPick: v => { U.awSess = v; update(false); window.scrollTo(0, 0); },
+  awDel: async (v, b) => {
+    const x = awSessions().find(s => s.id === v); if (!x) return;
+    const n = D.games.filter(g => g.session_id === v).length;
+    if (!confirm(`Delete the awards for “${x.title || 'Open play'}” (${fmtDate(x.starts_at, { weekday: 'short', month: 'short', day: 'numeric' })})?\n\nThis also removes its ${n} game${n === 1 ? '' : 's'} from the standings and everyone’s ratings. It can’t be undone.`)) return;
+    b && b.classList.add('loading');
+    const { error } = await sb.from('games').delete().eq('session_id', v);
+    b && b.classList.remove('loading');
+    if (error) return toast(error.message, true);
+    if (U.awSess === v) U.awSess = null;
+    await loadAll(); update(false); toast('Awards deleted', false);
+  },
   awBack: () => { U.awSess = null; update(false); window.scrollTo(0, 0); },
   cDel: async v => {
     const i = +v, S = D.session.state, c = S.courts[i], n = c ? [...c.a, ...c.b].filter(Boolean).length : 0;
