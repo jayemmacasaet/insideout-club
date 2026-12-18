@@ -456,9 +456,9 @@ function stand() {
 
 const fmtDay = d => new Date(d || Date.now()).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: TZ });
 // Everything the Awards tab can show for the latest session: cover, awards, podium, standings
-function deck() {
-  const AS = aSess(); if (!AS) return [];
-  const sg = aGames(), first = sg[0];
+function deck(AS = aSess()) {
+  if (!AS) return [];
+  const sg = D.games.filter(g => g.session_id === AS.id), first = sg[0];
   if (!sg.length) return [];
   const prior = D.games.filter(g => g.session_id !== AS.id && g.created_at < first.created_at);
   const res = sessionAwards(D.players, prior, sg), out = [];
@@ -481,14 +481,32 @@ function summaryHTML() {
   <p class="pace">${avgG ? `Average game <b>${mins(avgG)}</b>` : ''}${avgG && avgW ? ' · ' : ''}${avgW ? `Average wait <b>${mins(avgW)}</b>` : ''}</p>
   ${D.admin ? `<details class="part"><summary>Participation <span>fewest games first · admins only</span></summary>${ids.map(id => `<div class="prow">${av(id, 26)}<span class="nm">${esc(P(id).name)}</span><span class="g"><b>${gp[id] || 0}</b> games · ${(wn[id] || 0)}–${(gp[id] || 0) - (wn[id] || 0)}</span></div>`).join('')}</details>` : ''}</section>`;
 }
+// Awards home: one photo card per session with awards, newest first (a live one on top)
+function awardsList() {
+  const L = awSessions();
+  const card = x => {
+    const G = D.games.filter(g => g.session_id === x.id), live = x.status === 'open', A = deck(x), top = A.find(it => it.k === 'award');
+    const players = new Set(G.flatMap(g => [...g.team_a, ...g.team_b])).size, ph = x.group_photo || locPhoto(x.venue) || D.club.court_photo;
+    const when = live ? 'Live now' : isToday(x.starts_at) ? 'Tonight' : fmtDate(x.starts_at, { weekday: 'short', month: 'short', day: 'numeric' });
+    return `<button class="awsc glass tap ${ph ? 'photo' : ''}" data-a="awPick" data-v="${x.id}">${ph ? `<span class="hbg" style="background-image:url('${esc(ph)}')"></span>` : courtArt}<span class="awsx">
+      ${live ? '<span class="pill livep"><i></i>Live · updating</span>' : `<span class="pill awd">${esc(when)}</span>`}
+      <b class="awst">${esc(x.title || 'Open play')}</b>
+      ${x.venue ? `<span class="awsm">${PIN}<span>${esc(x.venue)}</span></span>` : ''}<span class="awsm">${G.length} game${G.length === 1 ? '' : 's'} · ${players} players</span>
+      ${top ? `<span class="awsw"><span class="avs">${top.ids.slice(0, 2).map(id => av(id, 26)).join('')}</span><span><small>${esc(top.label)}</small>${esc(top.who)}</span></span>` : ''}</span>
+      <span class="play" aria-hidden="true">${ic(I.arrow).replace('<svg', '<svg width="22" height="22"')}</span></button>`;
+  };
+  return `<h1 class="title">Club <span class="ser">Awards</span></h1><p class="sub">${L.length ? 'Tap a session to see its winners and save the award cards.' : 'Awards show up here after the first scored games of an open play.'}</p>
+  ${L.length ? `<div class="awsl">${L.map(card).join('')}</div>` : '<div class="empty glass">No awards yet. Play a few games and they’ll appear here.</div>'}`;
+}
 function awards() {
+  if (!U.awSess || !awSessions().some(x => x.id === U.awSess)) return awardsList();
   const A = deck();
   const icon = it => it.k === 'cover' ? I.cal : it.k === 'board' ? (I.chart || I.list || I.trophy) : it.k === 'podium' ? (I.crown || I.trophy) : I.trophy;
   const S0 = aSess(), isLive = S0 && S0.status === 'open', L = awSessions();
   const chip = x => { const on = S0 && x.id === S0.id, d = new Date(x.starts_at); return `<button class="aws tap ${on ? 'on' : ''}" data-a="awPick" data-v="${x.id}">${x.status === 'open' ? '<i class="ldot"></i>' : ''}<small>${x.status === 'open' ? 'Live now' : isToday(x.starts_at) ? 'Today' : fmtDate(d, { weekday: 'short', month: 'short', day: 'numeric' })}</small><b>${esc(x.title || 'Open play')}</b></button>`; };
-  return `<h1 class="title">${isLive || (S0 && isToday(S0.starts_at)) ? 'Tonight’s' : 'Past'} <span class="ser">Awards</span></h1>
+  return `<button class="awback tap" data-a="awBack">‹ All sessions</button><h1 class="title">${isLive || (S0 && isToday(S0.starts_at)) ? 'Tonight’s' : 'Past'} <span class="ser">Awards</span></h1>
   <p class="sub">${isLive ? '<span class="livep pill" style="margin:0 6px 0 0"><i></i>Live</span>Updates after every game. Tap a card to save it.' : S0 ? `${esc(S0.title || 'Open play')} · ${fmtDate(S0.starts_at, { weekday: 'long', month: 'short', day: 'numeric' })}. Tap a card to save it for your story or feed.` : 'Tap a card to see it and save it for your story or feed'}</p>
-  ${L.length > 1 ? `<div class="awstrip">${L.map(chip).join('')}</div>` : ''}
+
   ${summaryHTML()}
   <div class="aw">${A.length ? A.map((it, i) => `<button class="awc glass tap" data-a="story" data-v="${i}"><span class="medal">${ic(icon(it))}</span><span class="tx"><small>${esc(it.label)}</small><b style="display:flex;align-items:center;gap:8px">${it.ids.slice(0, 3).map(id => av(id, 24)).join('')}${esc(it.who)}</b><span>${esc(it.why)}</span></span><span class="go">${ic(I.arrow).replace('<svg', '<svg width="18" height="18"')}</span></button>`).join('') : '<div class="empty glass">Awards appear once games are scored.</div>'}</div>`;
 }
@@ -1551,6 +1569,7 @@ const act = {
     }
   },
   tab: v => {
+    if (U.tab === v && v === 'awards' && U.awSess) { U.awSess = null; update(false); window.scrollTo(0, 0); return; }
     if (U.tab === v) return;
     if (U.tab === 'chat' && chat && chat.isOpen()) chat.close(true);
     U.tab = v;
@@ -1909,7 +1928,7 @@ const act = {
   },
   cseg: v => { if (U.cseg === v) return; U.cseg = v; U.cedit = null; render(false); window.scrollTo({ top: 0, behavior: RM ? 'auto' : 'smooth' }); },
   goSave: () => { closeSheet(); U.tab = 'courts'; U.cseg = 'live'; render(true); setTimeout(() => { const c = document.querySelector('.court.cc:not(.ready)'); if (c) c.scrollIntoView({ behavior: 'smooth', block: 'center' }); }, 150); },
-  seeAwards: () => { closeSheet(); U.awSess = null; U.tab = 'awards'; render(true); window.scrollTo(0, 0); },
+  seeAwards: () => { closeSheet(); U.awSess = (awSessions()[0] || {}).id || null; U.tab = 'awards'; render(true); window.scrollTo(0, 0); },
   startPlay: async (v, b) => {
     const x = D.session, S = x.state || {}, ids = [...new Set([...(S.checked || []), ...paidNotIn(x)])];
     if (!confirm(`Start “${x.title}” now?\n\nCourts open and ${ids.length ? `the ${ids.length} player${ids.length === 1 ? '' : 's'} who joined get a notification to check in` : 'players can start checking in'}.`)) return;
@@ -1929,7 +1948,8 @@ const act = {
   },
   gAdjust: () => cropGroup(),
   gRemove: () => { U.groupFile = null; U.groupOrig = null; sheetRerender(); },
-  awPick: v => { U.awSess = v; update(false); window.scrollTo({ top: 0, behavior: 'smooth' }); },
+  awPick: v => { U.awSess = v; update(false); window.scrollTo(0, 0); },
+  awBack: () => { U.awSess = null; update(false); window.scrollTo(0, 0); },
   cDel: async v => {
     const i = +v, S = D.session.state, c = S.courts[i], n = c ? [...c.a, ...c.b].filter(Boolean).length : 0;
     if (S.nc < 2) return toast('You need at least one court', true);
@@ -2014,7 +2034,7 @@ const act = {
       if (f) { try { upd.group_photo = await uploadPhoto(f, `${D.user.id}/session-${D.session.id}.jpg`); } catch (e) { return err('Photo upload failed: ' + (e.message || e)); } }
       const { error } = await sb.from('sessions').update(upd).eq('id', D.session.id);
       if (error) return err(error.message);
-      U.groupFile = null; U.groupOrig = null; U.awSess = null; U.cedit = null; U.nedit = null; await loadAll(); closeSheet(); U.tab = 'awards'; render(true); window.scrollTo(0, 0);
+      U.groupFile = null; U.groupOrig = null; U.cedit = null; U.nedit = null; await loadAll(); closeSheet(); U.awSess = (awSessions()[0] || {}).id || null; U.tab = 'awards'; render(true); window.scrollTo(0, 0);
       play('success'); confetti(); setTimeout(() => openSheet({ k: 'wrap' }), 450);
     } finally { b.classList.remove('loading'); }
   },
