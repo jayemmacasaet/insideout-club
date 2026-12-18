@@ -68,7 +68,7 @@ const myClaimFor = sid => (D.allClaims || []).filter(c => c.session_id === sid &
 // Awards use tonight's session once it has games; until then, the last closed session
 // Sessions that have awards (games were scored), newest first; the running one first
 const awSessions = () => { const has = x => D.games.some(g => g.session_id === x.id); return [...(D.open || []).filter(x => started(x) && has(x)), ...(D.closed || []).filter(has)]; };
-const aSess = () => { if (U.awSess) { const x = awSessions().find(s => s.id === U.awSess); if (x) return x; } return (D.session && D.games.some(g => g.session_id === D.session.id)) ? D.session : (D.lastClosed || D.session); };
+const aSess = () => { if (U.awSess) { const x = awSessions().find(s => s.id === U.awSess); if (x) return x; } return (D.session && D.games.some(g => g.session_id === D.session.id)) ? D.session : (awSessions()[0] || D.lastClosed || D.session); };
 const aGames = () => { const x = aSess(); return x ? D.games.filter(g => g.session_id === x.id) : []; };
 const isToday = iso => mnl(iso).ymd === mnl().ymd;
 
