@@ -317,7 +317,7 @@ function courts() {
     <div class="set"><span class="ic">${ic(I.bolt)}</span><label>Win by 2<small>Winner must lead by 2</small></label><button class="sw" role="switch" aria-checked="${S.wb2}" aria-label="Win by 2" data-a="wb2"></button></div>
   </div>`;
   const segs = [['live', 'Live'], ['players', 'Players'], ['settings', 'Settings'], ['log', 'Log']];
-  return `<h1 class="title">Live <span class="ser">Courts</span></h1>
+  return `<div class="trow"><h1 class="title">Live <span class="ser">Courts</span></h1>${A ? `<button class="endb tap" data-a="sheet" data-v="closeSess">End session</button>` : ''}</div>
   <p class="sub">${S.courts.filter(Boolean).length} games on · ${S.q.length} waiting · ${G.length} played</p>
   <button class="btn ghost wide tap" data-a="sheet" data-v="roster:${D.session.id}" style="margin-bottom:12px">${ic(I.users).replace('<svg', '<svg width="18" height="18"')} Players · ${S.checked.length}/${D.session.cap}${sitting > 0 ? ` · ${sitting} sitting out` : ''}</button>
   ${A ? `<div class="chips kinds full csegs">${segs.map(([k, l]) => `<button aria-pressed="${seg === k}" data-a="cseg" data-v="${k}">${l}${k === 'players' && (D.allClaims || []).some(c => c.session_id === D.session.id && c.status === 'pending') ? ' <i class="sdot"></i>' : ''}</button>`).join('')}</div>` : ''}
@@ -1009,9 +1009,9 @@ function sheetHTML() {
     ${!s && (D.lastClosed || D.session) && (D.lastClosed || D.session).state?.checked?.length ? `<div class="settings glass" style="margin-top:12px"><div class="set"><span class="ic">${ic(I.users)}</span><label>Start with same players<small>Check in the ${(D.lastClosed || D.session).state.checked.length} players from “${esc((D.lastClosed || D.session).title)}” and keep its mode and scoring</small></label><button class="sw" role="switch" aria-checked="${!!U.samePl}" aria-label="Start with same players" data-a="samePl"></button></div></div>` : ''}
     <p class="err" id="err"></p><button class="btn wide tap" data-a="saveSession">${s ? 'Save changes' : 'Create open play'}</button><button class="btn wide ghost tap" data-a="close">Cancel</button>`;
   }
-  if (k === 'closeSess') return `<h2>Close <span class="ser">session</span></h2><p>Awards are worked out from tonight’s games and shown to everyone.</p>
+  if (k === 'closeSess') return `<h2>End <span class="ser">session</span></h2><p>Awards are worked out from tonight’s games and shown to everyone.</p>${(() => { const on = (D.session?.state?.courts || []).filter(c => c && c.t0).length; return on ? `<div class="rnote"><b>!</b>${on} game${on === 1 ? ' is' : 's are'} still being played. Save ${on === 1 ? 'its score' : 'their scores'} first, or ${on === 1 ? 'it won’t' : 'they won’t'} count.</div>` : ''; })()}
     <div class="gphoto"><label class="gpick tap" id="gPick">${U.groupFile ? `<img src="${URL.createObjectURL(U.groupFile)}" alt="Group photo">` : `${ic(I.cam)}<b>Add a group or court photo</b><span>Used on the session cover and standings cards</span>`}<input type="file" accept="image/*" hidden data-c="groupPhoto"></label></div>
-    <p class="err" id="err"></p><button class="btn wide tap" data-a="closeSession">${'Close session and announce awards'}</button><button class="btn wide ghost tap" data-a="close">Cancel</button>
+    <p class="err" id="err"></p><button class="btn wide tap" data-a="closeSession">End session and announce awards</button><button class="btn wide ghost tap" data-a="close">Cancel</button>
     <p class="sub" style="text-align:center;font-size:12px;margin-top:8px">The photo is optional. Without one, the club court photo is used.</p>`;
   if (k === 'crop') return `<h2>Adjust your <span class="ser">photo</span></h2><p>Drag to move. Pinch or use the slider to zoom.</p>
     <div class="crop" id="crop"><img id="cropImg" alt="Your photo" draggable="false"><i class="cring"></i></div>
