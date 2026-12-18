@@ -1074,8 +1074,8 @@ function sheetHTML() {
   if (k === 'reject') return rejectHTML();
   if (k === 'create') return `<h2>Create</h2><p>Only admins can post these.</p><div class="list cmenu">${[
     ['newSession', I.court, 'Open play', 'Schedule a session with queue, payments and courts'],
-    ['newAnn', I.bell, 'Update', 'Short announcement in the Updates feed'],
     ['newEvent', I.cal || I.trophy, 'Event', 'Tournament, clinic or special day with a date and fee'],
+    ['newAnn', I.bell, 'Update', 'Short announcement in the Updates feed'],
     ['poNew', I.shirt || I.cash, 'Pre-order', 'Merch like jerseys: photos, sizes, payment upfront']
   ].map(([v, icn, t, d]) => `<button class="item glass tap" data-a="createGo" data-v="${v}"><div class="ic">${ic(icn)}</div><div class="tx"><b>${t}</b><span>${d}</span></div>${ic(I.arrow).replace('<svg', '<svg width="18" height="18"')}</button>`).join('')}</div>`;
   if (k === 'po') return poHTML();
