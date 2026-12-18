@@ -197,6 +197,7 @@ const courtArt = `<svg class="court" viewBox="0 0 200 140" fill="none" stroke="c
 
 // Long names on the big cards shrink until they fit on two lines (never smaller than 18px, then "…")
 function fitHeads(root) {
+  if (headRO && root.id === 'view') root.querySelectorAll('.hero, .awsc').forEach(c => { if (!c._ro) { c._ro = 1; headRO.observe(c); } });
   root.querySelectorAll('.hero h2, .awst').forEach(h => {
     h.style.fontSize = ''; h.classList.remove('clamp2');
     let fs = parseFloat(getComputedStyle(h).fontSize); const lh = () => parseFloat(getComputedStyle(h).lineHeight) || fs * 1.15;
@@ -204,7 +205,11 @@ function fitHeads(root) {
     if (h.scrollHeight > lh() * 2 + 2) h.classList.add('clamp2');
   });
 }
-addEventListener('resize', () => { const v = document.getElementById('view'); if (v) fitHeads(v); });
+const refit = () => { const v = document.getElementById('view'); if (v) fitHeads(v); };
+addEventListener('resize', refit);
+// the heading font can finish loading after the first measure: measure again then, and when a card changes width
+document.fonts?.ready.then(refit); document.fonts?.addEventListener?.('loadingdone', refit);
+const headRO = typeof ResizeObserver === 'function' ? new ResizeObserver(es => es.forEach(e => { const h = e.target.querySelector('h2, .awst'); if (h && h.dataset.w !== String(Math.round(e.contentRect.width))) { h.dataset.w = Math.round(e.contentRect.width); fitHeads(e.target); } })) : null;
 // ---------- screens ----------
 // The earliest upcoming item gets the big card: an open play (always, once it has started) or an event
 const evStart = e => pht(e.starts_on, (e.start_time || '00:00').slice(0, 5)).getTime();
