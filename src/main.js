@@ -241,6 +241,7 @@ const PLAY = '<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor
 const LOCK = '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>';
 const lockMate = id => { const l = (D.session?.state?.locks || []).find(x => x.includes(id)); return l ? l.find(x => x !== id) : null; };
 const isLocked = (x, y) => !!x && !!y && lockMate(x) === y;
+const PBI = (n = 24) => `<svg class="pbi" viewBox="0 0 24 24" width="${n}" height="${n}" aria-hidden="true"><g transform="rotate(32 9 12)"><path d="M3.6 4.4C3.6 2.3 5.2 1.2 9 1.2s5.4 1.1 5.4 3.2v8.2c0 2.1-1.8 3.4-5.4 3.4s-5.4-1.3-5.4-3.4z" fill="currentColor"/><path d="M5 4.6C5 3.2 6.2 2.5 9 2.5s4 .7 4 2.1v7.9c0 1.4-1.4 2.3-4 2.3s-4-.9-4-2.3z" fill="none" stroke="rgba(0,0,0,.28)" stroke-width=".7"/><rect x="7" y="15.2" width="4" height="1.6" rx=".6" fill="currentColor"/><rect x="7.6" y="15.4" width="2.8" height="7" rx="1.2" fill="currentColor"/><path d="M7.6 17.6h2.8M7.6 19.6h2.8" stroke="rgba(0,0,0,.35)" stroke-width=".8"/></g><circle cx="19" cy="5.2" r="3.6" fill="#d4ec3a" stroke="#1a2a00" stroke-width="1"/><g fill="#1a2a00" opacity=".6"><circle cx="17.7" cy="4.2" r=".62"/><circle cx="20.2" cy="4.4" r=".62"/><circle cx="19" cy="6.1" r=".62"/><circle cx="17.9" cy="6.9" r=".5"/><circle cx="20.4" cy="6.6" r=".5"/></g></svg>`;
 const CN = i => (String(D.session?.state?.cnames?.[i] ?? '').trim()) || 'Court ' + (i + 1);
 const since = iso => iso ? clock(Date.now() - Date.parse(iso)) : '';
 const BELL = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10 21a2 2 0 0 0 4 0"/></svg>';
@@ -295,7 +296,7 @@ function courts() {
     const ci = S.courts.findIndex(c => c && [...c.a, ...c.b].includes(me));
     if (ci >= 0) { const c = S.courts[ci], mine = c.a.includes(me) ? c.a : c.b, opp = c.a.includes(me) ? c.b : c.a, pt = mine.find(x => x && x !== me);
       if (!c.t0) return `<div class="whr up"><div class="wi">🔔</div><div class="wtx"><b>You’re up on ${CN(ci)}!</b><span>Head to the court${pt ? ' with ' + esc(P(pt).name.split(' ')[0]) : ''}. The game starts soon.</span></div></div>`;
-      return `<div class="whr on"><div class="wi">🏓</div><div class="wtx"><b>You’re on ${CN(ci)}</b><span>${pt ? 'With ' + esc(P(pt).name.split(' ')[0]) + ' · ' : ''}vs ${opp.filter(Boolean).map(x => esc(P(x).name.split(' ')[0])).join(' & ') || '…'}</span></div>${c.t0 ? `<span class="wclk" data-t0="${c.t0}">${since(c.t0)}</span>` : ''}</div>`; }
+      return `<div class="whr on"><div class="wi">${PBI(26)}</div><div class="wtx"><b>You’re on ${CN(ci)}</b><span>${pt ? 'With ' + esc(P(pt).name.split(' ')[0]) + ' · ' : ''}vs ${opp.filter(Boolean).map(x => esc(P(x).name.split(' ')[0])).join(' & ') || '…'}</span></div>${c.t0 ? `<span class="wclk" data-t0="${c.t0}">${since(c.t0)}</span>` : ''}</div>`; }
     const ni = next.findIndex(m => [...m.a, ...m.b].includes(me));
     if (ni >= 0) return `<div class="whr up"><div class="wi">🔔</div><div class="wtx"><b>You’re up next${ni ? ' (match ' + (ni + 1) + ')' : ''}</b><span>Get ready, you’ll play when a court frees up.</span></div></div>`;
     const qi = S.q.findIndex(e => e.id === me);
@@ -404,7 +405,7 @@ function lobbyHTML() {
   const me = D.me?.id, mine = me && ids.includes(me), c = myClaimFor(x.id), ph = locPhoto(x.venue) || D.club.court_photo;
   const st = !me ? '' : mine ? `<div class="whr on"><div class="wi">✓</div><div class="wtx"><b>You’re in!</b><span>When you arrive, tap “I’m here” to join the line. We’ll notify you when it starts.</span></div></div>`
     : c && c.status === 'pending' ? `<div class="whr q"><div class="wi">⏳</div><div class="wtx"><b>Your payment is being checked</b><span>You’ll get a notification once you’re confirmed.</span></div></div>`
-    : `<div class="whr out"><div class="wi">🏓</div><div class="wtx"><b>You haven’t joined yet</b><span>Join from Home to save your spot.</span></div><button class="btn sm tap" data-a="tab" data-v="home">Join</button></div>`;
+    : `<div class="whr out"><div class="wi">${PBI(26)}</div><div class="wtx"><b>You haven’t joined yet</b><span>Join from Home to save your spot.</span></div><button class="btn sm tap" data-a="tab" data-v="home">Join</button></div>`;
   return `<h1 class="title">Live <span class="ser">Courts</span></h1><p class="sub">${isToday(x.starts_at) ? 'Tonight' : fmtDate(x.starts_at, { weekday: 'long', month: 'short', day: 'numeric' })} · starts ${fmtDate(x.starts_at, { hour: 'numeric', minute: '2-digit' })}</p>
   <section class="lobby glass ${ph ? 'photo' : ''}">${ph ? `<div class="hbg" style="background-image:url('${esc(ph)}')"></div>` : ''}<div class="lbx">
     <span class="pill rdy">Not started yet</span><h2>${esc(x.title)}</h2>${x.venue ? `<p>${locLink(x.venue)}</p>` : ''}
@@ -856,7 +857,7 @@ function nBadge() {
   const b = $('#nbadge'); if (!b) return; const n = (D.notifs || []).filter(x => !x.read_at).length;
   b.hidden = !n; b.textContent = n > 9 ? '9+' : n; $('#bell')?.setAttribute('aria-label', n ? `Notifications, ${n} unread` : 'Notifications');
 }
-const NICON = { award: '🏆', update: '📢', comment: '💬', pay: '💳', order: '👕', event: '🏆', call: '🏓', info: '🔔' };
+const NICON = { award: '🏆', update: '📢', comment: '💬', pay: '💳', order: '👕', event: '🏆', call: PBI(20), info: '🔔' };
 function inboxHTML() {
   const L = D.notifs || [], un = L.filter(x => !x.read_at).length;
   return `<h2>Notifications</h2><p>${un ? `${un} unread` : 'You’re all caught up.'}</p>
@@ -1641,9 +1642,9 @@ const act = {
     const { error } = await sb.rpc('record_game', { sid: D.session.id, expected: row.version, court_no: ci + 1, a: c.a, b: c.b, sa, sb: sbv, new_state: st, started: c.t0 || null });
     if (error) { btn.classList.remove('loading'); await loadAll(); return err(error.message.includes('conflict') ? 'Someone else just updated. Try again.' : error.message); }
     await loadAll(); U.flash = ci; closeSheet(); toast(`${CN(ci)}: ${Math.max(sa, sbv)}–${Math.min(sa, sbv)} saved`, false);
-    const nc = D.session.state.courts[ci]; if (nc) sendCall([...nc.a, ...nc.b].filter(Boolean), `You’re up on ${CN(ci)}! 🏓`, 'Head to the court now.', true);
+    const nc = D.session.state.courts[ci]; if (nc) sendCall([...nc.a, ...nc.b].filter(Boolean), `You’re up on ${CN(ci)}!`, 'Head to the court now.', true);
   },
-  callCourt: v => { const c = D.session.state.courts[+v]; if (c) sendCall([...c.a, ...c.b].filter(Boolean), `You’re up on ${CN(+v)}! 🏓`, 'Head to the court now.'); },
+  callCourt: v => { const c = D.session.state.courts[+v]; if (c) sendCall([...c.a, ...c.b].filter(Boolean), `You’re up on ${CN(+v)}!`, 'Head to the court now.'); },
   callNext: v => { const m = (D.session.state.next || [])[+v]; if (m) sendCall([...m.a, ...m.b], 'Get ready, you’re up next', 'Your match starts when the next court frees up.'); },
   cStart: async v => {
     const i = +v; if (D.session.state.courts[i]?.t0) return;
@@ -1891,7 +1892,7 @@ const act = {
     const ok = await mutate(s => { s.started = true; s.startedAt = new Date().toISOString(); s.here = []; s.q = []; s.courts = []; s.next = []; ids.forEach(id => { if (!s.checked.includes(id)) s.checked.push(id); }); });
     b && b.classList.remove('loading');
     if (!ok) return;
-    if (ids.length) await sendCall(ids, 'Open play has started 🏓', `${x.title}${x.venue ? ' · ' + x.venue : ''}. Tap “I’m here” when you’re at the court to join the line.`, true);
+    if (ids.length) await sendCall(ids, 'Open play has started', `${x.title}${x.venue ? ' · ' + x.venue : ''}. Tap “I’m here” when you’re at the court to join the line.`, true);
     play('start'); U.cseg = 'players'; update(false); window.scrollTo(0, 0); toast('Open play started. Check players in as they arrive.', false);
   },
   selfIn: async (v, b) => {
