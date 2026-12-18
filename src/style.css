@@ -1310,3 +1310,6 @@ button.slot{width:100%;text-align:left;border:0;font:inherit;color:inherit}
 .lbav .more{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;font-size:12px;font-weight:800;background:var(--glass2)}
 .lobby + .whr{margin-top:12px}
 .lbx .pill.rdy{background:var(--acc);color:var(--on);animation:none}
+.gpick.gdone{padding:0;aspect-ratio:4/3;overflow:hidden}
+.gpick.gdone img{width:100%;height:100%;object-fit:cover}
+.gacts{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}.gacts > *{flex:1;justify-content:center;cursor:pointer;white-space:nowrap}

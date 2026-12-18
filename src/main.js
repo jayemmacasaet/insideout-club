@@ -1063,7 +1063,7 @@ function sheetHTML() {
     ${on.length ? `<div class="rnote"><b>!</b><span>${on.map(i => esc(CN(i))).join(', ')} ${on.length === 1 ? 'is' : 'are'} still playing. Save ${on.length === 1 ? 'that score' : 'those scores'} first, or ${on.length === 1 ? 'that game won’t' : 'those games won’t'} count.</span></div>
       <button class="btn wide ghost tap" data-a="goSave" style="margin-top:8px">Save the score${on.length === 1 ? '' : 's'} first</button>` : ''}
     ${G.length ? '' : '<div class="rnote"><b>!</b><span>No games were scored, so there won’t be any awards for this session.</span></div>'}
-    ${G.length ? `<div class="gphoto"><label class="gpick tap" id="gPick">${U.groupFile ? `<img src="${URL.createObjectURL(U.groupFile)}" alt="Group photo">` : `${ic(I.cam)}<b>Add a group or court photo</b><span>Optional. Used on the session cover and standings cards</span>`}<input type="file" accept="image/*" hidden data-c="groupPhoto"></label></div>` : ''}
+    ${G.length ? `<div class="gphoto">${U.groupFile ? `<div class="gpick gdone"><img src="${URL.createObjectURL(U.groupFile)}" alt="Group photo"></div><div class="gacts"><button class="btn sm ghost tap" data-a="gAdjust">Adjust</button><label class="btn sm ghost tap">Change<input type="file" accept="image/*" hidden data-c="groupPhoto"></label><button class="btn sm ghost tap" data-a="gRemove">Remove</button></div>` : `<label class="gpick tap" id="gPick">${ic(I.cam)}<b>Add a group or court photo</b><span>Optional. You’ll frame it to fit the award cards.</span><input type="file" accept="image/*" hidden data-c="groupPhoto"></label>`}</div>` : ''}
     <p class="err" id="err"></p><button class="btn wide tap ${on.length ? 'warnb' : ''}" data-a="closeSession">${on.length ? 'End anyway' : G.length ? '🏆 End and announce awards' : 'End session'}</button><button class="btn wide ghost tap" data-a="close">Keep playing</button>`;
   }
   if (k === 'wrap') {
@@ -1301,16 +1301,24 @@ function locEditPh() {
   return `<label class="gpick lphoto tap" style="margin-top:6px">${src ? `<img src="${esc(src)}" alt="Location photo"><span class="lchg">Change photo</span>` : `${ic(I.cam)}<b>Add location photo</b><span>You’ll crop it to fit the card.</span>`}<input type="file" accept="image/*" hidden data-c="locEditPhoto"></label>`;
 }
 function locEditKeep() { const o = U.sheet; if (o?.k !== 'locEdit' || !$('#leN')) return; o.d = { name: $('#leN').value, map: $('#leM').value }; }
-async function openLocCrop(file, cb) {
+async function cropGroup() {
+  if (!U.groupOrig) return;
+  await openLocCrop(U.groupOrig, blob => {
+    U.groupFile = new File([blob], 'group.jpg', { type: 'image/jpeg' });
+    if (U.sheet?.k === 'closeSess') sheetRerender();
+  }, { asps: [['4/3', 'Best for cards'], ['16/9', 'Wide']], title: 'Frame the group <span class="ser">photo</span>', hint: 'Drag to move. Pinch or use the slider to zoom. Keep faces in the middle so every award card shows them.' });
+}
+async function openLocCrop(file, cb, o = {}) {
+  const asps = o.asps || [['16/9', '16:9 Wide'], ['5/4', '5:4']];
   const u = URL.createObjectURL(file), im = new Image();
   const ok = await new Promise(r => { im.onload = () => r(true); im.onerror = () => r(false); im.src = u; });
   if (!ok || !im.width) { URL.revokeObjectURL(u); toast('That file couldn’t be read as an image'); return; }
   $('#cropov')?.remove();
   const el = document.createElement('div'); el.className = 'cropov'; el.id = 'cropov'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'Crop location photo');
   el.innerHTML = `<div class="crpanel"><button class="shx tap" data-a="cropCancel" aria-label="Close"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
-   <h2>Fit the <span class="ser">photo</span></h2><p>Drag to move. Pinch or use the slider to zoom. The frame is what shows on the card.</p>
-   <div class="chips kinds casp">${[['16/9', '16:9 Wide'], ['5/4', '5:4']].map(([v, l], i) => `<button aria-pressed="${!i}" data-a="cropAsp" data-v="${v}">${l}</button>`).join('')}</div>
-   <div class="crop wide" id="crop" style="aspect-ratio:16/9"><img id="cropImg" alt="" draggable="false"><i class="cframe"></i></div>
+   <h2>${o.title || 'Fit the <span class="ser">photo</span>'}</h2><p>${o.hint || 'Drag to move. Pinch or use the slider to zoom. The frame is what shows on the card.'}</p>
+   <div class="chips kinds casp">${asps.map(([v, l], i) => `<button aria-pressed="${!i}" data-a="cropAsp" data-v="${v}">${l}</button>`).join('')}</div>
+   <div class="crop wide" id="crop" style="aspect-ratio:${asps[0][0]}"><img id="cropImg" alt="" draggable="false"><i class="cframe"></i></div>
    <input id="zoom" type="range" min="1" max="4" step="0.01" value="1" aria-label="Zoom">
    <button class="btn wide tap" id="saveBtn" data-a="saveCrop">Use this photo</button><button class="btn wide ghost tap" data-a="cropCancel">Cancel</button></div>`;
   document.body.append(el); document.documentElement.classList.add('lock');
@@ -1902,6 +1910,8 @@ const act = {
     if (error) return toast(error.message, true);
     await loadAll(); update(false); play('success'); toast(`You’re checked in! You’re #${data} in line`, false);
   },
+  gAdjust: () => cropGroup(),
+  gRemove: () => { U.groupFile = null; U.groupOrig = null; sheetRerender(); },
   cDel: async v => {
     const i = +v, S = D.session.state, c = S.courts[i], n = c ? [...c.a, ...c.b].filter(Boolean).length : 0;
     if (S.nc < 2) return toast('You need at least one court', true);
@@ -1986,7 +1996,7 @@ const act = {
       if (f) { try { upd.group_photo = await uploadPhoto(f, `${D.user.id}/session-${D.session.id}.jpg`); } catch (e) { return err('Photo upload failed: ' + (e.message || e)); } }
       const { error } = await sb.from('sessions').update(upd).eq('id', D.session.id);
       if (error) return err(error.message);
-      U.groupFile = null; U.cedit = null; U.nedit = null; await loadAll(); closeSheet(); U.tab = 'awards'; render(true); window.scrollTo(0, 0);
+      U.groupFile = null; U.groupOrig = null; U.cedit = null; U.nedit = null; await loadAll(); closeSheet(); U.tab = 'awards'; render(true); window.scrollTo(0, 0);
       play('success'); confetti(); setTimeout(() => openSheet({ k: 'wrap' }), 450);
     } finally { b.classList.remove('loading'); }
   },
@@ -2135,7 +2145,7 @@ document.addEventListener('change', async e => {
     if (error) return toast(error.message, true);
     e.target.value = v ? '@' + v : ''; await loadAll(); toast(v ? 'Instagram saved' : 'Instagram removed');
   }
-  if (c === 'groupPhoto') { const f = e.target.files && e.target.files[0]; if (!f) return; U.groupFile = f; const g = $('#gPick'); if (g) { g.querySelectorAll(':scope > :not(input)').forEach(x => x.remove()); const im = document.createElement('img'); im.alt = 'Group photo'; im.src = URL.createObjectURL(f); g.prepend(im); } }
+  if (c === 'groupPhoto') { const f = e.target.files && e.target.files[0]; e.target.value = ''; if (!f) return; U.groupOrig = f; await cropGroup(); }
   if (c === 'proof') {
     const f = e.target.files && e.target.files[0]; if (!f || !['mpay', 'po', 'ev'].includes(U.sheet?.k)) return;
     U.sheet.file = f; U.sheet.prev = URL.createObjectURL(f); U.sheet.ref = $('#mRef')?.value || '';
