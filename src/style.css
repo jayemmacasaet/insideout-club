@@ -1452,3 +1452,7 @@ button.slot{width:100%;text-align:left;border:0;font:inherit;color:inherit}
 .invprev.ready .invload{display:none}
 #invActs{display:grid;gap:8px}
 .hero .hshare{position:absolute!important;top:14px;right:14px;bottom:auto;left:auto;margin:0}
+/* pay at the venue */
+.vbtn{margin-top:10px}
+.ref.vref{font-family:inherit;letter-spacing:0;color:var(--acc)}
+.set .vcap{width:96px;flex:none;text-align:center;padding:10px;border-radius:12px;border:1px solid var(--line);background:var(--glass2);color:var(--ink);font:inherit}

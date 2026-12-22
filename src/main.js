@@ -293,8 +293,8 @@ function home() {
   const pend = D.admin ? (D.allClaims || []).filter(c => c.status === 'pending' && !shownS.has(c.session_id)) : [];
   const approvals = pend.length ? `<div class="shead" id="approvals"><h2>Approve payments</h2><span>${pend.length} waiting · oldest first</span></div>
   <div class="list">${pend.map(c => `<div class="claim glass">${D.proofUrl[c.id] ? `<button class="pthumb tap" data-a="proof" data-v="${c.id}" aria-label="View screenshot"><img src="${D.proofUrl[c.id]}" alt=""></button>` : `<span class="pthumb"></span>`}
-    <div class="tx"><b>${esc(P(c.player_id).name)}</b><span>${peso(c.amount)} · ${payName(c.method)} · ${fmtDate(c.created_at, { hour: 'numeric', minute: '2-digit' })}${c.session_id !== D.session?.id && sessById(c.session_id) ? ` · for ${fmtDate(sessById(c.session_id).starts_at, { month: 'short', day: 'numeric' })}` : ''}</span><span class="ref">Ref ${esc(c.ref)}</span></div>
-    <div class="cbtns"><button class="btn sm tap" data-a="claimOk" data-v="${c.id}">Confirm</button><button class="btn sm ghost tap" data-a="sheet" data-v="reject:${c.id}">Reject</button></div></div>`).join('')}</div>` : '';
+    <div class="tx"><b>${esc(P(c.player_id).name)}</b><span>${peso(c.amount)} · ${payName(c.method)} · ${fmtDate(c.created_at, { hour: 'numeric', minute: '2-digit' })}${c.session_id !== D.session?.id && sessById(c.session_id) ? ` · for ${fmtDate(sessById(c.session_id).starts_at, { month: 'short', day: 'numeric' })}` : ''}</span>${refLine(c)}</div>
+    <div class="cbtns">${okBtn(c)}${noBtn(c)}</div></div>`).join('')}</div>` : '';
   const lrq = D.admin ? (D.lreq || []).filter(r => r.status === 'pending').reverse() : [];
   const lreqs = lrq.length ? `<div class="shead" id="lvlreqs"><h2>Level requests</h2><span>${lrq.length} waiting</span></div>
   <div class="list">${lrq.map(r => { const L = LEVELS.find(l => l[0] === r.level), st = ratings(), cur = lvlOf(st[r.player_id]?.r ?? +(P(r.player_id).rating0 ?? 3.2)); return `<div class="claim glass">${av(r.player_id, 40)}
@@ -495,6 +495,7 @@ function lobbyHTML() {
   const x = D.session, S = x.state || {}, A = D.admin, ids = [...new Set([...(S.checked || []), ...paidNotIn(x)])].filter(id => D.pm[id]);
   const me = D.me?.id, mine = me && ids.includes(me), c = myClaimFor(x.id), ph = locPhoto(x.venue) || D.club.court_photo;
   const st = !me ? '' : mine ? `<div class="whr on"><div class="wi">✓</div><div class="wtx"><b>You’re in!</b><span>When you arrive, tap “I’m here” to join the line. We’ll notify you when it starts.</span></div></div>`
+    : c && c.status === 'pending' && isV(c) ? `<div class="whr q"><div class="wi">💵</div><div class="wtx"><b>Spot held · pay at the venue</b><span>Pay ${peso(c.amount)} to an admin when you arrive, then you’re in.</span></div></div>`
     : c && c.status === 'pending' ? `<div class="whr q"><div class="wi">⏳</div><div class="wtx"><b>Your payment is being checked</b><span>You’ll get a notification once you’re confirmed.</span></div></div>`
     : `<div class="whr out"><div class="wi">${PBI(26)}</div><div class="wtx"><b>You haven’t joined yet</b><span>Join from Home to save your spot.</span></div><button class="btn sm tap" data-a="tab" data-v="home">Join</button></div>`;
   return `<h1 class="title">Live <span class="ser">Courts</span></h1><p class="sub">${isToday(x.starts_at) ? 'Tonight' : fmtDate(x.starts_at, { weekday: 'long', month: 'short', day: 'numeric' })} · starts ${fmtDate(x.starts_at, { hour: 'numeric', minute: '2-digit' })}</p>
@@ -731,7 +732,12 @@ function showSaved(blob) {
 // ---------- sheets ----------
 const preQR = {};
 const PAYM = [['gcash', 'GCash'], ['maya', 'Maya'], ['maribank', 'MariBank']];
-const payName = m => (PAYM.find(x => x[0] === m) || PAYM[0])[1];
+const payName = m => m === 'venue' ? 'Pay at venue' : (PAYM.find(x => x[0] === m) || PAYM[0])[1];
+const isV = c => c && c.method === 'venue';
+const refLine = c => isV(c) ? '<span class="ref vref">Pays at the venue</span>' : `<span class="ref">Ref ${esc(c.ref)}</span>`;
+const okBtn = (c, a = 'claimOk') => `<button class="btn sm tap" data-a="${a}" data-v="${c.id}">${isV(c) ? 'Mark paid' : 'Confirm'}</button>`;
+const noBtn = (c, a) => isV(c) ? `<button class="btn sm ghost tap" data-a="${a === 'regNo' ? 'regRel' : 'venueRel'}" data-v="${c.id}">Release</button>` : (a === 'regNo' ? `<button class="btn sm ghost tap" data-a="regNo" data-v="${c.id}">Reject</button>` : `<button class="btn sm ghost tap" data-a="sheet" data-v="reject:${c.id}">Reject</button>`);
+const venueLeft = s => s.venue_cap == null ? null : Math.max(0, s.venue_cap - (D.allClaims || []).filter(c => c.session_id === s.id && c.status === 'pending' && isV(c)).length);
 const payAvail = () => PAYM.filter(([k]) => D.club['qr_' + k]);
 const paidHow = id => { const c = (D.claims || []).find(k => k.player_id === id && k.status === 'confirmed'); return c ? payName(c.method) : 'QR'; };
 // ===== Pre-orders (jerseys and other club merch) =====
@@ -860,7 +866,7 @@ function evHTML() {
     <button class="btn ghost wide tap" data-a="saveQR" style="margin-bottom:18px">Save QR to photos</button>
     <label class="fld">Reference number<input id="mRef" autocomplete="off" autocapitalize="characters" placeholder="From your payment receipt" value="${esc(o.ref || '')}"></label>
     <label class="fld">Screenshot of the receipt<span class="proofpick tap" id="mPick">${o.file ? `<img src="${o.prev}" alt="Receipt">` : '<b>Choose screenshot</b>'}<input type="file" accept="image/*" hidden data-c="proof"></span></label>
-    <button class="btn wide tap" data-a="evSend" style="margin-top:14px">Send registration</button><button class="btn ghost wide tap" data-a="evBack">Back</button>`;
+    <button class="btn wide tap" data-a="evSend" style="margin-top:14px">Send registration</button>${e.pay_venue ? `<button class="btn ghost wide tap vbtn" data-a="evVenue">Register now, I’ll pay at the venue</button>` : ''}<button class="btn ghost wide tap" data-a="evBack">Back</button>`;
   }
   const groups = e.divisions.length ? e.divisions : [{ name: null, cap: null }];
   const pendN = D.admin ? (D.regs || []).filter(r => r.event_id === e.id && r.status === 'pending').length : 0;
@@ -868,7 +874,7 @@ function evHTML() {
   return `${eph ? `<div class="evban" style="background-image:url('${esc(eph)}')"></div>` : ''}<div class="evhead"><div class="evdate"><small>${fmtDate(d, { month: 'short' })}</small><b>${mnl(d).d}</b><small>${fmtDate(d, { weekday: 'short' })}</small></div><div><h2>${esc(e.name)}</h2><p>${fmtDate(d, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}${e.start_time ? '<br>' + evTime(e) : ''}</p></div></div>
   <div class="evd glass">${e.location ? `<div class="r">${locLink(e.location)}</div>` : ''}<div class="r"><span>Fee</span><b>${feeTxt}</b></div>${e.reg_type !== 'none' ? `<div class="r"><span>Registration</span><b>${e.reg_type === 'pairs' ? 'Pairs' : 'Solo'}${open ? '' : ' · closed'}</b></div>` : ''}</div>
   ${e.info ? `<p class="podesc">${esc(e.info)}</p>` : ''}
-  ${mine ? `<div class="goal ${mine.status === 'confirmed' ? '' : 'held'}" style="margin:12px 0"><div style="flex:1"><b>${mine.status === 'confirmed' ? 'You’re registered' : 'Registration pending'}</b><span>${mine.division ? esc(mine.division) + ' · ' : ''}${esc(entryName(mine))}${mine.status === 'pending' ? ' · waiting for payment check' : ''}</span></div>${mine.status === 'pending' || /^FREE-/.test(mine.ref) ? `<button class="btn sm ghost tap" data-a="evCancel" data-v="${mine.id}">Cancel</button>` : ''}</div>`
+  ${mine ? `<div class="goal ${mine.status === 'confirmed' ? '' : 'held'}" style="margin:12px 0"><div style="flex:1"><b>${mine.status === 'confirmed' ? 'You’re registered' : isV(mine) ? 'Registered · pay at the venue' : 'Registration pending'}</b><span>${mine.division ? esc(mine.division) + ' · ' : ''}${esc(entryName(mine))}${mine.status === 'pending' ? (isV(mine) ? ` · pay ${peso(mine.amount)} at the venue` : ' · waiting for payment check') : ''}</span></div>${mine.status === 'pending' || /^FREE-/.test(mine.ref) ? `<button class="btn sm ghost tap" data-a="evCancel" data-v="${mine.id}">Cancel</button>` : ''}</div>`
     : open && D.me ? `<button class="btn wide tap" data-a="evRegister" style="margin:12px 0">Register${e.fee ? ' · ' + peso(regAmount(e)) : ''}</button>` : ''}
   ${e.reg_type !== 'none' ? `<div class="shead"><h2 style="font-size:15px">Who’s in</h2><span>${en.length} ${e.reg_type === 'pairs' ? 'pair' : 'player'}${en.length === 1 ? '' : 's'}</span></div>
    ${groups.map(g => { const L = en.filter(r => r.division === g.name); return `${g.name ? `<p class="dvh">${esc(g.name)} <span>${L.length}${g.cap ? '/' + g.cap : ''}</span></p>` : ''}<div class="list">${L.map(r => `<div class="qrow glass">${av(r.player_id, 28)}<div class="tx"><b>${esc(entryName(r))}</b>${r.status === 'pending' ? '<span><i class="pend">Pending</i></span>' : ''}</div></div>`).join('') || '<p class="sub" style="margin:2px 0 8px">No one yet.</p>'}</div>`; }).join('')}` : ''}
@@ -881,8 +887,8 @@ function evAdminHTML() {
   const groups = e.divisions.length ? e.divisions : [{ name: null }];
   return `<h2>Registrations</h2><p>${esc(e.name)} · ${ok.length} confirmed · ${peso(ok.reduce((a, r) => a + r.amount, 0))} collected</p>
   ${pend.length ? `<div class="shead"><h2 style="font-size:15px">To confirm · ${pend.length}</h2><span>check proof first</span></div><div class="list">${pend.map(r => `<div class="claim glass">${D.proofUrl[r.id] ? `<button class="pthumb tap" data-a="proof" data-v="${r.id}" aria-label="View screenshot"><img src="${D.proofUrl[r.id]}" alt=""></button>` : '<span class="pthumb"></span>'}
-    <div class="tx"><b>${esc(entryName(r))}</b><span>${r.division ? esc(r.division) + ' · ' : ''}${peso(r.amount)} · ${payName(r.method)}</span><span class="ref">Ref ${esc(r.ref)}</span></div>
-    <div class="cbtns"><button class="btn sm tap" data-a="regOk" data-v="${r.id}">Confirm</button><button class="btn sm ghost tap" data-a="regNo" data-v="${r.id}">Reject</button></div></div>`).join('')}</div>` : ''}
+    <div class="tx"><b>${esc(entryName(r))}</b><span>${r.division ? esc(r.division) + ' · ' : ''}${peso(r.amount)} · ${payName(r.method)}</span>${refLine(r)}</div>
+    <div class="cbtns">${okBtn(r, 'regOk')}${noBtn(r, 'regNo')}</div></div>`).join('')}</div>` : ''}
   ${groups.map(g => { const L = ok.filter(r => r.division === g.name); return `<div class="shead"><h2 style="font-size:15px">${g.name ? esc(g.name) : 'Confirmed'}</h2><span>${L.length}${g.cap ? '/' + g.cap : ''}</span></div><div class="list">${L.map((r, i) => `<div class="qrow glass"><span class="n">${i + 1}</span><div class="tx"><b>${esc(entryName(r))}</b></div></div>`).join('') || '<p class="sub" style="margin:2px 0">None yet.</p>'}</div>`; }).join('')}
   ${ok.length ? `<button class="btn wide tap" data-a="regCopy" style="margin-top:12px">Copy list</button>` : ''}
   <button class="btn ghost wide tap" data-a="sheet" data-v="ev:${e.id}">Back to event</button>`;
@@ -894,7 +900,7 @@ function evDraft() {
 }
 function evFormHTML() {
   const o = U.sheet, e = o.id ? D.events.find(x => x.id === o.id) : null;
-  if (!o.d) o.d = { name: e?.name || '', info: e?.info || '', loc: e?.location || '', date: e?.starts_on || '', t0: (e?.start_time || '').slice(0, 5), t1: (e?.end_time || '').slice(0, 5), fee: String(e?.fee ?? 0), reg: e?.reg_type || 'none', per: e?.fee_per || 'player', dv: (e?.divisions || []).map(x => ({ name: x.name, cap: x.cap ?? '' })) };
+  if (!o.d) o.d = { name: e?.name || '', info: e?.info || '', loc: e?.location || '', date: e?.starts_on || '', t0: (e?.start_time || '').slice(0, 5), t1: (e?.end_time || '').slice(0, 5), fee: String(e?.fee ?? 0), pv: !!e?.pay_venue, reg: e?.reg_type || 'none', per: e?.fee_per || 'player', dv: (e?.divisions || []).map(x => ({ name: x.name, cap: x.cap ?? '' })) };
   const f = o.d; locInit(f.loc, true);
   return `<h2>${e ? 'Edit event' : 'Add an event'}</h2><p>Shows in the Schedule on Home.</p><div class="form">
   <label>Name<input id="fN" type="text" maxlength="60" value="${esc(f.name)}"></label>
@@ -904,6 +910,7 @@ function evFormHTML() {
   <div class="row2"><label>Starts<input id="fT0" type="time" value="${f.t0 || ''}"></label><label>Ends (optional)<input id="fT1" type="time" value="${f.t1 || ''}"></label></div>
   <div class="fld">Registration<div class="chips kinds full">${[['none', 'None'], ['solo', 'Solo'], ['pairs', 'Pairs']].map(([k, l]) => `<button aria-pressed="${f.reg === k}" data-a="evReg" data-v="${k}">${l}</button>`).join('')}</div>
    <small style="display:block;margin-top:6px;color:var(--mute)">${f.reg === 'none' ? 'Announcement only. Players can’t sign up in the app.' : f.reg === 'solo' ? 'Each player registers and pays for themselves.' : 'One player registers for both and picks a partner.'}</small></div>
+  ${f.reg !== 'none' ? `<div class="settings glass" style="margin-top:12px"><div class="set"><span class="ic">${ic(I.cash)}</span><label>Allow pay at the venue<small>Players can register now and pay on the day. You mark them paid at check-in.</small></label><button class="sw" role="switch" aria-checked="${!!f.pv}" aria-label="Allow pay at the venue" data-a="evPV"></button></div></div>` : ''}
   ${f.reg === 'pairs' ? `<div class="fld">Fee is<div class="chips kinds full">${[['player', 'Per player'], ['pair', 'Per pair']].map(([k, l]) => `<button aria-pressed="${f.per === k}" data-a="evPer" data-v="${k}">${l}</button>`).join('')}</div></div>` : ''}
   ${f.reg !== 'none' ? `<div class="fld">Divisions (optional)<small class="dvhint">Slots are the most ${f.reg === 'pairs' ? 'pairs' : 'players'} each division takes. Leave empty for no limit.</small><div id="dvList">${dvListHTML()}</div></div>` : ''}
   </div><p class="err" id="err"></p><button class="btn wide tap" data-a="saveEvent">${e ? 'Save changes' : 'Add event'}</button><button class="btn wide ghost tap" data-a="close">Cancel</button>`;
@@ -1021,19 +1028,19 @@ function annHTML() {
 const claimsFor = sid => D.admin ? (D.allClaims || []).filter(c => c.session_id === sid && c.status === 'pending') : [];
 const pthumb = id => D.proofUrl[id] ? `<button class="pthumb tap" data-a="proof" data-v="${id}" aria-label="View screenshot"><img src="${D.proofUrl[id]}" alt=""></button>` : '<span class="pthumb"></span>';
 function payRow({ id, name, amount, method, at, ref, ok, no, sub }) {
-  return `<div class="prow" data-pid="${id}">${pthumb(id)}<div class="tx"><b>${esc(name)}</b><span>${peso(amount)} · ${payName(method)} · ${ago(at)}${sub ? ' · ' + esc(sub) : ''}</span><span class="ref">Ref ${esc(ref)}</span></div>
+  return `<div class="prow" data-pid="${id}">${pthumb(id)}<div class="tx"><b>${esc(name)}</b><span>${peso(amount)} · ${payName(method)} · ${ago(at)}${sub ? ' · ' + esc(sub) : ''}</span>${refLine({ method, ref })}</div>
     <div class="cbtns">${ok}${no}</div></div>`;
 }
 function pendBox(L, big) {
   if (!L.length) return '';
-  return `<div class="pendbox ${big ? 'glass big' : ''}"><div class="pbh"><b>💳 ${L.length} payment${L.length === 1 ? '' : 's'} to confirm</b><span>Oldest first · tap the screenshot to check</span></div>
-  ${L.map(c => payRow({ id: c.id, name: P(c.player_id).name, amount: c.amount, method: c.method, at: c.created_at, ref: c.ref, ok: `<button class="btn sm tap" data-a="claimOk" data-v="${c.id}">Confirm</button>`, no: `<button class="btn sm ghost tap" data-a="sheet" data-v="reject:${c.id}">Reject</button>` })).join('')}</div>`;
+  return `<div class="pendbox ${big ? 'glass big' : ''}"><div class="pbh"><b>💳 ${L.length} payment${L.length === 1 ? '' : 's'} to confirm</b><span>Oldest first · ${L.every(isV) ? 'mark paid when they pay at the venue' : 'tap the screenshot to check'}</span></div>
+  ${L.map(c => payRow({ id: c.id, name: P(c.player_id).name, amount: c.amount, method: c.method, at: c.created_at, ref: c.ref, ok: okBtn(c), no: noBtn(c) })).join('')}</div>`;
 }
 function regPendBox(eid) {
   const L = D.admin ? (D.regs || []).filter(r => r.event_id === eid && r.status === 'pending' && !/^FREE-/.test(r.ref || '')) : [];
   if (!L.length) return '';
   return `<div class="pendbox"><div class="pbh"><b>💳 ${L.length} registration${L.length === 1 ? '' : 's'} to confirm</b><span>Oldest first · tap the screenshot to check</span></div>
-  ${L.map(r => payRow({ id: r.id, name: entryName(r), amount: r.amount, method: r.method, at: r.created_at, ref: r.ref, sub: r.division, ok: `<button class="btn sm tap" data-a="regOk" data-v="${r.id}">Confirm</button>`, no: `<button class="btn sm ghost tap" data-a="regNo" data-v="${r.id}">Reject</button>` })).join('')}</div>`;
+  ${L.map(r => payRow({ id: r.id, name: entryName(r), amount: r.amount, method: r.method, at: r.created_at, ref: r.ref, sub: r.division, ok: okBtn(r, 'regOk'), no: noBtn(r, 'regNo') })).join('')}</div>`;
 }
 function sessCard(x) {
   const can = D.me && D.club.pay_mode !== 'paymongo' && payAvail().length;
@@ -1065,11 +1072,17 @@ function schedList(all) {
   return `<div class="chips schips">${[['all', 'All', all.length], ['play', 'Open plays', n('play')], ['event', 'Events', n('event')]].map(([k, l, c]) => `<button aria-pressed="${f === k}" data-a="schedF" data-v="${k}">${l}${c ? ` <small>${c}</small>` : ''}</button>`).join('')}</div>
   <div class="list">${(U.more.sched ? L : L.slice(0, 4)).map(i => i.h()).join('') || `<p class="sub" style="margin:6px 2px">${f === 'event' ? 'No events coming up.' : 'No other open plays scheduled.'}</p>`}</div>${moreBtn('sched', L.length, 4)}`;
 }
+function venueBtn(s) {
+  const left = venueLeft(s);
+  return left === 0 ? '<p class="sub" style="text-align:center;margin:10px 0 0">Pay-at-venue spots are full. Pay now to join.</p>'
+    : `<button class="btn ghost wide tap vbtn" data-a="venueHold" data-v="${s.id}">Hold my spot, I’ll pay at the venue${left != null ? ` · ${left} left` : ''}</button>`;
+}
 function manualPayCard(s) {
   const c = myClaimFor(s.id);
+  if (c && c.status === 'pending' && isV(c)) return `<div class="goal held"><div class="ic">${ic(I.check).replace('<svg', '<svg width="22" height="22"')}</div><div style="flex:1"><b>Spot held · pay at the venue</b><span>Bring ${peso(c.amount)} (cash or GCash) and pay an admin when you arrive. They’ll mark you paid and you’re in.</span></div><button class="btn sm ghost tap" data-a="leave" data-v="${s.id}">Cancel</button></div>`;
   if (c && c.status === 'pending') return `<div class="goal held"><div class="ic">${ic(I.check).replace('<svg', '<svg width="22" height="22"')}</div><div style="flex:1"><b>Spot held</b><span>Waiting for an admin to confirm your ${peso(c.amount)} ${payName(c.method)} payment · Ref ${esc(c.ref)}. We’ll notify you.</span></div></div>`;
   const rej = c && c.status === 'rejected' ? `<div class="item glass" style="margin-bottom:10px"><div class="ic">${ic(I.cash)}</div><div class="tx"><b>Payment not confirmed</b><span>${c.reason ? 'Reason: ' + esc(c.reason) + '. ' : ''}Check your payment and send it again.</span></div></div>` : '';
-  return `${rej}<button class="paycta tap" data-a="sheet" data-v="mpay:${s.id}"><span class="ic">${ic(I.qr)}</span><span class="tx"><b>Pay ${peso(s.fee)} to join</b><span>${payAvail().map(x => x[1]).join(', ')} · your spot is held once you send proof</span></span>${ic(I.arrow).replace('<svg', '<svg width="20" height="20"')}</button><p class="sub" style="text-align:center;margin:10px 0 0">Or pay at the desk and an admin will check you in.</p>`;
+  return `${rej}<button class="paycta tap" data-a="sheet" data-v="mpay:${s.id}"><span class="ic">${ic(I.qr)}</span><span class="tx"><b>Pay ${peso(s.fee)} to join</b><span>${payAvail().map(x => x[1]).join(', ')} · your spot is held once you send proof</span></span>${ic(I.arrow).replace('<svg', '<svg width="20" height="20"')}</button>${s.pay_venue ? venueBtn(s) : '<p class="sub" style="text-align:center;margin:10px 0 0">Or pay at the desk and an admin will check you in.</p>'}`;
 }
 function mpayHTML() {
   const o = U.sheet, ss = sessById(o.sid) || D.session, av = payAvail(), m = o.m && D.club['qr_' + o.m] ? o.m : (av[0] || PAYM[0])[0], qr = D.club['qr_' + m], nm = payName(m);
@@ -1080,7 +1093,7 @@ function mpayHTML() {
   <label class="fld">Reference number<input id="mRef" autocomplete="off" autocapitalize="characters" placeholder="From your payment receipt" value="${esc(o.ref || '')}"></label>
   <label class="fld">Screenshot of the receipt
     <span class="proofpick tap" id="mPick">${o.file ? `<img src="${o.prev}" alt="Receipt">` : '<b>Choose screenshot</b>'}<input type="file" accept="image/*" hidden data-c="proof"></span></label>
-  <button class="btn wide tap" data-a="mpaySend" style="margin-top:14px">Send proof and hold my spot</button>`;
+  <button class="btn wide tap" data-a="mpaySend" style="margin-top:14px">Send proof and hold my spot</button>${ss.pay_venue ? venueBtn(ss) : ''}`;
 }
 function rejectHTML() {
   const c = (D.allClaims || []).find(x => x.id === U.sheet.cid); if (!c) return '<h2>Already handled</h2>';
@@ -1122,6 +1135,10 @@ function geditHTML() {
   <div class="scrow"><label for="ls"><small>Losers</small>${tn(L)}</label><input id="ls" type="number" inputmode="numeric" value="${Math.min(g.score_a, g.score_b)}"></div>
   <p class="err" id="err"></p><button class="btn wide tap" data-a="geSave">Save changes</button>
   <button class="btn ghost wide tap danger" data-a="geDel">Delete this game</button>`;
+}
+function pvVals() {
+  const ex = U.sheet.sid ? sessById(U.sheet.sid) : null, pv = U.sheet.pv ?? !!ex?.pay_venue, raw = ($('#fVcap')?.value ?? U.sheet.vcap ?? '').toString().trim();
+  return { pay_venue: pv, venue_cap: pv && raw !== '' ? Math.max(0, parseInt(raw, 10) || 0) : null };
 }
 function sheetHTML() {
   const k = U.sheet?.k;
@@ -1167,6 +1184,8 @@ function sheetHTML() {
      <div class="row2"><label>Date<input id="fDay" type="date" value="${day}"></label><label>Courts<input id="fCourts" type="number" min="1" max="6" value="${s ? s.state.nc : 4}"></label></div>
      <div class="row2"><label>Starts<input id="fT0" type="time" value="${t0}"></label><label>Ends<input id="fT1" type="time" value="${t1}"></label></div>
      <div class="row2"><label>Fee (₱)<input id="fFee" type="number" min="0" value="${s ? s.fee : 150}"></label><label>Slots<input id="fCap" type="number" min="1" value="${s ? s.cap : 32}"></label></div></div>
+    ${(() => { const pv = U.sheet.pv ?? !!s?.pay_venue; return `<div class="settings glass" style="margin-top:12px"><div class="set"><span class="ic">${ic(I.cash)}</span><label>Allow pay at the venue<small>Players can hold a spot now and pay cash or GCash when they arrive. You mark them paid at check-in.</small></label><button class="sw" role="switch" aria-checked="${pv}" aria-label="Allow pay at the venue" data-a="nsPV"></button></div>
+     ${pv ? `<div class="set"><span class="ic">${ic(I.users)}</span><label>Pay-at-venue spots<small>Most spots that can be held without paying. Leave empty for no limit.</small></label><input id="fVcap" class="vcap" type="number" min="0" inputmode="numeric" placeholder="No limit" value="${U.sheet.vcap ?? (s?.venue_cap ?? '')}"></div>` : ''}</div>`; })()}
     ${!s && (D.lastClosed || D.session) && (D.lastClosed || D.session).state?.checked?.length ? `<div class="settings glass" style="margin-top:12px"><div class="set"><span class="ic">${ic(I.users)}</span><label>Start with same players<small>Check in the ${(D.lastClosed || D.session).state.checked.length} players from “${esc((D.lastClosed || D.session).title)}” and keep its mode and scoring</small></label><button class="sw" role="switch" aria-checked="${!!U.samePl}" aria-label="Start with same players" data-a="samePl"></button></div></div>` : ''}
     <p class="err" id="err"></p><button class="btn wide tap" data-a="saveSession">${s ? 'Save changes' : 'Create open play'}</button><button class="btn wide ghost tap" data-a="close">Cancel</button>`;
   }
@@ -1570,8 +1589,8 @@ function removeFromState(s, id) {
 function waitRow(c) {
   const mine = c.user_id === D.user.id;
   return `<div class="claim glass">${D.admin ? (D.proofUrl[c.id] ? `<button class="pthumb tap" data-a="proof" data-v="${c.id}" aria-label="View screenshot"><img src="${D.proofUrl[c.id]}" alt=""></button>` : '<span class="pthumb"></span>') : av(c.player_id, 32)}
-    <div class="tx"><b>${esc(P(c.player_id).name)}</b><span>${peso(c.amount)} · ${payName(c.method)} · sent ${fmtDate(c.created_at, { hour: 'numeric', minute: '2-digit' })}</span>${D.admin || mine ? `<span class="ref">Ref ${esc(c.ref)}</span>` : ''}</div>
-    ${D.admin ? `<div class="cbtns"><button class="btn sm tap" data-a="claimOk" data-v="${c.id}">Confirm</button><button class="btn sm ghost tap" data-a="sheet" data-v="reject:${c.id}">Reject</button></div>`
+    <div class="tx"><b>${esc(P(c.player_id).name)}</b><span>${peso(c.amount)} · ${payName(c.method)} · sent ${fmtDate(c.created_at, { hour: 'numeric', minute: '2-digit' })}</span>${D.admin || mine ? refLine(c) : ''}</div>
+    ${D.admin ? `<div class="cbtns">${okBtn(c)}${noBtn(c)}</div>`
       : mine ? `<button class="btn sm ghost danger tap" data-a="leave" data-v="${c.session_id}">Cancel</button>` : ''}</div>`;
 }
 function rosterHTML() {
@@ -1736,6 +1755,29 @@ const act = {
       if (error) throw new Error(error.code === '23505' ? (/ref/.test(error.message) ? 'That reference number was already used.' : 'You already sent a payment for this open play.') : error.message);
       await loadAll(); closeSheet(); play('success'); toast('Spot held! We’ll notify you once it’s confirmed', false);
     } catch (x) { b.disabled = false; b.textContent = 'Send proof and hold my spot'; toast(x.message || 'Couldn’t send. Try again.', true); }
+  },
+  venueHold: async (v, b) => {
+    const s = sessById(v) || D.session; if (!s) return;
+    if (!confirm(`Hold your spot for ${s.title} and pay ${peso(s.fee)} at the venue?`)) return;
+    b.disabled = true;
+    const { error } = await sb.from('pay_claims').insert({ session_id: s.id, player_id: D.me.id, method: 'venue', ref: 'VENUE' });
+    if (error) { b.disabled = false; return toast(error.code === '23505' ? 'You already have a spot for this open play.' : error.message, true); }
+    await loadAll(); if (U.sheet) closeSheet(); render(false); play('success'); toast(`Spot held! Pay ${peso(s.fee)} when you arrive`, false);
+  },
+  venueRel: async (v, b) => {
+    const c = (D.allClaims || []).find(x => x.id === v); if (!c || !confirm(`Release ${P(c.player_id).name}’s spot? They held it to pay at the venue.`)) return;
+    b.disabled = true; const { error } = await sb.rpc('reject_claim', { cid: v, why: 'Spot released by an admin' });
+    if (error) { b.disabled = false; return toast(error.message, true); }
+    await loadAll(); update(false); if (U.sheet?.k === 'roster') sheetRerender(); toast('Spot released', false);
+  },
+  regRel: async v => { const r = (D.regs || []).find(x => x.id === v); if (!r || !confirm(`Release ${entryName(r)}’s registration? They chose to pay at the venue.`)) return; const { error } = await sb.rpc('decide_reg', { rid: v, ok: false, why: 'Released by an admin' }); if (error) return toast(error.message, true); await loadAll(); sheetRerender(); update(false); toast('Registration released', false); },
+  evVenue: async (v, b) => {
+    const o = U.sheet, e = D.events.find(x => x.id === o.id); if (!e) return;
+    if (!confirm(`Register for ${e.name} and pay ${peso(regAmount(e))} at the venue?`)) return;
+    b.disabled = true;
+    const { error } = await sb.from('event_regs').insert({ event_id: o.id, division: o.div || null, player_id: D.me.id, partner_id: o.partner, partner_name: o.partner ? null : (o.pname || null), method: 'venue', ref: 'VENUE' });
+    if (error) { b.disabled = false; return toast(error.code === '23505' ? 'You’re already registered for this event.' : error.message, true); }
+    await loadAll(); await evLoad(); Object.assign(o, { step: 'view' }); sheetRerender(); play('success'); toast(`Registered! Pay ${peso(regAmount(e))} at the venue`, false);
   },
   claimOk: async (v, b) => {
     b.disabled = true; b.classList.add('loading');
@@ -2130,6 +2172,7 @@ const act = {
     await loadAll(); update(false); toast('Location removed', false); act.sheet('locs');
   },
   samePl: (v, b) => { U.samePl = !U.samePl; b.setAttribute('aria-checked', U.samePl); },
+  nsPV: () => { const ex = U.sheet.sid ? sessById(U.sheet.sid) : null; U.sheet.vcap = $('#fVcap')?.value; const keep = ['fTitle', 'fDay', 'fCourts', 'fT0', 'fT1', 'fFee', 'fCap'].map(id => [id, $('#' + id)?.value]); locKeep(); U.sheet.pv = !(U.sheet.pv ?? !!ex?.pay_venue); sheetRerender(); keep.forEach(([id, v]) => { const el = $('#' + id); if (el && v != null) el.value = v; }); },
   saveSession: async () => {
     let venue; try { venue = await locResolve(); } catch (x) { return err('Couldn’t save the location: ' + (x.message || x)); }
     if (!venue) return err('Pick or type the location so players know where to go.');
@@ -2140,7 +2183,7 @@ const act = {
     const sid = U.sheet.sid, ex = sid ? sessById(sid) : null;
     if (ex) {
       const isCur = D.session && sid === D.session.id;
-      const upd = { title, venue, starts_at: starts.toISOString(), ends_at: ends && ends.toISOString(), fee, cap };
+      const upd = { title, venue, starts_at: starts.toISOString(), ends_at: ends && ends.toISOString(), fee, cap, ...pvVals() };
       if (!isCur && ex.state.nc !== nc) upd.state = { ...ex.state, nc };
       const { error } = await sb.from('sessions').update(upd).eq('id', sid);
       if (error) return err(error.message);
@@ -2151,7 +2194,7 @@ const act = {
         const L = (D.lastClosed || D.session).state, ids = L.checked.filter(id => D.pm[id]).slice(0, cap), t = new Date().toISOString();
         state = { ...state, mode: L.mode || 'balanced', T: L.T || 11, wb2: L.wb2 !== false, checked: ids, q: [] };
       }
-      const { error } = await sb.from('sessions').insert({ title, venue, starts_at: starts.toISOString(), ends_at: ends && ends.toISOString(), fee, cap, state });
+      const { error } = await sb.from('sessions').insert({ title, venue, starts_at: starts.toISOString(), ends_at: ends && ends.toISOString(), fee, cap, state, ...pvVals() });
       U.samePl = false;
       if (error) return err(error.message);
       await loadAll();
@@ -2179,11 +2222,12 @@ const act = {
     const divisions = f.reg === 'none' ? [] : (f.dv || []).map(x => ({ name: x.name.trim().slice(0, 40), cap: parseInt(x.cap, 10) > 0 ? parseInt(x.cap, 10) : null })).filter(x => x.name);
     if (new Set(divisions.map(x => x.name.toLowerCase())).size !== divisions.length) return err('Two divisions have the same name.');
     if (f.t1 && !f.t0) return err('Add a start time too.');
-    const row = { name: n, info: f.info.trim() || null, location: f.loc.trim() || null, starts_on: d, start_time: f.t0 || null, end_time: f.t1 || null, fee: Math.max(0, parseInt(f.fee, 10) || 0), reg_type: f.reg, fee_per: f.per, divisions };
+    const row = { name: n, info: f.info.trim() || null, location: f.loc.trim() || null, starts_on: d, start_time: f.t0 || null, end_time: f.t1 || null, fee: Math.max(0, parseInt(f.fee, 10) || 0), reg_type: f.reg, fee_per: f.per, divisions, pay_venue: f.reg !== 'none' && !!f.pv };
     const { error } = U.sheet.id ? await sb.from('events').update(row).eq('id', U.sheet.id) : await sb.from('events').insert(row);
     if (error) return err(error.message); await loadAll(); closeSheet(); toast(U.sheet?.id ? 'Event updated' : 'Event added', false);
   },
   evReg: v => { evDraft(); U.sheet.d.reg = v; sheetRerender(); },
+  evPV: () => { evDraft(); U.sheet.d.pv = !U.sheet.d.pv; sheetRerender(); },
   evPer: v => { evDraft(); U.sheet.d.per = v; sheetRerender(); },
   evRegister: () => { const e = D.events.find(x => x.id === U.sheet.id); Object.assign(U.sheet, { step: 'form', div: (e.divisions[0] && e.divisions.length === 1) ? e.divisions[0].name : '', partner: null, pname: '', pq: '' }); sheetRerender(); },
   evDiv: v => { U.sheet.div = v; sheetRerender(); },
