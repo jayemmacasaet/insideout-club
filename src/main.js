@@ -74,10 +74,11 @@ const aSess = () => { if (U.awSess) { const x = awSessions().find(s => s.id === 
 const aGames = () => { const x = aSess(); return x ? D.games.filter(g => g.session_id === x.id) : []; };
 const isToday = iso => mnl(iso).ymd === mnl().ymd;
 
-async function loadAll() {
-  D.proofUrl = D.proofUrl || {};
+// Everything the app needs, fetched in one parallel round (the database is a trip away, so trips add up).
+async function fetchAll() {
   const ymd = mnl().ymd;
-  const [pl, se, ga, an, ev, ad, cs, sc] = await Promise.all([
+  const q = (p) => p.then(r => r, e => ({ data: null, error: e }));
+  const [pl, se, ga, an, ev, ad, cs, sc, nf, lc, lr, pos, ords, rg, ac, ah, cl, pd, adm, em, own] = await Promise.all([
     sb.from('players').select('*').order('name'),
     sb.from('sessions').select('*').eq('status', 'open').order('starts_at'),
     sb.from('games').select('*').order('created_at'),
@@ -85,65 +86,78 @@ async function loadAll() {
     sb.from('events').select('*').gte('starts_on', ymd).order('starts_on').limit(8),
     sb.rpc('is_admin'),
     sb.from('club_settings').select('*'),
-    sb.from('sessions').select('*').eq('status', 'closed').order('starts_at', { ascending: false }).limit(40)
+    sb.from('sessions').select('*').eq('status', 'closed').order('starts_at', { ascending: false }).limit(40),
+    sb.from('notifications').select('*').order('created_at', { ascending: false }).limit(50),
+    sb.from('locations').select('*').order('name'),
+    sb.from('level_requests').select('*').order('created_at', { ascending: false }).limit(60),
+    sb.from('preorders').select('*').order('created_at', { ascending: false }).limit(12),
+    sb.from('orders').select('*').order('created_at').limit(1000),
+    sb.from('event_regs').select('*').order('created_at'),
+    sb.from('announcement_comments').select('*').order('created_at').limit(2000),
+    sb.from('announcement_hearts').select('*').order('created_at').limit(5000),
+    sb.from('pay_claims').select('*').order('created_at').limit(2000),
+    sb.from('payments').select('player_id,session_id').eq('status', 'paid').limit(5000),
+    q(sb.from('admins').select('user_id')), q(sb.rpc('member_emails')), q(sb.rpc('is_owner'))
   ]);
   const err = [pl, se, ga, an, ev].find(x => x.error);
   if (err) throw err.error;
-  D.players = pl.data; D.pm = Object.fromEntries(pl.data.map(p => [p.id, p]));
-  D.open = se.data || []; D.closed = sc.data || []; D.lastClosed = D.closed[0] || null;
-  D.session = D.open[0] || D.lastClosed; D.upcoming = D.open.slice(1); D.games = ga.data; D.ann = an.data; D.events = (ev.data || []).map(e => ({ ...e, divisions: e.divisions || [], reg_type: e.reg_type || 'none', fee_per: e.fee_per || 'player' })); D.admin = !!ad.data;
+  return { pl: pl.data, se: se.data, ga: ga.data, an: an.data, ev: ev.data, ad: !!ad.data, cs: cs.data, sc: sc.data, nf: nf.data, lc: lc.data, lr: lr.data,
+    pos: pos.data, ords: ords.data, rg: rg.data, ac: ac.data, ah: ah.data, cl: cl.data, pd: pd.data, adm: adm.data, em: em.data, own: !!own.data };
+}
+// Turn fetched (or cached) rows into the app's state
+function applyData(R) {
+  D.proofUrl = D.proofUrl || {}; D.cUrl = D.cUrl || {};
+  D.players = R.pl || []; D.pm = Object.fromEntries(D.players.map(p => [p.id, p]));
+  D.open = R.se || []; D.closed = R.sc || []; D.lastClosed = D.closed[0] || null;
+  D.session = D.open[0] || D.lastClosed; D.upcoming = D.open.slice(1); D.games = R.ga || []; D.ann = R.an || [];
+  D.events = (R.ev || []).map(e => ({ ...e, divisions: e.divisions || [], reg_type: e.reg_type || 'none', fee_per: e.fee_per || 'player' })); D.admin = !!R.ad;
   D.me = D.players.find(p => p.user_id === D.user.id) || null;
-  // level follows the rating: tell the player when their games move them to a new level
-  if (D.me && D.me.rating0 != null) { try { const lv = lvlOf(ratings()[D.me.id]?.r ?? +D.me.rating0), was = localStorage.getItem('iopc-lvl'); if (was && was !== lv) { const up = LEVELS.findIndex(l => l[1] === lv) > LEVELS.findIndex(l => l[1] === was); setTimeout(() => toast(up ? `🎉 You moved up to ${lv}!` : `Your level is now ${lv}`, false), 600); } localStorage.setItem('iopc-lvl', lv); } catch {} }
-  D.club = Object.fromEntries((cs.data || []).map(r => [r.key, r.value]));
-  { const { data: nf } = await sb.from('notifications').select('*').order('created_at', { ascending: false }).limit(50); D.notifs = nf || []; }
-  { const ids = (D.ann || []).map(a => a.id); const [{ data: ac }, { data: ah }] = ids.length ? await Promise.all([sb.from('announcement_comments').select('*').in('ann_id', ids).order('created_at'), sb.from('announcement_hearts').select('*').in('ann_id', ids).order('created_at')]) : [{ data: [] }, { data: [] }]; D.acom = ac || []; D.ahearts = ah || [];
-    D.cUrl = D.cUrl || {}; const need = D.acom.filter(c => c.media_path && !D.cUrl[c.media_path]).map(c => c.media_path);
-    if (need.length) { const { data: su } = await sb.storage.from('comments').createSignedUrls(need, 60 * 60 * 6); (su || []).forEach((x, i) => { if (x.signedUrl) D.cUrl[need[i]] = x.signedUrl; }); } }
-  { const { data: lc } = await sb.from('locations').select('*').order('name'); D.locs = lc || []; }
-  { const { data: lr } = await sb.from('level_requests').select('*').order('created_at', { ascending: false }).limit(60); D.lreq = lr || []; }
-  {
-    const { data: pos } = await sb.from('preorders').select('*').order('created_at', { ascending: false }).limit(12);
-    D.preorders = pos || [];
-    const pids = D.preorders.map(x => x.id);
-    const { data: ords } = pids.length ? await sb.from('orders').select('*').in('preorder_id', pids).order('created_at') : { data: [] };
-    D.orders = ords || [];
-    const pend = D.admin ? D.orders.filter(o => o.status === 'pending' && o.proof_path) : [];
-    if (pend.length) { const { data: su } = await sb.storage.from('proofs').createSignedUrls(pend.map(o => o.proof_path), 3600); (su || []).forEach((x, i) => { if (x.signedUrl) D.proofUrl[pend[i].id] = x.signedUrl; }); }
-  }
-  {
-    const { data: rg } = await sb.from('event_regs').select('*').order('created_at');
-    D.regs = rg || [];
-    const pend = D.admin ? D.regs.filter(r => r.status === 'pending' && r.proof_path) : [];
-    if (pend.length) { const { data: su } = await sb.storage.from('proofs').createSignedUrls(pend.map(r => r.proof_path), 3600); (su || []).forEach((x, i) => { if (x.signedUrl) D.proofUrl[pend[i].id] = x.signedUrl; }); }
-  }
-  ['qr_gcash', 'qr_maya', 'qr_maribank'].forEach(k => { if (D.club[k] && !preQR[k + D.club[k]]) { const im = new Image(); im.src = D.club[k]; preQR[k + D.club[k]] = im; } });
-  D.paid = new Set(); D.claims = []; D.allClaims = []; D.myClaim = null; D.proofUrl = D.proofUrl || {};
+  D.club = Object.fromEntries((R.cs || []).map(r => [r.key, r.value]));
+  D.notifs = R.nf || [];
+  const annIds = new Set(D.ann.map(a => a.id));
+  D.acom = (R.ac || []).filter(c => annIds.has(c.ann_id)); D.ahearts = (R.ah || []).filter(h => annIds.has(h.ann_id));
+  D.locs = R.lc || []; D.lreq = R.lr || [];
+  D.preorders = R.pos || []; const pids = new Set(D.preorders.map(x => x.id)); D.orders = (R.ords || []).filter(o => pids.has(o.preorder_id));
+  D.regs = R.rg || [];
+  D.paid = new Set(); D.claims = []; D.allClaims = []; D.myClaim = null;
   if (D.session) {
-    const ids = D.open.length ? D.open.map(x => x.id) : [D.session.id];
-    const [pd, cl] = await Promise.all([
-      sb.from('payments').select('player_id').eq('session_id', D.session.id).eq('status', 'paid'),
-      sb.from('pay_claims').select('*').in('session_id', ids).order('created_at')]);
-    (pd.data || []).forEach(r => D.paid.add(r.player_id));
-    D.allClaims = cl.data || [];
+    const ids = new Set(D.open.length ? D.open.map(x => x.id) : [D.session.id]);
+    (R.pd || []).filter(r => r.session_id === D.session.id).forEach(r => D.paid.add(r.player_id));
+    D.allClaims = (R.cl || []).filter(c => ids.has(c.session_id));
     D.claims = D.allClaims.filter(c => c.session_id === D.session.id);
-    (D.claims).filter(c => c.status === 'confirmed').forEach(c => D.paid.add(c.player_id));
+    D.claims.filter(c => c.status === 'confirmed').forEach(c => D.paid.add(c.player_id));
     D.myClaim = myClaimFor(D.session.id);
-    const pend = D.allClaims.filter(c => c.status === 'pending' && c.proof_path);
-    if (D.admin && pend.length) {
-      const { data: su } = await sb.storage.from('proofs').createSignedUrls(pend.map(c => c.proof_path), 3600);
-      (su || []).forEach((x, i) => { if (x.signedUrl) D.proofUrl[pend[i].id] = x.signedUrl; });
-    }
   }
   if (D.admin) {
-    const [a, m, o] = await Promise.all([sb.from('admins').select('user_id'), sb.rpc('member_emails'), sb.rpc('is_owner')]);
-    D.owner = !!o.data;
-    D.admins = (a.data || []).map(r => r.user_id);
-    D.emails = Object.fromEntries((m.data || []).map(r => [r.user_id, r]));
+    D.owner = !!R.own; D.admins = (R.adm || []).map(r => r.user_id);
+    D.emails = Object.fromEntries((R.em || []).map(r => [r.user_id, r]));
   }
+  ['qr_gcash', 'qr_maya', 'qr_maribank'].forEach(k => { if (D.club[k] && !preQR[k + D.club[k]]) { const im = new Image(); im.src = D.club[k]; preQR[k + D.club[k]] = im; } });
   // Admin previewing the app as a member: hide every admin control
-  D.realAdmin = !!ad.data;
+  D.realAdmin = !!R.ad;
   if (D.realAdmin && U.asMember) { D.admin = false; D.owner = false; }
+}
+// Signed links for private photos (payment proofs, comment media): one parallel round
+async function signUrls() {
+  const jobs = [];
+  const need = (D.acom || []).filter(c => c.media_path && !D.cUrl[c.media_path]).map(c => c.media_path);
+  if (need.length) jobs.push(sb.storage.from('comments').createSignedUrls(need, 60 * 60 * 6).then(({ data }) => (data || []).forEach((x, i) => { if (x.signedUrl) D.cUrl[need[i]] = x.signedUrl; })));
+  if (D.realAdmin) {
+    const pend = [...(D.orders || []), ...(D.regs || []), ...(D.allClaims || [])].filter(o => o.status === 'pending' && o.proof_path && !D.proofUrl[o.id]);
+    if (pend.length) jobs.push(sb.storage.from('proofs').createSignedUrls(pend.map(o => o.proof_path), 3600).then(({ data }) => (data || []).forEach((x, i) => { if (x.signedUrl) D.proofUrl[pend[i].id] = x.signedUrl; })));
+  }
+  await Promise.all(jobs);
+}
+const CKEY = () => 'iopc-cache-' + (D.user?.id || '');
+function saveCache(R) { try { localStorage.setItem(CKEY(), JSON.stringify({ t: Date.now(), R })); } catch (e) { try { localStorage.removeItem(CKEY()); } catch (_) {} } }
+function readCache() { try { const c = JSON.parse(localStorage.getItem(CKEY()) || 'null'); return c && Date.now() - c.t < 14 * 864e5 ? c.R : null; } catch (e) { return null; } }
+async function loadAll() {
+  const R = await fetchAll();
+  applyData(R);
+  // level follows the rating: tell the player when their games move them to a new level
+  if (D.me && D.me.rating0 != null) { try { const lv = lvlOf(ratings()[D.me.id]?.r ?? +D.me.rating0), was = localStorage.getItem('iopc-lvl'); if (was && was !== lv) { const up = LEVELS.findIndex(l => l[1] === lv) > LEVELS.findIndex(l => l[1] === was); setTimeout(() => toast(up ? `🎉 You moved up to ${lv}!` : `Your level is now ${lv}`, false), 600); } localStorage.setItem('iopc-lvl', lv); } catch {} }
+  saveCache(R);
+  await signUrls();
 }
 let reloadT = null;
 function scheduleReload() { clearTimeout(reloadT); reloadT = setTimeout(async () => { if (MQn) return scheduleReload(); try { await loadAll(); await autoFill(); if (!U.sheet) update(false); else if (U.sheet.k === 'ann') { const nC = (D.acom || []).filter(c => c.ann_id === U.sheet.id && c.user_id !== D.user.id).length; if (U.sheet.seen !== undefined && nC > U.sheet.seen) play('ping'); U.sheet.seen = nC; const ta = $('#acTxt'); U.sheet.draft = ta ? ta.value : U.sheet.draft; const f = document.activeElement === ta; sheetRerender(); if (f) $('#acTxt')?.focus(); } } catch (e) { console.error(e); } }, 150); }
@@ -1353,6 +1367,7 @@ async function mutate(fn, sid) {
   const x = sessById(sid);
   if (!x) { const ok = await mutateRemote(fn, sid); if (ok) await loadAll(); return ok; }
   const st = structuredClone(x.state); fn(st); x.state = st;           // show it right away
+  queueMicrotask(() => update(false));
   MQn++;
   MQ = MQ.then(async () => {
     try {
@@ -1764,18 +1779,28 @@ const act = {
     if (ws <= ls) return err('The winners’ score must be higher than the losers’.');
     const sa = U.sheet.w === 'a' ? ws : ls, sbv = U.sheet.w === 'a' ? ls : ws;
     const m = validScore(D.session.state, sa, sbv); if (m) return err(m);
-    const btn = $('#saveBtn'); btn.classList.add('loading');
-    await MQ;
-    const { data: row } = await sb.from('sessions').select('state,version').eq('id', D.session.id).single();
-    const st = structuredClone(row.state), c = st.courts[ci], shown = D.session.state.courts[ci];
-    if (!c || !shown || [...c.a, ...c.b].join() !== [...shown.a, ...shown.b].join()) { btn.classList.remove('loading'); await loadAll(); return err('This court just changed. Close and check again.'); }
+    if (MQn) { const btn = $('#saveBtn'); btn?.classList.add('loading'); await MQ; btn?.classList.remove('loading'); }
+    // Work it out from what's on screen, show it right away, then save in the background
+    const x = D.session, st = structuredClone(x.state), c = st.courts[ci];
+    if (!c || [...c.a, ...c.b].some(v => !v)) { await loadAll(); return err('This court just changed. Close and check again.'); }
     const g1 = { team_a: c.a, team_b: c.b, score_a: sa, score_b: sbv, court: ci + 1 };
     const after = replay(D.players, [...D.games, g1]); after.__hist = history([...sessGames(), g1]);
     afterGame(st, ci, sa, sbv, after);
-    const { error } = await sb.rpc('record_game', { sid: D.session.id, expected: row.version, court_no: ci + 1, a: c.a, b: c.b, sa, sb: sbv, new_state: st, started: c.t0 || null });
-    if (error) { btn.classList.remove('loading'); await loadAll(); return err(error.message.includes('conflict') ? 'Someone else just updated. Try again.' : error.message); }
-    await loadAll(); U.flash = ci; closeSheet(); toast(`${CN(ci)}: ${Math.max(sa, sbv)}–${Math.min(sa, sbv)} saved`, false);
-    const nc = D.session.state.courts[ci]; if (nc) sendCall([...nc.a, ...nc.b].filter(Boolean), `You’re up on ${CN(ci)}!`, 'Head to the court now.', true);
+    const prev = { state: x.state, games: D.games }, expected = x.version;
+    x.state = st; D.games = [...D.games, { ...g1, id: 'tmp-' + Date.now(), session_id: x.id, created_at: new Date().toISOString() }];
+    U.flash = ci; closeSheet(); update(false); toast(`${CN(ci)}: ${Math.max(sa, sbv)}–${Math.min(sa, sbv)} saved`, false);
+    MQn++;
+    MQ = MQ.then(async () => {
+      try {
+        const { error } = await sb.rpc('record_game', { sid: x.id, expected, court_no: ci + 1, a: c.a, b: c.b, sa, sb: sbv, new_state: st, started: c.t0 || null });
+        if (error) {
+          x.state = prev.state; D.games = prev.games; await loadAll(); update(false);
+          return toast(error.message.includes('conflict') ? `${CN(ci)}: someone else just updated it, so the score wasn’t saved. Check the court and try again.` : error.message, true);
+        }
+        x.version = expected + 1;
+        const nc = st.courts[ci]; if (nc) sendCall([...nc.a, ...nc.b].filter(Boolean), `You’re up on ${CN(ci)}!`, 'Head to the court now.', true);
+      } finally { MQn--; if (!MQn) scheduleReload(); }
+    }).catch(() => {});
   },
   callCourt: v => { const c = D.session.state.courts[+v]; if (c) sendCall([...c.a, ...c.b].filter(Boolean), `You’re up on ${CN(+v)}!`, 'Head to the court now.'); },
   callNext: v => { const m = (D.session.state.next || [])[+v]; if (m) sendCall([...m.a, ...m.b], 'Get ready, you’re up next', 'Your match starts when the next court frees up.'); },
@@ -2240,7 +2265,7 @@ const act = {
     const { error } = await sb.from('players').update(upd).eq('id', x.id); if (error) return toast(error.message, true);
     await loadAll(); play('tick'); toast(`${x.name} is now ${L[1]}`, false); openSheet({ k: 'members' }); update(false);
   },
-  signOut: async () => { await sb.auth.signOut(); location.reload(); },
+  signOut: async () => { try { localStorage.removeItem(CKEY()); } catch (e) {} await sb.auth.signOut(); location.reload(); },
   // stories
   story: v => showStory(+v, deck()),
   myCard: () => {
@@ -2512,12 +2537,18 @@ async function boot(session) {
   if (!session) { U.booted = false; return loginScreen(); }
   D.user = session.user;
   if (!U.booted) { shell(); $('#view').innerHTML = `<div class="sk" style="height:40px;width:55%;margin:10px 0 22px"></div><div class="sk" style="height:200px;border-radius:28px"></div><div class="grid2"><div class="sk" style="height:104px"></div><div class="sk" style="height:104px"></div></div>`; }
+  // Show what we had last time right away, then refresh quietly
+  const cached = !U.booted && readCache();
+  if (cached) { try { applyData(cached); if (D.me) { startUI(); loadAll().then(() => { if (!U.sheet) render(false); else update(false); }).catch(() => {}); return; } } catch (e) { } }
   try {
     await loadAll();
     if (!D.me) { await new Promise(r => setTimeout(r, 1200)); await loadAll(); }
     if (!D.me) throw new Error('Your player profile wasn’t created. Check the database setup.');
   } catch (x) { $('#view').innerHTML = `<div class="empty glass"><b>Couldn’t load the club data.</b><br>${esc(x.message || x)}</div>`; return; }
-  if (!U.booted) {
+  if (!U.booted) startUI(); else render(false);
+}
+function startUI() {
+  {
     U.booted = true; render(true);
     const ch = sb.channel('club');
     ['sessions', 'games', 'announcements', 'announcement_comments', 'announcement_hearts', 'events', 'players', 'payments', 'pay_claims', 'orders', 'preorders'].forEach(t => ch.on('postgres_changes', { event: '*', schema: 'public', table: t }, scheduleReload));
@@ -2537,7 +2568,7 @@ async function boot(session) {
     chat.subscribe(); chat.loadList().then(() => { if (U.tab === 'chat') render(false); openFromUrl(START_URL); }).catch(() => openFromUrl(START_URL));
     registerSW().then(() => syncPush(sb)); pushIsOn().then(on => { U.pushOn = on; });
     navigator.serviceWorker?.addEventListener('message', e => { if (e.data && e.data.type === 'open') openFromUrl(e.data.url); });
-  } else render(false);
+  }
 }
 if (!sb) {
   $('#root').innerHTML = `<div class="login"><div class="box"><h1 class="title">Setup needed</h1><p>Add VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY in Vercel’s environment variables, then redeploy.</p></div></div>`;
