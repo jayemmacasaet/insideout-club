@@ -721,8 +721,8 @@ function me() {
 
 // ---------- award cards (editorial) ----------
 let CUR = [], SV = null, SR = '916';
-// Card style: Clean (default) or Editorial; colour starts from the member's Profile colour
-const cstyle = () => { try { return localStorage.getItem('iopc-card-style') || 'clean'; } catch (e) { return 'clean'; } };
+// Card style: Clean (Apple-like); colour starts from the member's Profile colour
+const cstyle = () => 'clean';
 let SAC = null; const cacc = () => SAC || accentPref();
 const photoOf = id => prepPhoto(P(id).photo_url);
 const person = async id => ({ name: P(id).name, ig: P(id).instagram, photo: await photoOf(id) });
@@ -758,8 +758,8 @@ function storyHTML(i) {
   const nav = (j, l, t) => `<button class="btn ghost tap" data-a="storyNav" data-v="${j}" style="background:rgba(255,255,255,.15);color:#fff;flex:0 0 52px;padding:0" aria-label="${t}">${l}</button>`;
   const seg = (act, cur, opts) => `<div class="svar" data-v="${cur === opts[0][0] ? 'light' : 'dark'}"><span class="th"></span>${opts.map(o => `<button aria-pressed="${cur === o[0]}" data-a="${act}" data-v="${o[0]}">${o[1]}</button>`).join('')}</div>`;
   return `<div class="story-wrap" data-a="storyClose" data-i="${i}"><button class="shx stx tap" data-a="storyX" aria-label="Close"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
-  <div class="stog">${seg('storyStyle', cstyle(), [['clean', 'Clean'], ['editorial', 'Editorial']])}${seg('storyVar', v, [['light', 'Light'], ['dark', 'Dark']])}${seg('storySize', SR, [['916', 'Story 9:16'], ['45', 'Post 4:5']])}</div>
-  <div class="sacc" ${cstyle() === 'clean' ? '' : 'hidden'}>${ACCENTS.map(([k, l, g]) => `<button class="tap" aria-pressed="${cacc() === k}" data-a="storyAcc" data-v="${k}" aria-label="${l} colour"><i style="background:${g}"></i></button>`).join('')}</div>
+  <div class="stog">${seg('storyVar', v, [['light', 'Light'], ['dark', 'Dark']])}${seg('storySize', SR, [['916', 'Story 9:16'], ['45', 'Post 4:5']])}</div>
+  <div class="sacc">${ACCENTS.map(([k, l, g]) => `<button class="tap" aria-pressed="${cacc() === k}" data-a="storyAcc" data-v="${k}" aria-label="${l} colour"><i style="background:${g}"></i></button>`).join('')}</div>
   <div class="sbox" role="img" aria-label="${esc(a.label)} card for ${esc(a.who)}"><div class="sload">Loading…</div></div>
   ${A.length > 1 ? `<div class="sdots">${A.map((_, j) => `<i class="${j === i ? 'on' : ''}"></i>`).join('')}</div>` : ''}
   <div class="story-acts">${A.length > 1 ? nav(i - 1 < 0 ? A.length - 1 : i - 1, '‹', 'Previous card') : ''}<button class="btn tap" data-a="share" style="background:#FEFEFE;color:#023020"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg> Save image</button>${A.length > 1 ? nav((i + 1) % A.length, '›', 'Next card') : ''}</div></div>`;
@@ -767,7 +767,7 @@ function storyHTML(i) {
 const cardH = () => SR === '45' ? 450 : 640;
 function fitStory() {
   const bx = document.querySelector('.sbox'); if (!bx) return;
-  const H = cardH(), k = Math.min((innerWidth - 40) / 360, (innerHeight - 290) / H, 1.2);
+  const H = cardH(), k = Math.min((innerWidth - 40) / 360, (innerHeight - 250) / H, 1.2);
   bx.style.width = 360 * k + 'px'; bx.style.height = H * k + 'px';
   const c = bx.querySelector('.ed'); if (c) { c.style.transform = `scale(${k})`; c.style.transformOrigin = '0 0'; }
 }
@@ -2449,7 +2449,6 @@ const act = {
     toast('Spirit award removed', false); closeSheet(); update(false);
   },
   storyNav: v => showStory(+v),
-  storyStyle: (v, b) => { try { localStorage.setItem('iopc-card-style', v); } catch (e) { } const sv = b.closest('.svar'); sv.dataset.v = v === 'clean' ? 'light' : 'dark'; sv.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x.dataset.v === v)); const a = $('.sacc'); if (a) a.hidden = v !== 'clean'; drawStory(); },
   storyAcc: (v, b) => { SAC = v; b.parentElement.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b)); drawStory(); },
   storyVar: (v, b) => { SV = v; const sv = b.closest('.svar'); sv.dataset.v = v === 'light' ? 'light' : 'dark'; sv.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x.dataset.v === v)); drawStory(); },
   storySize: (v, b) => { SR = v; const sv = b.closest('.svar'); sv.dataset.v = v === '916' ? 'light' : 'dark'; sv.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x.dataset.v === v)); drawStory(); },
