@@ -75,7 +75,9 @@ export function awardCard(a, { r = '916', dark = false } = {}) {
 export function memberCard(d, { r = '916', dark = false } = {}) {
   const p = d.person, photo = p.photo ? img(pick(p.photo, false)) : `<span class="ini">${esc(initials(p.name))}</span>`;
   const sts = d.stats.map(x => `<div><b>${esc(x[0])}</b><small>${esc(x[1])}</small></div>`).join('');
-  const bmax = r === '45' ? 3 : 6, bl = d.badges.slice(0, bmax).map(([l, n]) => `<span class="bdg">${esc(l)}${n > 1 ? ` <b>×${n}</b>` : ''}</span>`).join('');
+  let room = r === '45' ? 30 : 36, bmax = 0;
+  for (const [l, n] of d.badges) { const w = l.length + (n > 1 ? 3 : 0) + 4; if (w > room && bmax) break; room -= w; bmax++; }
+  const bl = d.badges.slice(0, bmax).map(([l, n]) => `<span class="bdg">${esc(l)}${n > 1 ? ` <b>×${n}</b>` : ''}</span>`).join('');
   const more = d.badges.length > bmax ? `<span class="bdg mo">+${d.badges.length - bmax}</span>` : '';
   return `<div class="${cls('mc', r, dark)}"><div class="frame"><div class="inner">
     <div class="mph">${photo}<i class="fade"></i>

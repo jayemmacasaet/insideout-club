@@ -620,7 +620,7 @@ function memberData(pid) {
   const p = P(pid), all = ratings(), s0 = all[pid] || { g: 0, w: 0, l: 0, r: +(p.rating0 ?? 3.2) };
   const mem = D.players.filter(x => x.user_id).sort((a, b) => (a.created_at || '') < (b.created_at || '') ? -1 : 1), no = mem.findIndex(x => x.id === pid);
   const cnt = {}; season().forEach(S => (S.res ? S.res.awards : []).forEach(a => { if (a.ids.includes(pid)) cnt[a.title] = (cnt[a.title] || 0) + 1; }));
-  const order = ['MVP', 'Spirit award', 'Flawless'];
+  const order = ['Player of the night', 'Spirit award', 'Flawless'];
   const badges = Object.entries(cnt).sort((a, b) => (order.indexOf(b[0]) + 1 ? 10 - order.indexOf(b[0]) : 0) - (order.indexOf(a[0]) + 1 ? 10 - order.indexOf(a[0]) : 0) || b[1] - a[1]);
   const gm = [500, 200, 100, 50, 25, 10].find(m => s0.g >= m); if (gm) badges.push([`${gm} games`, 1]);
   const yr = yearOf(), part = {}; let sw = 0, sl = 0;
