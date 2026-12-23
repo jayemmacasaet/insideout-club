@@ -20,7 +20,13 @@ export const APPLE = typeof navigator !== 'undefined' && /iPhone|iPad|iPod|Macin
 const at = (l, t, w, h) => `position:absolute;left:${u(l)};top:${u(t)};width:${u(w)};${h ? `height:${u(h)};` : ''}`;
 // One block of text. fit: shrink to stay on one line; alt: shorter text to use when it would get too small.
 const tx = (s, l, t, w, fs, o = {}) => `<div class="${o.fit === false ? '' : 'ft1'}"${o.alt ? ` data-alt="${esc(o.alt)}"` : ''} style="${at(l, t, w)}font-size:${u(fs)};font-weight:${o.wt || 400};color:${o.c || C.ink};text-align:${o.al || 'left'};line-height:${o.lh || 1.28};letter-spacing:${o.ls ?? '-.01em'}">${esc(s)}</div>`;
-const head = (s, l, t, w, fs, al) => s.split('\n').map((x, i) => tx(x, l, t + i * fs, w, fs, { wt: 800, c: C.head, lh: 1, ls: '-.02em', al })).join('');
+// How far apart two headline lines sit (in font sizes): the same on every poster and card, wider only where accents, Q or commas would touch
+const lead = (a, b) => /[À-ÖØ-Þ]/.test(b) ? 1 : /[Q,;]/.test(a) ? .93 : .86;
+// Event names can put any letter above any other, so a hanging letter over a tall one gets extra room there
+const safe = L => L.map((x, i) => i && /[gjpqy,;]/.test(L[i - 1]) && /[A-Z0-9bdfhklt]/.test(x) ? 1 : 0);
+const leads = L => L.reduce((o, x, i) => [...o, i ? o[i - 1] + lead(L[i - 1], x) : 0], []);
+// Headlines keep their last line in place, so the gap to the text below stays the same
+const head = (s, l, t, w, fs, al) => s.split('\n').map((x, i, L) => tx(x, l, t + (L.length - 1 + leads(L)[i] - leads(L)[L.length - 1]) * fs, w, fs, { wt: 800, c: C.head, lh: 1, ls: '-.02em', al })).join('');
 const logo = (l, t, col) => `<span class="wm" style="${at(l, t, 330, 100)}background:${col || C.wm};-webkit-mask-image:url(${asset('brand/wordmark.png')});mask-image:url(${asset('brand/wordmark.png')})"></span>`;
 const seed = n => [...String(n || '')].reduce((a, c) => a + c.charCodeAt(0), 0);
 const face = (p, l, t, w, h, rad = 40, o = {}) => {
@@ -112,7 +118,7 @@ const listHead = (t, s, r, fs = 48) => { const y = r === '45' ? 176 : 306; retur
 const cols = (A, y, cell) => { const k = Math.ceil(A.length / 2); return A.map((x, i) => cell(x, i, i < k ? 72 : 568, y, i < k ? i : i - k)).join(''); };
 
 const T = {
-  open: (d, r) => { const y = r === '45' ? -330 : 0; return d.title.split('\n').map((x, i) => tx(x, 70, 720 + y + i * 171, 940, 178, { wt: 800, c: C.head, lh: .96, ls: '-.017em' })).join('') + tx(d.count + '.', 72, 1110 + y, 936, 54, { wt: 700, lh: 1.25 }) + tx('Here’s who won the night.', 72, 1177 + y, 936, 54) + tx(CLUB_HANDLE, 72, (r === '45' ? 1180 : 1674), 600, 38, { wt: 400 }) + tx(d.meta.venue, 72, (r === '45' ? 1234 : 1728), 600, 32) + tx(d.meta.day, 72, (r === '45' ? 1274 : 1768), 600, 32) + `<span class="wm" style="${at(711, r === '45' ? 1204 : 1702, 297, 90)}background:${C.wm};-webkit-mask-image:url(${asset('brand/wordmark.png')});mask-image:url(${asset('brand/wordmark.png')})"></span>`; },
+  open: (d, r) => { const y = r === '45' ? -330 : 0; return d.title.split('\n').map((x, i, L) => tx(x, 70, 720 + y + (L.length - 1) * 171 - (safe(L)[1] ? .96 : leads(L)[L.length - 1]) * (i ? 0 : 178), 940, 178, { wt: 800, c: C.head, lh: .96, ls: '-.017em' })).join('') + tx(d.count + '.', 72, 1110 + y, 936, 54, { wt: 700, lh: 1.25 }) + tx('Here’s who won the night.', 72, 1177 + y, 936, 54) + tx(CLUB_HANDLE, 72, (r === '45' ? 1180 : 1674), 600, 38, { wt: 400 }) + tx(d.meta.venue, 72, (r === '45' ? 1234 : 1728), 600, 32) + tx(d.meta.day, 72, (r === '45' ? 1274 : 1768), 600, 32) + `<span class="wm" style="${at(711, r === '45' ? 1204 : 1702, 297, 90)}background:${C.wm};-webkit-mask-image:url(${asset('brand/wordmark.png')});mask-image:url(${asset('brand/wordmark.png')})"></span>`; },
   cover: (d, r) => { const p = r === '45', y = p ? 390 : 540, many = d.winners.length > 10, h = many ? 107 : p ? 122 : 124; return listTop(d.meta, r, [d.meta.session, d.meta.venue, d.meta.day].filter(Boolean)) + listHead('Tonight’s winners', d.count, r) + cols(d.winners.slice(0, 12), y, (w, i, x, y0, j) => tx(w.name, x, y0 + j * h, 444, 46, { wt: 700, lh: 1.2, ls: '-.013em' }) + tx(w.award, x, y0 + j * h + 55, 444, 34, { c: C.head, lh: 1.25, ls: '0' })) + (p ? crowd(d.faces, 1040, 1) : crowd(d.faces, 1196, 2) + tx(CLUB_HANDLE, 72, 1734, 900, 38)); },
   podium: (d, r) => { const p = r === '45', G = p ? [[388, 370, 304, 1], [152, 806, 252, 1], [697, 868, 200, 1]] : [[320, 546, 440], [92, 1146, 360], [676, 1256, 276]];
     return listTop(d.meta, r, []) + listHead('The podium', d.meta.session, r, 40) + d.top.map((x, i) => { const [l, t, s] = G[i], cx = l + s / 2, w = i ? 2 * (Math.min(cx, 1080 - cx) - 60) : 900, fs = [68, 50, 44][i]; return face(x, l, t, s, s, '50%', { f: i ? i : 0, pad: `0 0 ${u(s * .1)} 0` }) + place(x, i, l, t, s) + `<div class="ft1" style="${at(cx - w / 2, t + s + (p ? 10 : 18), w)}text-align:center;font-size:${u(fs)};font-weight:600;line-height:1.15;letter-spacing:-.01em">${esc(x.name)}</div>` + tx(`${x.w}–${x.l} | ${Math.round(x.w / Math.max(1, x.w + x.l) * 100)}%`, cx - w / 2, t + s + (p ? 10 : 18) + fs * 1.15, w, 40, { c: C.mute, al: 'center' }); }).join('')
@@ -165,7 +171,8 @@ function posterTitle(title, base) {
   const size = L => Math.min(base, 948 / (.68 * widest(L)), base * 2 / L.length);
   return [1, 2, 3].map(n => split(w, n)).map(L => ({ L, fs: Math.round(size(L)) })).reduce((a, b) => b.fs > a.fs * 1.08 || (a.L.length === 1 && b.L.length === 2 && w.length > 1 && b.fs >= a.fs) ? b : a);
 }
-const titleBlock = (t, l, top, w) => t.L.map((x, i) => tx(x, l, top + i * t.fs * .98, w, t.fs, { wt: 800, c: C.head, lh: 1, ls: '-.022em' })).join('').replace(/class="ft1"/g, 'class="ft1" data-g="title"');
+const titleH = t => (leads(t.L)[t.L.length - 1] + .98) * t.fs;
+const titleBlock = (t, l, top, w) => t.L.map((x, i) => tx(x, l, top + leads(t.L)[i] * t.fs, w, t.fs, { wt: 800, c: C.head, lh: 1, ls: '-.022em' })).join('').replace(/class="ft1"/g, 'class="ft1" data-g="title"');
 // Lines under the title; missing details (no time, no venue) simply close up
 const lines = (L, t, step) => L.filter(x => x[0]).map(([x, fs, o], i, a) => { const y = t; t += fs * step; return tx(x, 72, y, 936, fs, o); }).join('');
 const join = (d, l, t, w) => tx(d.cta, l, t, w, 42, { wt: 700 }) + tx(d.url, l, t + 56, w, 36, { c: C.mute });
@@ -176,7 +183,7 @@ const facts = d => { const [fee, more] = d.price.split(' | '), m = /^(\d+) (\w)(
 const brief = (v, n = 34) => { let x = String(v || ''); if (x.length > n) x = x.split(',')[0]; if (x.length > n) x = x.slice(0, n).replace(/\s+\S*$/, '').replace(/\s+(and|&|of|at|the)$/i, '') + '…'; return x; };
 const PO = {
   // The date is the hero, the venue sits in the circle
-  date: (d, p) => { const t = posterTitle(d.title, p ? 124 : 150), T = p ? 770 : 1100, e = T + t.L.length * t.fs * .98, fs = p ? 44 : 50, l = p ? 400 : 330, y = p ? 90 : 250, s = p ? 800 : 920;
+  date: (d, p) => { const t = posterTitle(d.title, p ? 124 : 150), e = (p ? 770 : 1100) + t.L.length * t.fs * .98, T = e - titleH(t), fs = p ? 44 : 50, l = p ? 400 : 330, y = p ? 90 : 250, s = p ? 800 : 920;
     return logo(70, p ? 56 : 140) + (d.photo ? face({ photo: d.photo }, l, y, s, s, '50%', { pos: '50% 50%' }) : `<div style="${at(l, y, s, s)}border-radius:50%;background:${C.light ? C.fill[2][0] : C.fill[1][0]}"></div><div style="${at(p ? 640 : 610, p ? 300 : 500, 340, 410)}background:${C.light ? C.head : '#ffffff'};-webkit-mask:url(${asset('brand/badge.png')}) center/contain no-repeat;mask:url(${asset('brand/badge.png')}) center/contain no-repeat"></div>`)
       // two digits reach over the photo, so it fades behind them
       + (+d.num > 9 && d.photo ? `<div style="${at(-280, p ? 300 : 500, 1000, 640)}background:radial-gradient(closest-side,rgba(${C.soft},.85),rgba(${C.soft},.6) 55%,rgba(${C.soft},0))"></div>` : '')
@@ -184,12 +191,12 @@ const PO = {
       + titleBlock(t, 66, T, 948) + lines([[d.time, fs, { wt: 600 }], [d.venue, fs], [d.price, fs, { c: C.mute }]], e + (p ? 20 : 20), p ? 1.24 : 1.28)
       + (p ? tx(d.url, 72, 1262, 936, 34, { c: C.mute }) : join(d, 72, 1686, 936)); },
   // The venue fills the top and melts into the glow
-  photo: (d, p) => { const t = posterTitle(d.title, p ? 150 : 172), T = p ? 665 : 1000, e = T + t.L.length * t.fs * .98, fs = p ? 42 : 48;
+  photo: (d, p) => { const t = posterTitle(d.title, p ? 150 : 172), e = (p ? 665 : 1000) + t.L.length * t.fs * .98, T = e - titleH(t), fs = p ? 42 : 48;
     return (d.photo ? topPhoto([{ photo: d.photo }], p ? 905 : 1250, C.light ? 88 : 98).replace(/42% 0%/g, '50% 50%') : '') + logo(70, p ? 56 : 140, d.photo ? '#ffffff' : C.wm) + titleBlock(t, 66, T, 948)
       + tx(`${d.day} ${d.date}`, 72, e + 24, 936, p ? 54 : 62, { wt: 700 }) + lines([[d.time, fs], [d.venue, fs], [d.price, fs, { c: C.mute }]], e + (p ? 92 : 106), 1.26)
       + (p ? tx(d.url, 72, 1262, 936, 34, { c: C.mute }) : join(d, 72, 1686, 936)); },
   // Headline first, venue photo, details in a grid; the photo takes whatever height the title leaves
-  head: (d, p) => { const t = posterTitle(d.title, p ? 160 : 184), T = p ? 176 : 290, e = T + t.L.length * t.fs * .98 + (p ? 30 : 44), g = p ? 954 : 1345, r = p ? 122 : 142;
+  head: (d, p) => { const t = posterTitle(d.title, p ? 160 : 184), T = p ? 176 : 290, e = T + titleH(t) + (p ? 30 : 44), g = p ? 954 : 1345, r = p ? 122 : 142;
     const cells = [['Date', `${d.day} ${d.date}`], ['Time', d.time], ['Where', brief(d.venue)], ['Fee', d.hot ? d.price.replace(' per player', '') : d.price]].filter(x => x[1]);
     return logo(70, p ? 56 : 140) + titleBlock(t, 66, T, 948) + frame(d, 70, e, 940, g - (p ? 34 : 50) - e, 40)
       + cells.map(([a, b], i) => { const l = i % 2 ? 568 : 72, y = g + (i >> 1) * r, w = i % 2 ? 440 : 470; return tx(a, l, y, w, 34, { c: C.mute }) + tx(b, l, y + 44, w, 50, { wt: 600 }); }).join('')
