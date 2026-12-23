@@ -1,5 +1,6 @@
 // Inside Out award cards (editorial). Returns HTML strings; shared by the app and the design preview.
 // Photos come pre-processed (see prepPhoto) so saved images look identical on every phone.
+import qrcode from 'qrcode-generator';
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 export const initials = n => String(n || '?').replace(/[^\p{L} ]/gu, '').split(' ').filter(Boolean).map(w => w[0]).join('').slice(0, 2).toUpperCase();
 export const CLUB_HANDLE = '@insideoutpickleclub';
@@ -39,7 +40,19 @@ const pick = (ph, bw) => ph ? (bw ? ph.bw : ph.col) : null;
 const mk = (c, f) => `<span class="mk ${c}" style="--m:url(${BASE}brand/${f}.png)"></span>`;
 const grain = () => `<i class="grain" style="background-image:url(${BASE}brand/grain.png)"></i>`;
 const top = (m, tag) => `<div class="top">${mk('b', 'badge')}${mk('w', 'wordmark')}<span class="ses">${esc(tag || m.session || 'Open play')}</span></div>`;
-const foot = m => `<div class="ft"><span>${CLUB_HANDLE}</span><span>${[m.date, m.venue].filter(Boolean).map(esc).join(' · ')}</span></div>`;
+// Small QR code (SVG) so anyone who sees a shared card can join the club
+const qrMemo = new Map();
+export function qrSVG(text) {
+  if (!text) return '';
+  if (qrMemo.has(text)) return qrMemo.get(text);
+  const q = qrcode(0, 'M'); q.addData(text); q.make();
+  const n = q.getModuleCount(); let d = '';
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (q.isDark(y, x)) d += `M${x} ${y}h1v1h-1z`;
+  const svg = `<svg viewBox="-1 -1 ${n + 2} ${n + 2}" shape-rendering="crispEdges" aria-hidden="true"><rect x="-1" y="-1" width="${n + 2}" height="${n + 2}" fill="#FEFEFE" rx="1.5"/><path d="${d}" fill="#023020"/></svg>`;
+  qrMemo.set(text, svg); return svg;
+}
+const joinQR = m => m.url ? `<div class="jqr">${qrSVG(m.url)}<small>Scan to<br>join</small></div>` : '';
+const foot = m => `<div class="ft"><div class="ftx"><span>${CLUB_HANDLE}</span><span>${[m.date, m.venue].filter(Boolean).map(esc).join(' · ')}</span></div>${joinQR(m)}</div>`;
 const court = (m, dark) => m.court ? `<div class="ecourt">${img(pick(m.court, dark))}<i></i></div>` : '';
 const face = (p, bw) => p.photo ? img(pick(p.photo, bw)) : `<span class="ini">${esc(initials(p.name))}</span>`;
 const lines = t => { const s = String(t).toUpperCase(), w = s.split(/\s+/); return s.length <= 13 || w.length < 2 ? [s] : w.length >= 3 ? [w[0], w.slice(1).join(' ')] : w; };
@@ -47,13 +60,33 @@ const big = t => `<h3 class="big${/[JQ]/.test(lines(t).slice(-1)[0] || '') ? ' d
 const cls = (x, r, dark) => `ed ${x}${r === '45' ? ' r45' : ''}${dark ? ' dk' : ''}`;
 const handles = ps => { const h = ps.map(p => p.ig).filter(Boolean).map(x => '@' + String(x).replace(/^@/, '')); return h.length ? `<p class="hdl">${esc(h.join('  ·  '))}</p>` : ''; };
 
-// One award: big photo, headline overlapping it, up to three stats
+// One award: big photo, the winner's name as the headline, the award on a foil label, up to three stats.
+// a.headline replaces the names (milestones), a.sub adds a line under it, a.extra a line under the stats.
 export function awardCard(a, { r = '916', dark = false } = {}) {
   const hero = `<div class="ehero${a.people.length > 1 ? ' two' : ''}">${a.people.map(p => face(p, dark)).join('')}<i class="fade"></i></div>`;
   const sts = (a.stats || []).slice(0, 3).map(x => `<div><b>${esc(x[0])}</b><small>${esc(x[1])}</small></div>`).join('');
-  return `<div class="${cls('aw', r, dark)}">${court(a.meta, dark)}${hero}${top(a.meta)}
-    <div class="body"><p class="nm">[ ${a.tag ? esc(a.tag) : a.people.map(p => esc(p.name)).join(' &amp; ')} ]</p>${handles(a.people)}${big(a.title)}
-      <p class="why">${esc(a.why)}</p><div class="sts">${sts}</div></div>${foot(a.meta)}${grain()}</div>`;
+  const names = a.people.map(p => p.name).join(' & ');
+  return `<div class="${cls('aw' + (a.tier ? ' t-' + a.tier : ''), r, dark)}">${court(a.meta, dark)}${hero}${top(a.meta, a.no)}
+    <div class="body"><p class="atl"><span>${esc(a.title)}</span></p>${big(a.headline || names)}${a.sub ? `<p class="sub2">${esc(a.sub)}</p>` : handles(a.people)}
+      <p class="why">${esc(a.why)}</p><div class="sts">${sts}</div>${a.extra ? `<p class="xtra">${esc(a.extra)}</p>` : ''}</div>${foot(a.meta)}${grain()}</div>`;
+}
+
+// Member card: a player trading card (colour photo in a foil frame, level, record, badges, member number)
+export function memberCard(d, { r = '916', dark = false } = {}) {
+  const p = d.person, photo = p.photo ? img(pick(p.photo, false)) : `<span class="ini">${esc(initials(p.name))}</span>`;
+  const sts = d.stats.map(x => `<div><b>${esc(x[0])}</b><small>${esc(x[1])}</small></div>`).join('');
+  const bmax = r === '45' ? 3 : 6, bl = d.badges.slice(0, bmax).map(([l, n]) => `<span class="bdg">${esc(l)}${n > 1 ? ` <b>×${n}</b>` : ''}</span>`).join('');
+  const more = d.badges.length > bmax ? `<span class="bdg mo">+${d.badges.length - bmax}</span>` : '';
+  return `<div class="${cls('mc', r, dark)}"><div class="frame"><div class="inner">
+    <div class="mph">${photo}<i class="fade"></i>
+      <div class="top">${mk('b', 'badge')}${mk('w', 'wordmark')}<span class="ses">Member ${esc(d.no)}</span></div>
+      <div class="lvl"><span class="lv">${esc(d.level)}</span><span class="rt">${esc(d.rating)}<small>Rating</small></span></div></div>
+    <div class="mb">${big(p.name)}${p.ig ? `<p class="hdl">@${esc(String(p.ig).replace(/^@/, ''))}</p>` : ''}
+      <div class="sts">${sts}</div>
+      ${bl ? `<div class="bdgs">${bl}${more}</div>` : `<p class="nob">Awards you win will show up here</p>`}
+      ${d.partner ? `<p class="xtra">Favourite partner · ${esc(d.partner)}</p>` : ''}</div>
+    <div class="mft"><div class="ftx"><span>Member since ${esc(d.since)}</span><span>${esc(d.season)} · ${CLUB_HANDLE}</span></div>${joinQR(d.meta)}</div>
+  </div></div>${grain()}</div>`;
 }
 
 // Top three: three photos, winner in the middle
@@ -85,10 +118,10 @@ export function coverCard(d, { r = '916', dark = false } = {}) {
 
 // Fit each headline line, and long name lines, to the card width
 export function fitLines(root) {
-  root.querySelectorAll('.ed .nm, .ed .hdl').forEach(n => { n.style.fontSize = ''; let fs = parseFloat(getComputedStyle(n).fontSize); while (fs > 7 && n.scrollWidth > n.clientWidth + 1) { fs -= .5; n.style.fontSize = fs + 'px'; } });
+  root.querySelectorAll('.ed .nm, .ed .hdl, .ed .sub2, .ed .xtra').forEach(n => { n.style.fontSize = ''; let fs = parseFloat(getComputedStyle(n).fontSize); while (fs > 7 && n.scrollWidth > n.clientWidth + 1) { fs -= .5; n.style.fontSize = fs + 'px'; } });
   root.querySelectorAll('.ed .big').forEach(h => {
     const W = h.clientWidth, one = h.children.length === 1, ed = h.closest('.ed');
-    const max = ed.classList.contains('r45') ? (one ? 62 : 70) : ed.matches('.brd,.pod') ? 72 : ed.classList.contains('cov') ? 84 : one ? 80 : 96;
+    const max = ed.classList.contains('mc') ? (ed.classList.contains('r45') ? 40 : (one ? 52 : 46)) : ed.classList.contains('r45') ? (one ? 56 : 52) : ed.matches('.brd,.pod') ? 72 : ed.classList.contains('cov') ? 84 : one ? 70 : 66;
     h.querySelectorAll('.l').forEach(l => { let fs = max; l.style.fontSize = fs + 'px'; while (fs > 14 && l.offsetWidth > W) { fs -= 1; l.style.fontSize = fs + 'px'; } });
   });
 }

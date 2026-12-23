@@ -1,13 +1,13 @@
 import { createClient } from '@supabase/supabase-js';
 import './style.css';
 import { createChat } from './chat.js';
-import { awardCard, podiumCard, boardCard, coverCard, fitLines, prepPhoto, setAssetBase } from './cards.js';
+import { awardCard, memberCard, podiumCard, boardCard, coverCard, fitLines, prepPhoto, setAssetBase } from './cards.js';
 import './cards.css';
 setAssetBase('/');
 import { play, sfxOn, setSfx, playSticker } from './sfx.js';
 import { STICKERS, STICKER_IDS } from './stickers.js';
 import { registerSW, syncPush, enablePush, disablePush, pushState, pushIsOn } from './push.js';
-import { MODES, LEVELS, lvlOf, replay, fill, validScore, afterGame, sessionAwards, planNext, reshuffleNext, history, repeatNote } from './logic.js';
+import { MODES, LEVELS, lvlOf, replay, fill, validScore, afterGame, sessionAwards, TIER, milestones, planNext, reshuffleNext, history, repeatNote } from './logic.js';
 
 const SB_URL = import.meta.env.VITE_SUPABASE_URL, SB_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY;
 const sb = SB_URL && SB_KEY ? createClient(SB_URL, SB_KEY) : null;
@@ -533,19 +533,108 @@ function stand() {
 }
 
 const fmtDay = d => new Date(d || Date.now()).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: TZ });
-// Everything the Awards tab can show for the latest session: cover, awards, podium, standings
+// Awards for one session (with the admin-picked Spirit award), memoised
+const APP_URL = 'https://insideout.pickleclub.workers.dev';
+const yearOf = d => new Date(d || Date.now()).toLocaleDateString('en-US', { year: 'numeric', timeZone: TZ });
+const AWM = new Map();
+function sessAwards(sid, st) {
+  const sg = D.games.filter(g => g.session_id === sid); if (!sg.length) return null;
+  const sp = st && st.spirit && D.pm[st.spirit.id] ? st.spirit : null;
+  const key = `${sid}|${sg.length}|${D.games.length}|${sp ? sp.id + sp.why : ''}`;
+  const hit = AWM.get(sid); if (hit && hit.key === key) return hit.res;
+  const prior = D.games.filter(g => g.session_id !== sid && g.created_at < sg[0].created_at);
+  const res = sessionAwards(D.players, prior, sg);
+  if (sp) {
+    const r = res.rows.find(x => x.id === sp.id), at = Math.max(0, res.awards.findIndex(a => a.k === 'mvp') + 1);
+    res.awards.splice(at, 0, { k: 'spirit', title: 'Spirit award', why: sp.why || 'Picked by the club', ids: [sp.id], stats: r ? [[String(r.g), 'Games'], [`${r.w}–${r.l}`, 'Record']] : [] });
+  }
+  res.awards.forEach(a => a.tier = TIER[a.k] || 'silver');
+  AWM.set(sid, { key, res }); return res;
+}
+// Every session with games, oldest first, each with its awards and season card numbers
+let SEAS = { key: '', list: [] };
+function season() {
+  const ss = [...(D.open || []), ...(D.closed || [])], sig = D.games.length + '|' + ss.map(x => x.id + (x.state && x.state.spirit ? x.state.spirit.id : '')).join(',');
+  if (SEAS.key === sig) return SEAS.list;
+  const first = {}; D.games.forEach(g => { if (!first[g.session_id] || g.created_at < first[g.session_id]) first[g.session_id] = g.created_at; });
+  const ids = Object.keys(first).sort((a, b) => first[a] < first[b] ? -1 : 1), n = {};
+  const list = ids.map(id => {
+    const x = ss.find(y => y.id === id), res = sessAwards(id, x && x.state), yr = yearOf(first[id]);
+    n[yr] = n[yr] || 0; const nos = (res ? res.awards : []).map(() => ++n[yr]);
+    return { id, at: first[id], yr, res, nos };
+  });
+  SEAS = { key: sig, list }; return list;
+}
+const cardNo = n => 'No. ' + String(n).padStart(3, '0');
+// Your night: record, rating change, best partner, best game
+function myNight(sid, res, pid) {
+  const r = res.rows.find(x => x.id === pid); if (!r) return null;
+  const sg = D.games.filter(g => g.session_id === sid), part = {}; let best = null;
+  for (const g of sg) {
+    const T = g.team_a.includes(pid) ? g.team_a : g.team_b.includes(pid) ? g.team_b : null; if (!T) continue;
+    const aw = g.score_a > g.score_b, won = T === g.team_a ? aw : !aw, m = Math.abs(g.score_a - g.score_b), mate = T.find(x => x && x !== pid);
+    if (mate) { const o = part[mate] = part[mate] || { w: 0, g: 0 }; o.g++; if (won) o.w++; }
+    if (won && (!best || m > best.m)) best = { m, s: `${Math.max(g.score_a, g.score_b)}–${Math.min(g.score_a, g.score_b)}`, mate };
+  }
+  const bp = Object.entries(part).sort((a, b) => b[1].w - a[1].w || b[1].g - a[1].g)[0];
+  const dr = r.r - r.r0;
+  return { r, dr, bp: bp && bp[1].w ? { id: bp[0], w: bp[1].w } : null, best };
+}
+const GM_WORD = { 1: 'First', 10: 'Ten', 25: 'Twenty-five', 50: 'Fifty', 100: 'One hundred', 200: 'Two hundred', 250: 'Two hundred fifty', 500: 'Five hundred' };
+// Everything the Awards tab can show for a session: cover, your cards, awards, podium, standings
 function deck(AS = aSess()) {
   if (!AS) return [];
-  const sg = D.games.filter(g => g.session_id === AS.id), first = sg[0];
+  const sg = D.games.filter(g => g.session_id === AS.id);
   if (!sg.length) return [];
-  const prior = D.games.filter(g => g.session_id !== AS.id && g.created_at < first.created_at);
-  const res = sessionAwards(D.players, prior, sg), out = [];
+  const res = sessAwards(AS.id, AS.state), out = [], yr = yearOf(sg[0].created_at);
+  const S = season().find(x => x.id === AS.id), nos = S ? S.nos : [];
   const nm = ids => ids.map(id => P(id).name).join(' & ');
-  if (res.awards.length) out.push({ k: 'cover', label: 'Session cover', who: AS.title || 'Open play', why: 'First slide: every winner of the night', ids: [], res });
-  res.awards.forEach(a => out.push({ k: 'award', label: a.title, who: nm(a.ids), why: a.why, ids: a.ids, a }));
-  if (res.podium) out.push({ k: 'podium', label: 'The podium', who: nm(res.podium.map(p => p.id)), why: 'Top three, ranked on 4+ games', ids: res.podium.map(p => p.id), res });
-  if (res.rows.length) out.push({ k: 'board', label: 'Standings', who: `${res.rows.length} players`, why: 'Full results for the session', ids: [], res });
+  if (res.awards.length) out.push({ k: 'cover', label: 'Session cover', who: AS.title || 'Open play', why: 'First slide: every winner of the night', ids: [], res, session: AS });
+  const me = D.me && D.me.id, mine = me && myNight(AS.id, res, me);
+  if (mine) {
+    const ms = milestones(D.players, D.games, AS.id, me, lvlOf);
+    out.push({ k: 'night', label: 'Your night', who: D.me.name, why: 'Your personal recap · only you see this one', ids: [me], session: AS, a: { ...mine } });
+    ms.forEach(m => {
+      const label = m.k === 'welcome' ? 'Welcome to the club' : m.k === 'level' ? 'Level up' : m.k === 'wins' ? (m.n === 1 ? 'First win' : `${m.n} wins`) : `${m.n} games`;
+      out.push({ k: 'ms', label, who: D.me.name, why: m.k === 'welcome' ? 'Your first night with Inside Out' : 'New milestone tonight', ids: [me], session: AS, m });
+    });
+  }
+  res.awards.forEach((a, i) => out.push({ k: 'award', label: a.title, who: nm(a.ids), why: a.why, ids: a.ids, a, no: nos[i] ? `${cardNo(nos[i])} · Season ${yr}` : '', session: AS }));
+  if (res.podium) out.push({ k: 'podium', label: 'The podium', who: nm(res.podium.map(p => p.id)), why: 'Top three, ranked on 4+ games', ids: res.podium.map(p => p.id), res, session: AS });
+  if (res.rows.length) out.push({ k: 'board', label: 'Standings', who: `${res.rows.length} players`, why: 'Full results for the session', ids: [], res, session: AS });
   return out;
+}
+// Milestones and awards you've won, newest first, for the Profile
+function myCards() {
+  const me = D.me && D.me.id; if (!me) return [];
+  const ss = [...(D.open || []), ...(D.closed || [])], out = [];
+  season().forEach(S => {
+    const x = ss.find(y => y.id === S.id) || { id: S.id, starts_at: S.at, state: {} };
+    milestones(D.players, D.games, S.id, me, lvlOf).forEach(m => out.push({ k: 'ms', label: m.k === 'welcome' ? 'Welcome' : m.k === 'level' ? 'Level up · ' + m.lv : m.k === 'wins' ? (m.n === 1 ? 'First win' : `${m.n} wins`) : `${m.n} games`, who: D.me.name, ids: [me], session: x, m }));
+    (S.res ? S.res.awards : []).forEach((a, i) => { if (a.ids.includes(me)) out.push({ k: 'award', label: a.title, who: a.ids.map(id => P(id).name).join(' & '), why: a.why, ids: a.ids, a, no: `${cardNo(S.nos[i])} · Season ${S.yr}`, session: x }); });
+  });
+  return out.reverse();
+}
+// Member card numbers by join order, career badges, favourite partner
+function memberData(pid) {
+  const p = P(pid), all = ratings(), s0 = all[pid] || { g: 0, w: 0, l: 0, r: +(p.rating0 ?? 3.2) };
+  const mem = D.players.filter(x => x.user_id).sort((a, b) => (a.created_at || '') < (b.created_at || '') ? -1 : 1), no = mem.findIndex(x => x.id === pid);
+  const cnt = {}; season().forEach(S => (S.res ? S.res.awards : []).forEach(a => { if (a.ids.includes(pid)) cnt[a.title] = (cnt[a.title] || 0) + 1; }));
+  const order = ['MVP', 'Spirit award', 'Flawless'];
+  const badges = Object.entries(cnt).sort((a, b) => (order.indexOf(b[0]) + 1 ? 10 - order.indexOf(b[0]) : 0) - (order.indexOf(a[0]) + 1 ? 10 - order.indexOf(a[0]) : 0) || b[1] - a[1]);
+  const gm = [500, 200, 100, 50, 25, 10].find(m => s0.g >= m); if (gm) badges.push([`${gm} games`, 1]);
+  const yr = yearOf(), part = {}; let sw = 0, sl = 0;
+  D.games.forEach(g => {
+    const T = g.team_a.includes(pid) ? g.team_a : g.team_b.includes(pid) ? g.team_b : null; if (!T) return;
+    const mate = T.find(x => x && x !== pid); if (mate) part[mate] = (part[mate] || 0) + 1;
+    if (yearOf(g.created_at) === yr) { const won = (T === g.team_a) === (g.score_a > g.score_b); won ? sw++ : sl++; }
+  });
+  const fp = Object.entries(part).sort((a, b) => b[1] - a[1])[0];
+  const lvl = p.rating0 == null && !s0.g ? 'New member' : lvlOf(+s0.r);
+  return { no: no >= 0 ? '#' + String(no + 1).padStart(3, '0') : 'Guest', level: lvl, rating: (+s0.r).toFixed(2),
+    since: p.created_at ? new Date(p.created_at).toLocaleDateString('en-US', { month: 'short', year: 'numeric', timeZone: TZ }) : yr,
+    season: `Season ${yr}`, stats: [[`${sw}–${sl}`, `${yr} record`], [String(s0.g), 'Games'], [s0.g ? Math.round(s0.w / s0.g * 100) + '%' : '–', 'Win rate']],
+    badges, partner: fp && D.pm[fp[0]] ? `${P(fp[0]).name} · ${fp[1]} game${fp[1] === 1 ? '' : 's'}` : '' };
 }
 function summaryHTML() {
   const s = aSess(), G = aGames(); if (!s || !G.length) return '';
@@ -579,14 +668,16 @@ function awardsList() {
 function awards() {
   if (!U.awSess || !awSessions().some(x => x.id === U.awSess)) return awardsList();
   const A = deck();
-  const icon = it => it.k === 'cover' ? I.cal : it.k === 'board' ? (I.chart || I.list || I.trophy) : it.k === 'podium' ? (I.crown || I.trophy) : I.trophy;
+  const icon = it => it.k === 'cover' ? I.cal : it.k === 'board' ? (I.chart || I.list || I.trophy) : it.k === 'podium' ? (I.crown || I.trophy) : it.k === 'night' || it.k === 'ms' ? (I.person || I.trophy) : I.trophy;
+  const tierOf = it => it.k === 'award' ? it.a.tier : it.k === 'ms' ? 'gold' : it.k === 'night' ? 'me' : '';
   const S0 = aSess(), isLive = S0 && S0.status === 'open', L = awSessions();
   const chip = x => { const on = S0 && x.id === S0.id, d = new Date(x.starts_at); return `<button class="aws tap ${on ? 'on' : ''}" data-a="awPick" data-v="${x.id}">${x.status === 'open' ? '<i class="ldot"></i>' : ''}<small>${x.status === 'open' ? 'Live now' : isToday(x.starts_at) ? 'Today' : fmtDate(d, { weekday: 'short', month: 'short', day: 'numeric' })}</small><b>${esc(x.title || 'Open play')}</b></button>`; };
   return `<button class="awback tap" data-a="awBack">‹ All sessions</button><h1 class="title">${isLive || (S0 && isToday(S0.starts_at)) ? 'Tonight’s' : 'Past'} <span class="ser">Awards</span></h1>
   <p class="sub">${isLive ? '<span class="livep pill" style="margin:0 6px 0 0"><i></i>Live</span>Updates after every game. Tap a card to save it.' : S0 ? `${esc(S0.title || 'Open play')} · ${fmtDate(S0.starts_at, { weekday: 'long', month: 'short', day: 'numeric' })}. Tap a card to save it for your story or feed.` : 'Tap a card to see it and save it for your story or feed'}</p>
 
   ${summaryHTML()}
-  <div class="aw">${A.length ? A.map((it, i) => `<button class="awc glass tap" data-a="story" data-v="${i}"><span class="medal">${ic(icon(it))}</span><span class="tx"><small>${esc(it.label)}</small><b style="display:flex;align-items:center;gap:8px">${it.ids.slice(0, 3).map(id => av(id, 24)).join('')}${esc(it.who)}</b><span>${esc(it.why)}</span></span><span class="go">${ic(I.arrow).replace('<svg', '<svg width="18" height="18"')}</span></button>`).join('') : '<div class="empty glass">Awards appear once games are scored.</div>'}</div>`;
+  ${D.admin && S0 ? (() => { const sp = S0.state && S0.state.spirit; return `<button class="spbtn glass tap" data-a="spiritOpen" data-v="${S0.id}"><span class="medal t-gold">${ic(I.trophy)}</span><span class="tx"><b>${sp && D.pm[sp.id] ? `Spirit award · ${esc(P(sp.id).name)}` : 'Give the Spirit award'}</b><span>${sp ? 'Tap to change it' : 'Admins pick one player for the night'}</span></span></button>`; })() : ''}
+  <div class="aw">${A.length ? A.map((it, i) => `<button class="awc glass tap ${tierOf(it) ? 'tr-' + tierOf(it) : ''}" data-a="story" data-v="${i}"><span class="medal">${ic(icon(it))}</span><span class="tx"><small>${esc(it.label)}</small><b style="display:flex;align-items:center;gap:8px">${it.ids.slice(0, 3).map(id => av(id, 24)).join('')}${esc(it.who)}</b><span>${esc(it.why)}</span></span><span class="go">${ic(I.arrow).replace('<svg', '<svg width="18" height="18"')}</span></button>`).join('') : '<div class="empty glass">Awards appear once games are scored.</div>'}</div>`;
 }
 
 const myLreq = () => D.me && (D.lreq || []).find(r => r.player_id === D.me.id && r.status === 'pending');
@@ -597,7 +688,8 @@ function me() {
   <div class="cols"><div class="c1 stick"><section class="pf glass"><div class="ph">${av(p.id, 104)}<label class="cam tap" aria-label="Change profile photo">${ic(I.cam)}<input type="file" accept="image/*" hidden data-c="photo"></label></div>
    <h2>${esc(p.name)}</h2><p>${lv ? lv + ' · rating ' + (+s0.r).toFixed(2) : 'Pick your level below'}</p>
    <p class="ptip">Your photo is used on award cards. Best: chest-up, facing the camera, good light.</p>
-   <button class="btn sm tap" data-a="myCard">Preview my member card</button></section>
+   <button class="btn sm tap" data-a="myCard">See my member card</button></section>
+  ${(() => { const L = myCards(); return L.length ? `<div class="shead"><h2>Your cards</h2><span>${L.length}</span></div><div class="mycards">${L.map((it, i) => `<button class="myc glass tap" data-a="msOpen" data-v="${i}"><small>${esc(fmtDate(it.session.starts_at, { month: 'short', day: 'numeric' }))}</small><b>${esc(it.label)}</b></button>`).join('')}</div>` : ''; })()}
   <div class="grid3"><div class="tile glass"><b>${cnt(s0.g)}</b><span>Games</span></div><div class="tile glass"><b>${cnt(s0.w)}</b><span>Wins</span></div><div class="tile glass"><b>${(+s0.r).toFixed(2)}</b><span>Rating</span></div></div>
   </div><div class="c2"><div class="shead first"><h2>Personal info</h2></div><div class="settings glass">
    <div class="set"><span class="ic">${ic(I.person)}</span><label for="pname">Display name<small>Shown on courts and awards</small></label><input id="pname" type="text" maxlength="24" value="${esc(p.name)}" data-c="name"></div>
@@ -633,9 +725,23 @@ const photoOf = id => prepPhoto(P(id).photo_url);
 const person = async id => ({ name: P(id).name, ig: P(id).instagram, photo: await photoOf(id) });
 async function cardHTML(it, opt) {
   const s = it.session || aSess();
-  const meta = { session: s ? (s.title || 'Open play') : 'Open play', venue: (s && s.venue) || D.club.venue || '', date: fmtDay(s && s.starts_at), court: await prepPhoto(D.club.court_photo) };
-  if (it.k === 'member') { const p = await person(it.ids[0]); return awardCard({ ...it.a, title: p.name, tag: 'Member card', meta: { ...meta, session: 'Season 2026' }, people: [p] }, opt); }
-  if (it.k === 'award') return awardCard({ ...it.a, meta, people: await Promise.all(it.a.ids.map(person)) }, opt);
+  const meta = { session: s ? (s.title || 'Open play') : 'Open play', venue: (s && s.venue) || D.club.venue || '', date: fmtDay(s && s.starts_at), court: await prepPhoto(D.club.court_photo), url: APP_URL };
+  if (it.k === 'member') { const p = await person(it.ids[0]); return memberCard({ ...memberData(it.ids[0]), person: { ...p, photo: await prepPhoto(P(it.ids[0]).photo_url) }, meta }, opt); }
+  if (it.k === 'award') return awardCard({ ...it.a, no: it.no, meta, people: await Promise.all(it.a.ids.map(person)) }, opt);
+  if (it.k === 'night') {
+    const n = it.a, r = n.r, people = [await person(it.ids[0])];
+    const dr = Math.abs(n.dr) < 0.005 ? '±0.00' : (n.dr > 0 ? '+' : '−') + Math.abs(n.dr).toFixed(2);
+    const extra = n.bp ? `Best partner · ${P(n.bp.id).name} · ${n.bp.w} win${n.bp.w === 1 ? '' : 's'}` : n.best ? `Best game · ${n.best.s}` : '';
+    return awardCard({ title: 'My night', why: `${r.g} game${r.g === 1 ? '' : 's'} at ${meta.session}${n.best ? ` · best win ${n.best.s}` : ''}`, stats: [[`${r.w}–${r.l}`, 'Record'], [Math.round(r.pct * 100) + '%', 'Win rate'], [dr, 'Rating']], extra, meta, people }, opt);
+  }
+  if (it.k === 'ms') {
+    const m = it.m, people = [await person(it.ids[0])], name = people[0].name;
+    if (m.k === 'welcome') return awardCard({ title: 'Welcome', tier: 'gold', why: 'First night with Inside Out Pickle Club', stats: [[String(m.n), 'Games'], [String(m.w), 'Wins']], meta, people }, opt);
+    if (m.k === 'level') return awardCard({ title: 'Level up', tier: 'gold', headline: m.lv, sub: name, why: 'Rating moved up a level tonight', stats: [[m.r.toFixed(2), 'New rating']], meta, people }, opt);
+    const W = m.k === 'wins' ? (m.n === 1 ? 'First win' : `${m.n} wins`) : `${m.n} games`;
+    const why = m.k === 'wins' ? (m.n === 1 ? 'The first of many' : `${GM_WORD[m.n] || m.n} wins at Inside Out`) : `${GM_WORD[m.n] || m.n} games played at Inside Out`;
+    return awardCard({ title: 'Milestone', tier: m.n >= 100 ? 'gold' : m.n >= 25 ? 'silver' : 'bronze', headline: W, sub: name, why, stats: [], meta, people }, opt);
+  }
   const group = await prepPhoto(s && s.group_photo);
   const row = async x => ({ name: P(x.id).name, w: x.w, l: x.l, pd: x.d, gp: x.g, photo: await photoOf(x.id) });
   if (it.k === 'podium') return podiumCard({ top: await Promise.all(it.res.podium.map(row)), meta }, opt);
@@ -1220,6 +1326,13 @@ function sheetHTML() {
     <div class="list">${LEVELS.filter(l => l[1] !== cur).map(l => `<button class="qrow glass tap ${sel === l[0] ? 'sel' : ''}" data-a="lrPick" data-v="${l[0]}"><div class="tx"><b>${l[1]}</b><span>${esc(l[2])}</span></div>${sel === l[0] ? '<span class="pill ok">✓</span>' : ''}</button>`).join('')}</div>
     <div class="form" style="margin-top:12px"><label>Reason <small style="font-weight:500;opacity:.6">(optional)</small><input id="lrNote" type="text" maxlength="200" placeholder="e.g. I’ve played for 2 years at another club" value="${esc(U.sheet.note || '')}"></label></div>
     <p class="err" id="err"></p><button class="btn wide tap" data-a="lrSend" ${sel ? '' : 'disabled style="opacity:.5"'}>Send request</button><button class="btn wide ghost tap" data-a="close">Cancel</button>`; }
+  if (k === 'spirit') { const G = D.games.filter(g => g.session_id === U.sheet.sid), ids = [...new Set(G.flatMap(g => [...g.team_a, ...g.team_b]))].filter(id => D.pm[id]).sort((a, b) => P(a).name.localeCompare(P(b).name)), pick = U.sheet.pick, why = U.sheet.why || '';
+    const WHY = ['Best energy', 'Great sportsmanship', 'Most improved', 'Team player', 'Loudest cheers'];
+    return `<h2>Spirit <span class="ser">award</span></h2><p>Your pick for the night. It shows up as a gold card next to the other awards.</p>
+    <div class="list">${ids.map(id => `<button class="qrow glass tap ${pick === id ? 'sel' : ''}" data-a="spiritPick" data-v="${id}">${av(id, 32)}<div class="tx"><b>${esc(P(id).name)}</b></div>${pick === id ? '<span class="pill ok">✓</span>' : ''}</button>`).join('')}</div>
+    <div class="chips" style="flex-wrap:wrap;margin-top:12px">${WHY.map(w => `<button aria-pressed="${why === w}" data-a="spiritWhy" data-v="${w}">${w}</button>`).join('')}</div>
+    <div class="form" style="margin-top:10px"><label>Reason on the card<input id="spWhy" type="text" maxlength="60" placeholder="e.g. Best energy" value="${esc(why)}"></label></div>
+    <button class="btn wide tap" data-a="spiritSave" ${pick ? '' : 'disabled style="opacity:.5"'}>Give the award</button>${U.sheet.had ? '<button class="btn wide ghost tap" data-a="spiritClear">Remove the award</button>' : ''}<button class="btn wide ghost tap" data-a="close">Cancel</button>`; }
   if (k === 'invite') return `<h2>Share <span class="ser">invite</span></h2><p>A 4:5 image you can post or send in Messenger. The link to the app is on it.</p>
     <div class="invprev"><img id="invImg" alt="Invite image preview"><span class="invload">Making your invite…</span></div>
     <div id="invActs" hidden><button class="btn wide tap" data-a="invShare">Share</button><button class="btn wide ghost tap" data-a="invSave">Save image</button></div>`;
@@ -2312,10 +2425,24 @@ const act = {
   signOut: async () => { try { localStorage.removeItem(CKEY()); } catch (e) {} await sb.auth.signOut(); location.reload(); },
   // stories
   story: v => showStory(+v, deck()),
-  myCard: () => {
-    const all = ratings(), s0 = all[D.me.id] || { g: 0, w: 0, r: D.me.rating0 ?? 3.2 };
-    const why = D.me.rating0 == null ? 'Inside Out member' : lvlOf(s0.r) + ' player';
-    showStory(0, [{ k: 'member', label: 'Member card', who: D.me.name, ids: [D.me.id], session: null, a: { title: 'Member card', why, stats: [[String(s0.g), 'Games'], [s0.g ? Math.round(s0.w / s0.g * 100) + '%' : '–', 'Win rate'], [(+s0.r).toFixed(2), 'Rating']] } }]);
+  myCard: () => showStory(0, [{ k: 'member', label: 'Member card', who: D.me.name, ids: [D.me.id], session: null }]),
+  spiritOpen: v => { const x = [...(D.open || []), ...(D.closed || [])].find(y => y.id === v), sp = x && x.state && x.state.spirit; openSheet({ k: 'spirit', sid: v, pick: sp ? sp.id : null, why: sp ? sp.why : '', had: !!sp }); },
+  msOpen: v => showStory(+v, myCards()),
+  spiritPick: v => { U.sheet.pick = v; sheetRerender(); },
+  spiritWhy: v => { U.sheet.why = v; sheetRerender(); },
+  spiritSave: async () => {
+    const sid = U.sheet.sid, pick = U.sheet.pick, why = ($('#spWhy') && $('#spWhy').value.trim()) || U.sheet.why || 'Picked by the club';
+    if (!pick) return toast('Pick a player first', false);
+    const x = [...(D.open || []), ...(D.closed || [])].find(y => y.id === sid);
+    const ok = await mutateRemote(st => { st.spirit = { id: pick, why: why.slice(0, 60) }; }, sid); if (!ok) return;
+    if (x) x.state = { ...(x.state || {}), spirit: { id: pick, why: why.slice(0, 60) } };
+    play('tick'); toast(`Spirit award goes to ${P(pick).name}`, false); closeSheet(); update(false);
+  },
+  spiritClear: async () => {
+    const sid = U.sheet.sid, x = [...(D.open || []), ...(D.closed || [])].find(y => y.id === sid);
+    const ok = await mutateRemote(st => { delete st.spirit; }, sid); if (!ok) return;
+    if (x && x.state) { const st = { ...x.state }; delete st.spirit; x.state = st; }
+    toast('Spirit award removed', false); closeSheet(); update(false);
   },
   storyNav: v => showStory(+v),
   storyVar: (v, b) => { SV = v; const sv = b.closest('.svar'); sv.dataset.v = v === 'light' ? 'light' : 'dark'; sv.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x.dataset.v === v)); drawStory(); },

@@ -10,7 +10,8 @@
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.45.0",
-    "modern-screenshot": "^4.7.0"
+    "modern-screenshot": "^4.7.0",
+    "qrcode-generator": "^1.4.4"
   },
   "devDependencies": {
     "vite": "^5.4.0"

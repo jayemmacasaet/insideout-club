@@ -365,16 +365,28 @@ export function sessionAwards(players, priorGames, tonightGames) {
   x = first(pl.map(p => ({ ...p, t: turn(p.id) })).filter(p => p.t).sort((a, b) => (b.t.l + b.t.w) - (a.t.l + a.t.w) || rank(a, b)));
   const NUM = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'];
   if (x) give('comeback', 'Comeback', `${String(NUM[x.t.w] || x.t.w).replace(/^./, c => c.toUpperCase())} straight wins after ${NUM[x.t.l] || x.t.l} losses`, [x.id], [[String(x.t.w), 'Straight wins'], [rec(x), 'Record']]);
+  // 6a. Bagel: won a game without the other side scoring (given even if they already won something; it's rare)
+  const bagel = tonightGames.filter(g => Math.min(g.score_a, g.score_b) === 0 && Math.max(g.score_a, g.score_b) > 0).map(g => ({ w: g.score_a > g.score_b ? g.team_a : g.team_b, s: `${Math.max(g.score_a, g.score_b)}–0`, c: g.court })).find(b => b.w.every(i => i));
+  if (bagel) give('bagel', 'Bagel', 'Won a game without dropping a point', bagel.w, [[bagel.s, 'Score'], [String(bagel.c ?? '–'), 'Court']]);
   // 6. Dynamic duo: biggest single-game margin (7+), both partners not yet awarded
   const duo = big.filter(b => b.m >= 7 && b.w.every(i => !used.has(i))).sort((a, b) => b.m - a.m)[0];
   if (duo) give('duo', 'Dynamic duo', 'Biggest win of the session', duo.w, [[duo.s, 'Score'], ['+' + duo.m, 'Margin'], [String(duo.c ?? '–'), 'Court']]);
   // 7. Biggest upset: lower-rated pair wins, gap 0.30+
   const up = upsets.filter(u => u.gap >= 0.3 && u.w.every(i => !used.has(i))).sort((a, b) => b.gap - a.gap)[0];
   if (up) give('upset', 'Biggest upset', 'Beat a higher-rated pair', up.w, [[up.s, 'Score'], [up.gap.toFixed(2), 'Rating gap']]);
-  // 8. Iron man: most games (6+)
-  x = first(pl.filter(p => p.g >= 6).sort((a, b) => b.g - a.g || rank(a, b)));
-  if (x) give('iron', 'Iron man', 'Most games played', [x.id], [[String(x.g), 'Games'], [rec(x), 'Record']]);
-  // 9. Rising star: biggest rating gain (+0.10, 4+ games)
+  // 8. Best duo: the partnership with the most wins together (3+), at least one partner not yet awarded
+  const pairs = {};
+  for (const g of tonightGames) {
+    const aw = g.score_a > g.score_b;
+    for (const [T, won] of [[g.team_a, aw], [g.team_b, !aw]]) {
+      if (T.length < 2 || !T[0] || !T[1]) continue;
+      const k = [...T].sort().join('|'), o = pairs[k] = pairs[k] || { ids: [...T].sort(), w: 0, l: 0, d: 0 };
+      won ? o.w++ : o.l++; o.d += (won ? 1 : -1) * Math.abs(g.score_a - g.score_b);
+    }
+  }
+  const bd = Object.values(pairs).filter(o => o.w >= 3 && o.ids.some(i => !used.has(i))).sort((a, b) => b.w - a.w || a.l - b.l || b.d - a.d)[0];
+  if (bd) give('bestduo', 'Best duo', 'Most wins as a pair', bd.ids, [[String(bd.w), 'Wins together'], [`${bd.w}–${bd.l}`, 'As a pair'], [sg(bd.d), 'Point diff']]);
+  // 10. Rising star: biggest rating gain (+0.10, 4+ games)
   x = first(pl.filter(p => p.g >= 4 && p.r - p.r0 >= 0.1).sort((a, b) => (b.r - b.r0) - (a.r - a.r0)));
   if (x) give('rise', 'Rising star', 'Biggest rating jump', [x.id], [['+' + (x.r - x.r0).toFixed(2), 'Rating'], [x.r.toFixed(2), 'New rating'], [rec(x), 'Record']]);
   return out;
@@ -406,4 +418,25 @@ export function reshuffleNext(state, st, idx) {
     if (best) state.next[i] = best;
   }
   return planNext(state, st);
+}
+
+// Award tiers: gold for the night's top honours, silver for skill and streaks, bronze for the fun ones
+export const TIER = { mvp: 'gold', flawless: 'gold', spirit: 'gold', fire: 'silver', ice: 'silver', comeback: 'silver', rise: 'silver', bestduo: 'silver', duo: 'silver', upset: 'silver', bagel: 'bronze' };
+
+// Personal milestones crossed during one session (games, wins, level), for one player
+const GAME_MS = [10, 25, 50, 100, 200, 500], WIN_MS = [1, 10, 25, 50, 100, 250];
+export function milestones(players, allGames, sessionId, pid, levelOf) {
+  const inS = g => g.session_id === sessionId, mine = g => g.team_a.includes(pid) || g.team_b.includes(pid);
+  const sg = allGames.filter(g => inS(g) && mine(g)); if (!sg.length) return [];
+  const first = sg[0].created_at, before = allGames.filter(g => !inS(g) && g.created_at < first);
+  const cnt = L => { let g = 0, w = 0; for (const x of L) if (mine(x)) { g++; const aw = x.score_a > x.score_b; if (aw ? x.team_a.includes(pid) : x.team_b.includes(pid)) w++; } return { g, w }; };
+  const a = cnt(before), b = cnt([...before, ...sg]), out = [];
+  if (a.g === 0) out.push({ k: 'welcome', n: b.g, w: b.w });
+  GAME_MS.filter(m => a.g < m && b.g >= m).forEach(m => out.push({ k: 'games', n: m }));
+  WIN_MS.filter(m => a.w < m && b.w >= m).forEach(m => out.push({ k: 'wins', n: m }));
+  if (levelOf) {
+    const r0 = (replay(players, before)[pid] || {}).r, r1 = (replay(players, [...before, ...sg])[pid] || {}).r;
+    if (r0 != null && r1 != null && a.g > 0 && levelOf(r1) !== levelOf(r0) && r1 > r0) out.push({ k: 'level', lv: levelOf(r1), r: r1 });
+  }
+  return out;
 }
