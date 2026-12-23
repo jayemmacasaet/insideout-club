@@ -98,7 +98,7 @@ const L45 = {
 
 // 1st, 2nd, 3rd inside the bottom of the circle: photos darken towards the bottom so the label stays readable
 const place = (x, i, l, t, s) => { const n = ['1st', '2nd', '3rd'][i], pic = x.photo, fs = s * .19;
-  return (pic ? `<div style="${at(l, t, s, s)}border-radius:50%;background:linear-gradient(180deg,rgba(${C.rgb},0) 46%,rgba(${C.rgb},.8) 90%)"></div>` : '') + tx(n, l, t + s - fs * 1.42, s, fs, { wt: 800, al: 'center', lh: 1, ls: '-.02em', c: pic ? C.acc : C.fill[i][1] }); };
+  return (pic ? `<div style="${at(l, t, s, s)}border-radius:50%;background:linear-gradient(180deg,rgba(${C.rgb},0) 46%,rgba(${C.rgb},.8) 90%)"></div>` : '') + tx(n, l, t + s - fs * 1.42, s, fs, { wt: 800, al: 'center', lh: 1, ls: '-.02em', c: pic ? (i ? '#ffffff' : C.acc) : C.fill[i][1] }); };
 // Rows of faces, best placed in the middle
 const middleOut = a => { const o = []; a.forEach((x, i) => i % 2 ? o.unshift(x) : o.push(x)); return o; };
 const crowd = (P, y, rows) => { P = P.slice(0, rows > 2 ? 16 : rows > 1 ? 11 : 5); const n = P.length <= 5 ? 1 : P.length <= 11 ? Math.min(2, rows) : Math.min(3, rows), out = []; let i = 0;
