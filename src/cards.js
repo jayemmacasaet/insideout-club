@@ -62,7 +62,7 @@ const court = (m, dark) => m.court ? `<div class="ecourt">${img(pick(m.court, da
 const face = (p, bw) => p.photo ? img(pick(p.photo, bw)) : `<span class="ini">${esc(initials(p.name))}</span>`;
 const lines = t => { if (S.clean) { const c = String(t); return c.includes(' & ') ? [c.split(' & ')[0] + ' &', c.split(' & ').slice(1).join(' & ')] : c.length <= 18 ? [c] : [c.slice(0, c.lastIndexOf(' ', 18)), c.slice(c.lastIndexOf(' ', 18) + 1)]; } const s = String(t).toUpperCase(), w = s.split(/\s+/); return s.length <= 13 || w.length < 2 ? [s] : w.length >= 3 ? [w[0], w.slice(1).join(' ')] : w; };
 const big = t => `<h3 class="big${/[JQ]/.test(lines(t).slice(-1)[0] || '') ? ' desc' : ''}">${lines(t).map(l => `<span class="l">${esc(l)}</span>`).join('')}</h3>`;
-const cls = (x, r, dark) => `ed ${x}${r === '45' ? ' r45' : ''}${dark ? ' dk' : ''}${S.clean ? ` cl ac-${S.k}" style="--a1:${S.a[0]};--a2:${S.a[1]}` : ''}`;
+const cls = (x, r, dark) => `ed ${x}${r === '45' ? ' r45' : ''}${dark ? ' dk' : ''}${S.clean ? ` cln ac-${S.k}" style="--a1:${S.a[0]};--a2:${S.a[1]}` : ''}`;
 const handles = ps => { const h = ps.map(p => p.ig).filter(Boolean).map(x => '@' + String(x).replace(/^@/, '')); return h.length ? `<p class="hdl">${esc(h.join('  ·  '))}</p>` : ''; };
 
 // One award: big photo, the winner's name as the headline, the award on a foil label, up to three stats.
@@ -128,7 +128,7 @@ export function fitLines(root) {
   root.querySelectorAll('.ed .nm, .ed .hdl, .ed .sub2, .ed .xtra').forEach(n => { n.style.fontSize = ''; let fs = parseFloat(getComputedStyle(n).fontSize); while (fs > 7 && n.scrollWidth > n.clientWidth + 1) { fs -= .5; n.style.fontSize = fs + 'px'; } });
   root.querySelectorAll('.ed .big').forEach(h => {
     const W = h.clientWidth, one = h.children.length === 1, ed = h.closest('.ed');
-    const CL = ed.classList.contains('cl'), max = CL ? (ed.classList.contains('mc') ? (ed.classList.contains('r45') ? 30 : 36) : ed.classList.contains('r45') ? (one ? 44 : 34) : ed.matches('.brd,.pod') ? 48 : ed.classList.contains('cov') ? 52 : one ? 54 : 44) : ed.classList.contains('mc') ? (ed.classList.contains('r45') ? 40 : (one ? 52 : 46)) : ed.classList.contains('r45') ? (one ? 56 : 52) : ed.matches('.brd,.pod') ? 72 : ed.classList.contains('cov') ? 84 : one ? 70 : 66;
+    const CL = ed.classList.contains('cln'), max = CL ? (ed.classList.contains('mc') ? (ed.classList.contains('r45') ? 30 : 36) : ed.classList.contains('r45') ? (one ? 44 : 34) : ed.matches('.brd,.pod') ? 48 : ed.classList.contains('cov') ? 52 : one ? 54 : 44) : ed.classList.contains('mc') ? (ed.classList.contains('r45') ? 40 : (one ? 52 : 46)) : ed.classList.contains('r45') ? (one ? 56 : 52) : ed.matches('.brd,.pod') ? 72 : ed.classList.contains('cov') ? 84 : one ? 70 : 66;
     h.querySelectorAll('.l').forEach(l => { let fs = max; l.style.fontSize = fs + 'px'; while (fs > 14 && l.offsetWidth > W) { fs -= 1; l.style.fontSize = fs + 'px'; } });
   });
 }

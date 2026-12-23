@@ -701,7 +701,7 @@ function me() {
   </div>
   <div class="shead"><h2>Preferences</h2></div><div class="settings glass">
    <div class="set"><span class="ic">${ic(I.moon)}</span><label>Appearance<small>${modePref() === 'system' ? 'Matches your phone’s setting' : modePref() === 'dark' ? 'Always dark' : 'Always light'}</small></label><div class="chips">${[['light', 'Light'], ['dark', 'Dark'], ['system', 'System']].map(([k, l]) => `<button aria-pressed="${modePref() === k}" data-a="themeSet" data-v="${k}">${l}</button>`).join('')}</div></div>
-   <div class="set colors"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="13.5" cy="6.5" r="1.5"/><circle cx="17.5" cy="10.5" r="1.5"/><circle cx="8.5" cy="7.5" r="1.5"/><circle cx="6.5" cy="12.5" r="1.5"/><path d="M12 2a10 10 0 0 0 0 20c1.1 0 2-.9 2-2 0-.5-.2-1-.5-1.3-.3-.4-.5-.8-.5-1.3 0-1.1.9-2 2-2h2.4A5.6 5.6 0 0 0 22 9.8C22 5.5 17.5 2 12 2z"/></svg></span><label>Color<small>Only changes your phone. Award cards keep the club colors.</small></label>
+   <div class="set colors"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="13.5" cy="6.5" r="1.5"/><circle cx="17.5" cy="10.5" r="1.5"/><circle cx="8.5" cy="7.5" r="1.5"/><circle cx="6.5" cy="12.5" r="1.5"/><path d="M12 2a10 10 0 0 0 0 20c1.1 0 2-.9 2-2 0-.5-.2-1-.5-1.3-.3-.4-.5-.8-.5-1.3 0-1.1.9-2 2-2h2.4A5.6 5.6 0 0 0 22 9.8C22 5.5 17.5 2 12 2z"/></svg></span><label>Color<small>Changes the app on your phone, and the colour of your Clean award cards.</small></label>
     <div class="swrow">${ACCENTS.map(([k, l, g]) => `<button class="acsw tap" aria-pressed="${accentPref() === k}" data-a="accentSet" data-v="${k}" aria-label="${l} color"><span class="swc" style="background:${g}"></span><span>${l}</span></button>`).join('')}</div></div>
    <div class="set"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5L6 9H3v6h3l5 4zM15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg></span><label>Sounds<small>Subtle effects for refresh, messages and wins</small></label><div class="chips"><button aria-pressed="${sfxOn()}" data-a="sfxSet" data-v="on">On</button><button aria-pressed="${!sfxOn()}" data-a="sfxSet" data-v="off">Off</button></div></div>
    <div class="set"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10 21a2 2 0 0 0 4 0"/></svg></span><label>Notifications<small id="nsub">${notifSub()}</small></label><div class="chips" id="nchips">${notifChips()}</div></div>
@@ -721,6 +721,9 @@ function me() {
 
 // ---------- award cards (editorial) ----------
 let CUR = [], SV = null, SR = '916';
+// Card style: Clean (default) or Editorial; colour starts from the member's Profile colour
+const cstyle = () => { try { return localStorage.getItem('iopc-card-style') || 'clean'; } catch (e) { return 'clean'; } };
+let SAC = null; const cacc = () => SAC || accentPref();
 const photoOf = id => prepPhoto(P(id).photo_url);
 const person = async id => ({ name: P(id).name, ig: P(id).instagram, photo: await photoOf(id) });
 async function cardHTML(it, opt) {
@@ -755,7 +758,8 @@ function storyHTML(i) {
   const nav = (j, l, t) => `<button class="btn ghost tap" data-a="storyNav" data-v="${j}" style="background:rgba(255,255,255,.15);color:#fff;flex:0 0 52px;padding:0" aria-label="${t}">${l}</button>`;
   const seg = (act, cur, opts) => `<div class="svar" data-v="${cur === opts[0][0] ? 'light' : 'dark'}"><span class="th"></span>${opts.map(o => `<button aria-pressed="${cur === o[0]}" data-a="${act}" data-v="${o[0]}">${o[1]}</button>`).join('')}</div>`;
   return `<div class="story-wrap" data-a="storyClose" data-i="${i}"><button class="shx stx tap" data-a="storyX" aria-label="Close"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
-  <div class="stog">${seg('storyVar', v, [['light', 'Light'], ['dark', 'Dark']])}${seg('storySize', SR, [['916', 'Story 9:16'], ['45', 'Post 4:5']])}</div>
+  <div class="stog">${seg('storyStyle', cstyle(), [['clean', 'Clean'], ['editorial', 'Editorial']])}${seg('storyVar', v, [['light', 'Light'], ['dark', 'Dark']])}${seg('storySize', SR, [['916', 'Story 9:16'], ['45', 'Post 4:5']])}</div>
+  <div class="sacc" ${cstyle() === 'clean' ? '' : 'hidden'}>${ACCENTS.map(([k, l, g]) => `<button class="tap" aria-pressed="${cacc() === k}" data-a="storyAcc" data-v="${k}" aria-label="${l} colour"><i style="background:${g}"></i></button>`).join('')}</div>
   <div class="sbox" role="img" aria-label="${esc(a.label)} card for ${esc(a.who)}"><div class="sload">Loading…</div></div>
   ${A.length > 1 ? `<div class="sdots">${A.map((_, j) => `<i class="${j === i ? 'on' : ''}"></i>`).join('')}</div>` : ''}
   <div class="story-acts">${A.length > 1 ? nav(i - 1 < 0 ? A.length - 1 : i - 1, '‹', 'Previous card') : ''}<button class="btn tap" data-a="share" style="background:#FEFEFE;color:#023020"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg> Save image</button>${A.length > 1 ? nav((i + 1) % A.length, '›', 'Next card') : ''}</div></div>`;
@@ -763,7 +767,7 @@ function storyHTML(i) {
 const cardH = () => SR === '45' ? 450 : 640;
 function fitStory() {
   const bx = document.querySelector('.sbox'); if (!bx) return;
-  const H = cardH(), k = Math.min((innerWidth - 40) / 360, (innerHeight - 230) / H, 1.2);
+  const H = cardH(), k = Math.min((innerWidth - 40) / 360, (innerHeight - 290) / H, 1.2);
   bx.style.width = 360 * k + 'px'; bx.style.height = H * k + 'px';
   const c = bx.querySelector('.ed'); if (c) { c.style.transform = `scale(${k})`; c.style.transformOrigin = '0 0'; }
 }
@@ -774,7 +778,7 @@ async function drawStory() {
   const it = CUR[+w.dataset.i], bx = w.querySelector('.sbox'), seq = ++drawSeq;
   fitStory();
   const v = SV || (document.documentElement.dataset.mode === 'dark' ? 'dark' : 'light');
-  const html = await cardHTML(it, { r: SR, dark: v === 'dark' });
+  const html = await cardHTML(it, { r: SR, dark: v === 'dark', style: cstyle(), accent: cacc() });
   if (seq !== drawSeq || !bx.isConnected) return;
   bx.innerHTML = html; fitStory();
   if (document.fonts && document.fonts.ready) await document.fonts.ready;
@@ -2445,6 +2449,8 @@ const act = {
     toast('Spirit award removed', false); closeSheet(); update(false);
   },
   storyNav: v => showStory(+v),
+  storyStyle: (v, b) => { try { localStorage.setItem('iopc-card-style', v); } catch (e) { } const sv = b.closest('.svar'); sv.dataset.v = v === 'clean' ? 'light' : 'dark'; sv.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x.dataset.v === v)); const a = $('.sacc'); if (a) a.hidden = v !== 'clean'; drawStory(); },
+  storyAcc: (v, b) => { SAC = v; b.parentElement.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b)); drawStory(); },
   storyVar: (v, b) => { SV = v; const sv = b.closest('.svar'); sv.dataset.v = v === 'light' ? 'light' : 'dark'; sv.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x.dataset.v === v)); drawStory(); },
   storySize: (v, b) => { SR = v; const sv = b.closest('.svar'); sv.dataset.v = v === '916' ? 'light' : 'dark'; sv.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x.dataset.v === v)); drawStory(); },
   storyX: () => { $('#story').innerHTML = ''; },
