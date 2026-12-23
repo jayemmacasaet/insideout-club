@@ -121,6 +121,13 @@ export function playerCard(d, r = '916') {
 export function nightCard(k, d, r = '916') { C = DARK; return shell({ open: 'a', cover: 'list', podium: 'night', board: 'list' }[k], T[k](d, r), r, ''); }
 
 // Card fonts must be ready before lines are measured or saved
+// The image saver needs all four weights as embedded data, or it swaps in the nearest one
+import f4 from './cardfonts/inter-cards-400.woff2?url'; import f6 from './cardfonts/inter-cards-600.woff2?url'; import f7 from './cardfonts/inter-cards-700.woff2?url'; import f8 from './cardfonts/inter-cards-800.woff2?url';
+let fontCSS = null;
+export const cardFontCSS = () => fontCSS || (fontCSS = Promise.all([[400, f4], [600, f6], [700, f7], [800, f8]].map(async ([w, url]) => {
+  const b = await (await fetch(url)).blob(), d = await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = no; r.readAsDataURL(b); });
+  return `@font-face{font-family:"Inter Cards";font-weight:${w};font-style:normal;src:url(${d}) format("woff2")}`;
+})).then(a => a.join('\n')).catch(e => { fontCSS = null; throw e; }));
 export const cardFonts = () => Promise.all([400, 600, 700, 800].map(w => document.fonts.load(`${w} 20px "Inter Cards"`))).catch(() => {});
 
 // Keep every line inside its box; swap in first names when full names would get tiny

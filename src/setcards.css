@@ -13,5 +13,5 @@
 .ed.nc .tph .ini2{align-items:flex-start;padding-top:24%}
 .ed.nc .shade{background:radial-gradient(closest-side,rgba(2,30,20,.82),rgba(2,30,20,.6) 55%,rgba(2,30,20,0))}
 .ed.nc .rw2{display:flex;justify-content:space-between;align-items:baseline;gap:8px;line-height:1.193}
-.ed.nc .rw2 b{font-weight:600;letter-spacing:-.01em;text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ed.nc .rw2 b{font-weight:600;letter-spacing:-.01em;text-align:right;white-space:nowrap}
 .ed.nc .gms{display:flex;justify-content:space-between;letter-spacing:-.01em;white-space:nowrap}

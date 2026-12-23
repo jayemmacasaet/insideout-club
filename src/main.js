@@ -2,7 +2,7 @@ import { createClient } from '@supabase/supabase-js';
 import './style.css';
 import { createChat } from './chat.js';
 import { prepPhoto } from './cards.js';
-import { fitCards, cardFonts } from './setcards.js';
+import { fitCards, cardFonts, cardFontCSS } from './setcards.js';
 import { setCard } from './carddata.js';
 import './cards.css';
 import './setcards.css';
@@ -778,7 +778,7 @@ async function saveCard(btn) {
     await cardFonts();
     fitCards(host);
     const { domToBlob } = await import('modern-screenshot');
-    const opts = { width: 360, height: H, scale: 3, type: 'image/png', font: { preferredFormat: 'woff2' } };
+    const opts = { width: 360, height: H, scale: 3, type: 'image/png', font: { cssText: await cardFontCSS() } };
     if (IOS) await domToBlob(card, opts); // first pass warms up fonts and photos in Safari
     const blob = await domToBlob(card, opts);
     const w = $('.story-wrap'), a = CUR[+(w?.dataset.i || 0)] || {};
