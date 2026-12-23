@@ -12,5 +12,5 @@
 .ed.nc .tph{overflow:hidden}
 .ed.nc .tph .ini2{align-items:flex-start;padding-top:24%}
 .ed.nc .rw2{display:flex;justify-content:space-between;align-items:baseline;gap:8px;line-height:1.193}
-.ed.nc .rw2 b{font-weight:600;letter-spacing:-.01em;text-align:right;white-space:nowrap}
+.ed.nc .rw2 b{font-weight:600;letter-spacing:-.01em;text-align:right;white-space:nowrap;flex:1;min-width:0}
 .ed.nc .gms{display:flex;justify-content:space-between;letter-spacing:-.01em;white-space:nowrap}
