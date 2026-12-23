@@ -171,7 +171,7 @@ const lines = (L, t, step) => L.filter(x => x[0]).map(([x, fs, o], i, a) => { co
 const join = (d, l, t, w) => tx(d.cta, l, t, w, 42, { wt: 700 }) + tx(d.url, l, t + 56, w, 36, { c: C.mute });
 // Venue photo in a rounded frame, or the club badge when the venue has none
 const frame = (d, l, t, w, h, rad) => d.photo ? face({ photo: d.photo }, l, t, w, h, rad, { pos: '50% 50%' }) : `<div style="${at(l, t, w, h)}border-radius:${u(rad)};background:${C.light ? C.fill[2][0] : C.fill[1][0]}"></div><div style="${at(l, t + h * .17, w, h * .66)}background:${C.light ? C.head : '#ffffff'};-webkit-mask:url(${asset('brand/badge.png')}) center/contain no-repeat;mask:url(${asset('brand/badge.png')}) center/contain no-repeat"></div>`;
-const facts = d => { const [fee, more] = d.price.split(' | '), m = /^(\d+) (\w)(\w+)$/.exec(more || ''); return { fee, more: d.open ? ['Slots', d.open] : m && [m[2].toUpperCase() + m[3], m[1]] }; };
+const facts = d => { const [fee, more] = d.price.split(' | '), m = /^(\d+) (\w)(\w+)$/.exec(more || ''); return { fee, more: d.open ? ['Slots', d.open.replace(/ slots?( left)?$/, '$1')] : m && [m[2].toUpperCase() + m[3], m[1]] }; };
 // Narrow spots: drop what follows a comma, then cut at a word
 const brief = (v, n = 34) => { let x = String(v || ''); if (x.length > n) x = x.split(',')[0]; if (x.length > n) x = x.slice(0, n).replace(/\s+\S*$/, '').replace(/\s+(and|&|of|at|the)$/i, '') + '…'; return x; };
 const PO = {
@@ -190,7 +190,7 @@ const PO = {
       + (p ? tx(d.url, 72, 1262, 936, 34, { c: C.mute }) : join(d, 72, 1686, 936)); },
   // Headline first, venue photo, details in a grid; the photo takes whatever height the title leaves
   head: (d, p) => { const t = posterTitle(d.title, p ? 160 : 184), T = p ? 176 : 290, e = T + t.L.length * t.fs * .98 + (p ? 30 : 44), g = p ? 954 : 1345, r = p ? 122 : 142;
-    const cells = [['Date', `${d.day} ${d.date}`], ['Time', d.time], ['Where', brief(d.venue)], ['Fee', d.price]].filter(x => x[1]);
+    const cells = [['Date', `${d.day} ${d.date}`], ['Time', d.time], ['Where', brief(d.venue)], ['Fee', d.hot ? d.price.replace(' per player', '') : d.price]].filter(x => x[1]);
     return logo(70, p ? 56 : 140) + titleBlock(t, 66, T, 948) + frame(d, 70, e, 940, g - (p ? 34 : 50) - e, 40)
       + cells.map(([a, b], i) => { const l = i % 2 ? 568 : 72, y = g + (i >> 1) * r, w = i % 2 ? 440 : 470; return tx(a, l, y, w, 34, { c: C.mute }) + tx(b, l, y + 44, w, 50, { wt: 600 }); }).join('')
       + tx(d.cta + ' at', 72, p ? 1246 : 1700, 330, 34, { c: C.mute }) + tx(d.url, 410, p ? 1246 : 1700, 598, 34, { wt: 600, al: 'right' }); },
@@ -205,7 +205,7 @@ const PO = {
 const POBG = { photo: ['night', 'light2'], date: ['fire', 'light2'], head: ['d', 'light1'], pass: ['b', 'light2.x'] };
 export function posterCard(d, r = '916', style = 'date') { C = palette(d.theme || 'club', !!d.light); 
   // the live slot count stands out a little from the text around it
-  const body = PO[style](d, r === '45'), x = d.open && esc(d.open);
+  const body = PO[style](d, r === '45'), x = d.hot && esc(style === 'pass' ? facts(d).more[1] : d.open);
   return shell(POBG[style][d.light ? 1 : 0], x ? body.replace(x, `<span style="color:${C.head};font-weight:600">${x}</span>`) : body, r, d.light ? 'lt' : ''); }
 
 // Put the background in, recoloured when a theme other than Club is chosen

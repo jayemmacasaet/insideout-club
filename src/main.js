@@ -257,8 +257,9 @@ function inviteData(v) {
   const when = d => { const date = cardDay(d), [num, mon] = date.split(' '); return { date, num, mon, day: fmtDate(d, { weekday: 'short' }).slice(0, 3).toUpperCase() }; };
   if (k === 's') {
     const s = D.session; if (!s || s.id !== id) return null;
-    const left = Math.max(0, s.cap - (s.state?.checked || []).length), open = !s.cap ? '' : left ? `${left} slot${left === 1 ? '' : 's'} left` : 'Fully booked'; // same count as Home
-    return { title: s.title || 'Open play', url, open, cta: s.cap && !left ? 'See you on court' : 'Save your spot', ...when(s.starts_at),
+    const left = Math.max(0, s.cap - (s.state?.checked || []).length), hot = left <= s.cap / 2,
+      open = !s.cap ? '' : !left ? 'Fully booked' : hot ? `${left} of ${s.cap} slots left` : `${s.cap} slots`; // same count as Home; what is left shows once half or fewer are open
+    return { title: s.title || 'Open play', url, open, hot, cta: s.cap && !left ? 'See you on court' : 'Save your spot', ...when(s.starts_at),
       time: fmtDate(s.starts_at, { hour: 'numeric', minute: '2-digit' }) + (s.ends_at ? ' – ' + fmtDate(s.ends_at, { hour: 'numeric', minute: '2-digit' }) : ''),
       venue: s.venue || '', photo: locPhoto(s.venue) || D.club.court_photo,
       price: [s.fee ? peso(s.fee) + ' per player' : 'Free entry', open].filter(Boolean).join(' | ') };
