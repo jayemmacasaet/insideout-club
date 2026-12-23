@@ -1,16 +1,18 @@
 // Inside Out share cards. Every award has its own layout; the photo is black and white, the award name is the headline.
 // Numbers below are in 1080-wide design pixels; u() turns them into the 360-wide card the app scales and saves at 3x.
 import { initials, CLUB_HANDLE } from './cards.js';
+import { themeOf, themedBg } from './cardthemes.js';
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const u = n => +(n / 3).toFixed(2) + 'px';
 let asset = f => '/' + f;
 export const setCardAssets = fn => { asset = fn; };
 
-const LIME = '#C8E62B', INK = '#023020';
-const DARK = { bg: '#021e14', ink: '#ffffff', head: LIME, mute: '#b9cdc2', line: 'rgba(255,255,255,.14)', panel: 'rgba(3,42,28,.72)', edge: 'rgba(255,255,255,.16)', wm: '#ffffff' };
-const LIGHT = { bg: '#ffffff', ink: INK, head: '#1a6a42', mute: '#4f665b', line: 'rgba(2,48,32,.14)', panel: 'rgba(255,255,255,.82)', edge: 'rgba(2,48,32,.14)', wm: INK };
-const FILL = [[LIME, INK], ['#0f6a45', '#ffffff'], ['#dfe9e3', INK]];
-let C = DARK;
+// Colours for one card: light or dark, in the chosen theme
+const palette = (k, light) => { const T = themeOf(k), base = { k, light, acc: T.accent, rgb: T.rgb, lift: T.edge, dot: T.mute, fill: [[T.accent, T.ink], [T.mid, '#ffffff'], [T.pale, T.ink]] }, I = hexRGB(T.ink);
+  return light ? { ...base, bg: '#ffffff', ink: T.ink, head: T.head, mute: T.lmute, line: `rgba(${I},.14)`, panel: 'rgba(255,255,255,.82)', edge: `rgba(${I},.14)`, wm: T.ink, bar: `rgba(${I},.18)` }
+    : { ...base, bg: T.base, ink: '#ffffff', head: T.accent, mute: T.mute, line: 'rgba(255,255,255,.14)', panel: `rgba(${T.panel},.72)`, edge: 'rgba(255,255,255,.16)', wm: '#ffffff', bar: 'rgba(255,255,255,.2)' }; };
+const hexRGB = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)).join(',');
+let C = palette('club', false);
 
 // ---------- building blocks ----------
 const at = (l, t, w, h) => `position:absolute;left:${u(l)};top:${u(t)};width:${u(w)};${h ? `height:${u(h)};` : ''}`;
@@ -22,7 +24,7 @@ const seed = n => [...String(n || '')].reduce((a, c) => a + c.charCodeAt(0), 0);
 const face = (p, l, t, w, h, rad = 40, o = {}) => {
   const st = `${at(l, t, w, h)}border-radius:${typeof rad === 'string' ? rad : u(rad)};${o.x || ''}`;
   if (p && p.photo) return `<img src="${esc(p.photo.bw)}" alt="" style="${st}object-fit:cover;object-position:${o.pos || '50% 0%'}">`;
-  const [bg, fg] = FILL[o.f ?? (w < 400 ? seed(p && p.name) % 3 : 1)];
+  const [bg, fg] = C.fill[o.f ?? (w < 400 ? seed(p && p.name) % 3 : 1)];
   return `<div class="ini2" style="${st}${o.pad ? `padding:${o.pad};` : ''}${o.al || ''}background:${bg};color:${fg};font-size:${u(Math.min(w, h) * (o.k || .37))}">${esc(initials(p && p.name))}</div>`;
 };
 const first = n => String(n || '').trim().split(/\s+/)[0];
@@ -34,36 +36,59 @@ const eventRow = (m, t) => tx(m.session, 72, t, 540, 38, { wt: 700 }) + tx(place
 const who = (d, l, t, w, fs, al) => tx(names(d.people), l, t, w, fs, { wt: 600, al, alt: short(d.people) });
 const line = (s, l, t, w = 940, fs = 46, al) => tx(s, l, t, w, fs, { c: C.mute, al });
 const stat = ([a, b], t, fs = 124) => tx(String(a).replace('–', '-'), 716, t, 310, fs, { wt: 800, lh: 1, ls: '-.02em' }) + tx(b, 716, t + fs + 6, 310, 38, { c: C.mute, lh: 1.2, ls: '0' });
-const row = (a, b, last) => `<div class="rw2" style="padding:${u(21)} 0;${last ? '' : `border-bottom:${u(2)} solid ${C.line}`}"><span style="font-size:${u(36)};color:${C.mute}">${esc(a)}</span><b style="font-size:${u(42)}">${esc(b)}</b></div>`;
-const shell = (bg, body, r, k) => `<div class="ed nc ${k}${r === '45' ? ' r45' : ''}" style="background:${C.bg};color:${C.ink}"><img class="bgi" src="${asset(`cards/${bg}.jpg`)}" alt="">${body}</div>`;
+const row = (a, b, last, pad = 21) => `<div class="rw2" style="padding:${u(pad)} 0;${last ? '' : `border-bottom:${u(2)} solid ${C.line}`}"><span style="font-size:${u(36)};color:${C.mute}">${esc(a)}</span><b style="font-size:${u(42)}">${esc(b)}</b></div>`;
+const shell = (bg, body, r, k) => `<div class="ed nc ${k}${r === '45' ? ' r45' : ''}" style="background:${C.bg};color:${C.ink}"><img class="bgi" src="@bg:${bg}@" alt="">${r === '45' && !C.light ? `<div style="${at(0, 1090, 1080, 260)}background:linear-gradient(0deg,rgba(${C.rgb},.78),rgba(${C.rgb},0))"></div>` : ''}${body}</div>`;
 
 // Photo across the top that melts into the background (two photos side by side for a pair)
-const topPhoto = (P, h, end = 98) => `<div class="tph" style="${at(0, 0, 1080, h)}-webkit-mask-image:linear-gradient(180deg,#000 52%,transparent ${end}%);mask-image:linear-gradient(180deg,#000 52%,transparent ${end}%)">${P.length > 1 ? face(P[0], 0, 0, 540, h, 0) + face(P[1], 540, 0, 540, h, 0, { f: 2 }) : face(P[0], 0, 0, 1080, h, 0, { k: .42, pos: '42% 0%' })}</div><div style="${at(0, 0, 1080, 340)}background:linear-gradient(180deg,rgba(2,30,20,${end < 98 ? .7 : .75}),rgba(2,30,20,0))"></div>`;
+const topPhoto = (P, h, end = 98) => `<div class="tph" style="${at(0, 0, 1080, h)}-webkit-mask-image:linear-gradient(180deg,#000 52%,transparent ${end}%);mask-image:linear-gradient(180deg,#000 52%,transparent ${end}%)">${P.length > 1 ? face(P[0], 0, 0, 540, h, 0) + face(P[1], 540, 0, 540, h, 0, { f: 2 }) : face(P[0], 0, 0, 1080, h, 0, { k: .42, pos: '42% 0%' })}</div><div style="${at(0, 0, 1080, 340)}background:linear-gradient(180deg,rgba(${C.rgb},${end < 98 ? .7 : .75}),rgba(${C.rgb},0))"></div>`;
 
 // ---------- layouts ----------
+const gamesRow = (d, t) => `<div class="gms" style="${at(72, t, 936)}font-size:${u(d.games.length > 6 ? 36 : 42)}">${d.games.slice(-8).map(g => `<span style="${g.w ? 'font-weight:700' : `color:${C.mute}`}">${esc(g.s)}</span>`).join('')}</div>`;
+const bigNumber = (d, t, fs) => { const n = String(d.n), k = fs / 330, z = fs * (n.length > 2 ? .82 : 1), l = 56 + (n.length > 2 ? (n[0] === '1' ? 494 : 554) : n.length > 1 ? 444 : 234) * k; return tx(n, 56, t + fs - z, 940, z, { wt: 800, c: C.head, lh: 1, ls: '-.02em' }) + d.unit.map((x, i) => tx(x, l, t + (172 + i * 60) * k, 1010 - l, 60 * k, { wt: 600, lh: 1 })).join(''); };
+const levelBar = (d, t) => `<div style="${at(140, t, 800, 8)}border-radius:9px;background:linear-gradient(90deg,${C.bar},${C.acc} 92%)"></div><div style="${at(126, t - 12, 32, 32)}border-radius:50%;background:${C.dot}"></div><div style="${at(908, t - 24, 56, 56)}border-radius:50%;background:${C.acc}"></div>`
+    + tx(d.from[0], 72, t + 40, 440, 40, { c: C.mute }) + tx(d.from[1], 72, t + 91, 440, 40, { c: C.mute }) + tx(d.to[0], 568, t + 40, 440, 40, { wt: 800, al: 'right' }) + tx(d.to[1], 568, t + 91, 440, 40, { wt: 800, al: 'right' });
+
 const L = {
   full: d => topPhoto(d.people, 1300, d.light ? 94 : 98) + logo(70, 140, '#ffffff') + (d.title.includes('\n') ? head(d.title, 70, 1060, 940, 146) : head(d.title, 66, 1190, 940, 204)) + who(d, 72, d.light ? 1406 : 1376, 940, 68) + line(d.line, 72, d.light ? 1496 : 1470) + event(d.meta, 72, 1610),
   head: d => logo(70, 140) + head(d.title, 66, 300, 940, d.title.length > 9 ? 176 : 204) + (d.people.length > 1 ? face(d.people[0], 70, 560, 464, 850, `${u(40)} 0 0 ${u(40)}`) + face(d.people[1], 546, 560, 464, 850, `0 ${u(40)} ${u(40)} 0`, { f: 2 }) : (d.title.length > 9 ? face(d.people[0], 70, 530, 940, 880) : face(d.people[0], 70, 560, 940, 850))) + who(d, 72, 1444, 936, 60) + line(d.line, 72, 1522, 936, 44) + eventRow(d.meta, 1640),
-  edgeR: d => logo(70, 140) + face(d.people[0], 250, 290, 980, 980, '50%', { pos: '30% 0%', pad: `0 ${u(130)} 0 0` }) + `<div class="shade" style="${at(-260, 960, 1000, 700)}"></div>` + head(d.title, 66, 1070, 560, 220) + who(d, 560, 1330, 460, 50) + tx(d.line, 560, 1394, 460, 50) + event(d.meta, 72, 1610),
+  edgeR: d => logo(70, 140) + face(d.people[0], 250, 290, 980, 980, '50%', { pos: '30% 0%', pad: `0 ${u(130)} 0 0` }) + `<div style="${at(-260, 960, 1000, 700)}background:radial-gradient(closest-side,rgba(${C.rgb},.82),rgba(${C.rgb},.6) 55%,rgba(${C.rgb},0))"></div>` + head(d.title, 66, 1070, 560, 220) + who(d, 560, 1330, 460, 50) + tx(d.line, 560, 1394, 460, 50) + event(d.meta, 72, 1610),
   edgeL: d => logo(680, 140) + face(d.people[0], -120, 270, 880, 880, '50%', { pos: '62% 0%', pad: `0 0 0 ${u(120)}` }) + head(d.title, 310, 1090, 700, 190, 'right') + who(d, 210, 1488, 800, 56, 'right') + line(d.line, 210, 1562, 800, 42, 'right') + tx(d.meta.session, 460, 1664, 550, 38, { wt: 700, al: 'right' }) + tx(place(d.meta), 460, 1713, 550, 38, { al: 'right' }) + tx(CLUB_HANDLE, 72, 1714, 370, 34, { c: C.mute }),
   stats: d => logo(70, 140) + face(d.people[0], 70, 320, 590, d.games ? 860 : 930, 40, { pos: '42% 0%' }) + d.stats.slice(0, 3).map((s, i) => stat(s, (d.games ? 330 : 340) + i * (d.games ? 300 : 330), d.big)).join('') + (d.games
-    ? head(d.title, 66, 1226, 940, 176) + who(d, 72, 1416, 936, 60) + `<div class="gms" style="${at(72, 1522, 936)}font-size:${u(d.games.length > 6 ? 36 : 42)}">${d.games.slice(-8).map(g => `<span style="${g.w ? 'font-weight:700' : `color:${C.mute}`}">${esc(g.s)}</span>`).join('')}</div>` + eventRow(d.meta, 1640)
+    ? head(d.title, 66, 1226, 940, 176) + who(d, 72, 1416, 936, 60) + gamesRow(d, 1522) + eventRow(d.meta, 1640)
     : head(d.title, 68, 1304, 940, 164) + who(d, 72, 1486, 936, 60) + event(d.meta, 72, 1610)),
-  pass: (d, ph = d.member ? 600 : 560) => logo(375, 150) + `<div class="pss" style="${at(70, 320, 940)}padding:${u(48)} ${u(52)} ${u(30)};border-radius:${u(52)};background:${C.panel};border:${u(2)} solid ${C.edge}"><div style="position:relative;height:${u(ph)}">${face(d.people[0], 0, 0, 836, ph, 30, { pos: '50% 12%' })}</div>
-    <div class="ft1" style="margin-top:${u(38)};font-size:${u(d.title.length > 10 ? 118 : 150)};font-weight:800;line-height:1;letter-spacing:${d.member ? '-.02em' : '-.022em'};color:${C.head}">${esc(d.title)}</div>${d.sub === false ? `<div style="height:${u(18)}"></div>` : `<div class="ft1" style="margin:${u(10)} 0 ${u(18)};font-size:${u(58)};font-weight:600;line-height:1.2">${esc(names(d.people))}</div>`}
-    ${d.rows.map((x, i) => row(x[0], x[1], i === d.rows.length - 1)).join('')}</div>` + tx(CLUB_HANDLE, 70, 1700, 940, 38, { al: 'center' }),
+  pass: (d, ph = d.member ? 600 : 560, k = 0) => (k ? '' : logo(375, 150)) + `<div class="pss" style="${at(70, k ? 172 : 320, 940)}padding:${u(k ? 40 : 48)} ${u(52)} ${u(k ? 16 : 30)};border-radius:${u(52)};background:${C.panel};border:${u(2)} solid ${C.edge}"><div style="position:relative;height:${u(ph)}">${face(d.people[0], 0, 0, 836, ph, 30, { pos: '50% 12%' })}</div>
+    <div class="ft1" style="margin-top:${u(k ? 28 : 38)};font-size:${u(d.member || d.title.length > 10 ? (k ? 104 : 118) : k ? 128 : 150)};font-weight:800;line-height:1;letter-spacing:${d.member ? '-.02em' : '-.022em'};color:${C.head}">${esc(d.title)}</div>${d.sub === false ? `<div style="height:${u(18)}"></div>` : `<div class="ft1" style="margin:${u(10)} 0 ${u(18)};font-size:${u(k ? 50 : 58)};font-weight:600;line-height:1.2">${esc(names(d.people))}</div>`}
+    ${d.rows.map((x, i) => row(x[0], x[1], i === d.rows.length - 1, k ? 13 : 21)).join('')}</div>` + tx(CLUB_HANDLE, 70, k ? 1262 : 1700, 940, k ? 34 : 38, { al: 'center' }),
   pairL: d => logo(70, 140) + face(d.people[0], 70, 320, 455, 780, 40) + face(d.people[1], 555, 430, 455, 780, 40, { f: 2 }) + tx(d.people[0].name, 72, 1112, 450, 42, { wt: 600, alt: first(d.people[0].name) }) + tx(d.people[1].name, 557, 364, 450, 42, { wt: 600, alt: first(d.people[1].name) }) + head(d.title, 66, 1262, 940, 184) + tx(d.line, 72, 1470, 936, 46) + event(d.meta, 72, 1610),
   pairR: d => logo(680, 140) + face(d.people[0], 70, 430, 455, 780, 40) + face(d.people[1], 555, 320, 455, 780, 40, { f: 2 }) + tx(d.people[0].name, 72, 364, 450, 42, { wt: 600, alt: first(d.people[0].name) }) + tx(d.people[1].name, 557, 1112, 450, 42, { wt: 600, alt: first(d.people[1].name) }) + head(d.title, 66, 1278, 940, 156) + tx(d.line, 72, 1466, 936, 46) + event(d.meta, 72, 1610),
-  over: d => logo(375, 150) + face(d.people[0], 90, 320, 540, 620, 40, { al: 'align-items:flex-start;justify-content:flex-start;', pad: `${u(60)} 0 0 ${u(54)}` }) + face(d.people[1], 438, 628, 552, 632, 40, { f: 2, x: `border:${u(6)} solid #04301f;` }) + head(d.title, 40, 1306, 1000, 138, 'center') + who(d, 72, 1460, 936, 58, 'center') + line(d.line, 40, 1538, 1000, 42, 'center') + tx(d.meta.session, 40, 1636, 1000, 38, { wt: 700, al: 'center' }) + tx(place(d.meta), 40, 1685, 1000, 38, { al: 'center' }) + tx(CLUB_HANDLE, 40, 1746, 1000, 34, { c: C.mute, al: 'center' }),
-  number: d => logo(70, 140) + face(d.people[0], 300, 250, 880, 880, '50%', { pos: '30% 0%', pad: `0 ${u(100)} 0 0` }) + ((n, L) => tx(n, 56, 1100 + (330 - L[0]), 940, L[0], { wt: 800, c: C.head, lh: 1, ls: '-.02em' }) + d.unit.map((x, i) => tx(x, L[1], 1272 + i * 60, 1010 - L[1], 60, { wt: 600, lh: 1 })).join(''))(String(d.n), [[330, 290], [330, 500], [270, 600]][Math.min(3, String(d.n).length) - 1]) + who(d, 72, 1452, 936, 60) + line(d.line, 72, 1530, 936, 44) + eventRow(d.meta, 1640),
+  over: d => logo(375, 150) + face(d.people[0], 90, 320, 540, 620, 40, { al: 'align-items:flex-start;justify-content:flex-start;', pad: `${u(60)} 0 0 ${u(54)}` }) + face(d.people[1], 438, 628, 552, 632, 40, { f: 2, x: `border:${u(6)} solid ${C.lift};` }) + head(d.title, 40, 1306, 1000, 138, 'center') + who(d, 72, 1460, 936, 58, 'center') + line(d.line, 40, 1538, 1000, 42, 'center') + tx(d.meta.session, 40, 1636, 1000, 38, { wt: 700, al: 'center' }) + tx(place(d.meta), 40, 1685, 1000, 38, { al: 'center' }) + tx(CLUB_HANDLE, 40, 1746, 1000, 34, { c: C.mute, al: 'center' }),
+  number: d => logo(70, 140) + face(d.people[0], 300, 250, 880, 880, '50%', { pos: '30% 0%', pad: `0 ${u(100)} 0 0` }) + bigNumber(d, 1100, 330) + who(d, 72, 1452, 936, 60) + line(d.line, 72, 1530, 936, 44) + eventRow(d.meta, 1640),
   level: d => logo(375, 150) + face(d.people[0], 190, 320, 700, 700, 40) + head(d.title, 40, 1070, 1000, 184, 'center') + who(d, 40, 1264, 1000, 60, 'center')
-    + `<div style="${at(140, 1424, 800, 8)}border-radius:9px;background:linear-gradient(90deg,rgba(2,48,32,.18),${LIME} 92%)"></div><div style="${at(126, 1412, 32, 32)}border-radius:50%;background:#b9cdc2"></div><div style="${at(908, 1400, 56, 56)}border-radius:50%;background:${LIME}"></div>`
-    + tx(d.from[0], 72, 1464, 440, 40, { c: C.mute }) + tx(d.from[1], 72, 1515, 440, 40, { c: C.mute }) + tx(d.to[0], 568, 1464, 440, 40, { wt: 800, al: 'right' }) + tx(d.to[1], 568, 1515, 440, 40, { wt: 800, al: 'right' })
+    + levelBar(d, 1424)
     + tx(d.meta.session, 40, 1624, 1000, 38, { wt: 700, al: 'center' }) + tx(place(d.meta), 40, 1673, 1000, 38, { al: 'center' }) + tx(CLUB_HANDLE, 40, 1734, 1000, 34, { c: C.mute, al: 'center' })
 };
-// 4:5 post: every player card shares the full-photo layout, so nothing gets cramped
-const post = d => { const t = d.title.replace('\n', ' '), two = t.length > 14 && d.title.includes('\n');
-  return topPhoto(d.people, 1000) + `<div style="${at(0, 1090, 1080, 260)}background:linear-gradient(0deg,${C.bg}cc,${C.bg}00)"></div>` + logo(70, 56, '#ffffff') + (two ? head(d.title, 66, 736, 940, 142) : head(t, 66, 870, 948, t.length > 14 ? 104 : 150)) + who(d, 72, 1032, 936, 60) + line(d.line, 72, 1110, 936, 44) + eventRow(d.meta, 1206); };
+// 4:5 post: the same layouts, refitted to the shorter card
+const S = { // shorthand for the repeated bottom block, centred
+  mid: (m, t) => tx(m.session, 40, t, 1000, 36, { wt: 700, al: 'center' }) + tx(place(m), 40, t + 46, 1000, 36, { al: 'center' }) + tx(CLUB_HANDLE, 40, t + 100, 1000, 32, { c: C.mute, al: 'center' })
+};
+const pairPost = (d, right) => { const a = right ? 270 : 190, b = right ? 190 : 270, nameAt = t => t === 190 ? 762 : 206;
+  return logo(right ? 680 : 70, 56) + face(d.people[0], 70, a, 455, 560, 40) + face(d.people[1], 555, b, 455, 560, 40, { f: 2 })
+    + [[d.people[0], 72, a], [d.people[1], 557, b]].map(([p, l, t]) => tx(p.name, l, nameAt(t), 450, 40, { wt: 600, alt: first(p.name) })).join('')
+    + head(d.title, 66, 868, 940, d.title.length > 9 ? 150 : 166) + tx(d.line, 72, 1050, 936, 44) + eventRow(d.meta, 1180); };
+const L45 = {
+  full: d => { const two = d.title.includes('\n'); return topPhoto(d.people, 1000, d.light ? 94 : 98) + logo(70, 56, '#ffffff') + (two ? head(d.title, 68, 736, 940, 142) : head(d.title, 66, 850, 940, 178)) + who(d, 72, 1032, 936, 60) + line(d.line, 72, 1110, 936, 44) + eventRow(d.meta, 1206); },
+  head: d => logo(70, 56) + head(d.title, 66, 176, 940, d.title.length > 9 ? 160 : 176) + (d.people.length > 1 ? face(d.people[0], 70, 374, 464, 610, `${u(40)} 0 0 ${u(40)}`) + face(d.people[1], 546, 374, 464, 610, `0 ${u(40)} ${u(40)} 0`, { f: 2 }) : face(d.people[0], 70, 374, 940, 610)) + who(d, 72, 1008, 936, 56) + line(d.line, 72, 1080, 936, 42) + eventRow(d.meta, 1194),
+  edgeR: d => logo(70, 56) + face(d.people[0], 370, 110, 830, 830, '50%', { pos: '30% 0%', pad: `0 ${u(120)} 0 0` }) + `<div style="${at(-260, 600, 900, 620)}background:radial-gradient(closest-side,rgba(${C.rgb},.82),rgba(${C.rgb},.6) 55%,rgba(${C.rgb},0))"></div>` + head(d.title, 66, 706, 560, 200) + who(d, 540, 972, 470, 48) + tx(d.line, 540, 1034, 470, 48) + eventRow(d.meta, 1194),
+  edgeL: d => logo(680, 56) + face(d.people[0], -110, 100, 740, 740, '50%', { pos: '62% 0%', pad: `0 0 0 ${u(110)}` }) + head(d.title, 310, 730, 700, 168, 'right') + who(d, 210, 1070, 800, 52, 'right') + line(d.line, 210, 1138, 800, 40, 'right') + tx(d.meta.session, 460, 1210, 550, 36, { wt: 700, al: 'right' }) + tx(place(d.meta), 460, 1256, 550, 36, { al: 'right' }) + tx(CLUB_HANDLE, 72, 1258, 370, 32, { c: C.mute }),
+  stats: d => logo(70, 56) + face(d.people[0], 70, 196, 590, d.games ? 610 : 640, 40, { pos: '42% 0%' }) + d.stats.slice(0, 3).map((x, i) => stat(x, 204 + i * (d.games ? 208 : 218), d.big ? 102 : 110)).join('') + (d.games
+    ? head(d.title, 66, 826, 940, 156) + who(d, 72, 992, 936, 54) + gamesRow(d, 1082) + eventRow(d.meta, 1194)
+    : head(d.title, 68, 872, 940, 156) + who(d, 72, 1044, 936, 56) + eventRow(d.meta, 1194)),
+  pass: d => logo(375, 48) + L.pass(d, d.member ? 508 : 420, 1),
+  pairL: d => pairPost(d, false), pairR: d => pairPost(d, true),
+  over: d => logo(375, 48) + face(d.people[0], 130, 176, 440, 480, 40, { al: 'align-items:flex-start;justify-content:flex-start;', pad: `${u(46)} 0 0 ${u(42)}` }) + face(d.people[1], 470, 356, 480, 480, 40, { f: 2, x: `border:${u(6)} solid ${C.lift};` }) + head(d.title, 40, 866, 1000, 134, 'center') + who(d, 72, 1014, 936, 54, 'center') + line(d.line, 40, 1084, 1000, 40, 'center') + S.mid(d.meta, 1166),
+  number: d => logo(70, 56) + face(d.people[0], 420, 100, 760, 760, '50%', { pos: '30% 0%', pad: `0 ${u(90)} 0 0` }) + bigNumber(d, 772, 280) + who(d, 72, 1052, 936, 56) + line(d.line, 72, 1122, 936, 42) + eventRow(d.meta, 1206),
+  level: d => logo(375, 48) + face(d.people[0], 270, 172, 540, 540, 40) + head(d.title, 40, 734, 1000, 160, 'center') + who(d, 40, 902, 1000, 54, 'center') + levelBar(d, 1010) + S.mid(d.meta, 1172)
+};
 
 // Rows of faces, best placed in the middle
 const middleOut = a => { const o = []; a.forEach((x, i) => i % 2 ? o.unshift(x) : o.push(x)); return o; };
@@ -112,13 +137,14 @@ export function awardData(a, r) {
 }
 // Player cards: { title, bg, layout, line, people, meta, light?, stats?, rows?, games?, n?, unit?, from?, to? }
 export function playerCard(d, r = '916') {
-  C = d.light ? LIGHT : DARK;
+  C = palette(d.theme || 'club', !!d.light);
   if (d.layout === 'pass' && d.addEvent) d = { ...d, rows: [...d.rows, ['Event', d.meta.session], ['Where', place(d.meta)]] };
-  const passPost = r === '45' && d.member;
-  if (passPost) return shell(d.bg, `<div style="position:absolute;left:0;top:0;width:360px;height:640px;transform:scale(.7);transform-origin:50% 0">${L.pass(d)}</div>`, r, d.light ? 'lt' : '');
-  return shell(d.bg, r === '45' ? post(d) : L[d.layout](d), r, d.light ? 'lt' : '');
+  return shell(d.bg, (r === '45' ? L45 : L)[d.layout](d), r, d.light ? 'lt' : '');
 }
-export function nightCard(k, d, r = '916') { C = DARK; return shell({ open: 'a', cover: 'list', podium: 'night', board: 'list' }[k], T[k](d, r), r, ''); }
+export function nightCard(k, d, r = '916') { C = palette(d.theme || 'club', false); return shell({ open: 'a', cover: 'list', podium: 'night', board: 'list' }[k], T[k](d, r), r, ''); }
+
+// Put the background in, recoloured when a theme other than Club is chosen
+export const withBg = async (html, theme) => { const m = /@bg:(\w+)@/.exec(html); return m ? html.replace(m[0], await themedBg(asset(`cards/${m[1]}.jpg`), theme, /^light/.test(m[1]))) : html; };
 
 // Card fonts must be ready before lines are measured or saved
 // The image saver needs all four weights as embedded data, or it swaps in the nearest one

@@ -723,6 +723,8 @@ function me() {
 
 // ---------- award cards (editorial) ----------
 let CUR = [], SR = '916';
+// Card colour: your own cards and awards start in your Profile colour, the club's night cards start in club green
+let SAC = null; const cacc = it => SAC || (it && ['open', 'cover', 'podium', 'board'].includes(it.k) ? 'club' : accentPref());
 async function cardHTML(it, opt) {
   const s = it.session || aSess(), sid = s && s.id, res = it.res || (sid && sessAwards(sid, s.state)) || { rows: [], awards: [] };
   const day = x => fmtDay(x), all = season(), mine = (g, id) => g.team_a.includes(id) || g.team_b.includes(id);
@@ -732,7 +734,7 @@ async function cardHTML(it, opt) {
     meta: { session: s ? (s.title || 'Open play') : 'Open play', venue: (s && s.venue) || D.club.venue || '', day: day(s && s.starts_at) },
     matches: id => sg.filter(g => mine(g, id)).map(g => { const A = g.team_a.includes(id), me = A ? g.score_a : g.score_b, op = A ? g.score_b : g.score_a; return { w: me > op, s: `${me}–${op}` }; }),
     firstGame: id => { const g = inOrder.find(x => mine(x, id)); return g ? day(g.created_at) : ''; }
-  }, opt.r);
+  }, opt.r, opt.accent);
 }
 function storyHTML(i) {
   const A = CUR, a = A[i]; if (!a) return '';
@@ -740,6 +742,7 @@ function storyHTML(i) {
   const seg = (act, cur, opts) => `<div class="svar" data-v="${cur === opts[0][0] ? 'light' : 'dark'}"><span class="th"></span>${opts.map(o => `<button aria-pressed="${cur === o[0]}" data-a="${act}" data-v="${o[0]}">${o[1]}</button>`).join('')}</div>`;
   return `<div class="story-wrap" data-a="storyClose" data-i="${i}"><button class="shx stx tap" data-a="storyX" aria-label="Close"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
   <div class="stog">${seg('storySize', SR, [['916', 'Story 9:16'], ['45', 'Post 4:5']])}</div>
+  <div class="sacc">${ACCENTS.map(([k, l, g]) => `<button class="tap" aria-pressed="${cacc(a) === k}" data-a="storyAcc" data-v="${k}" aria-label="${l} colour"><i style="background:${g}"></i></button>`).join('')}</div>
   <div class="sbox" role="img" aria-label="${esc(a.label)} card for ${esc(a.who)}"><div class="sload">Loading…</div></div>
   ${A.length > 1 ? `<div class="sdots">${A.map((_, j) => `<i class="${j === i ? 'on' : ''}"></i>`).join('')}</div>` : ''}
   <div class="story-acts">${A.length > 1 ? nav(i - 1 < 0 ? A.length - 1 : i - 1, '‹', 'Previous card') : ''}<button class="btn tap" data-a="share" style="background:#FEFEFE;color:#023020"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg> Save image</button>${A.length > 1 ? nav((i + 1) % A.length, '›', 'Next card') : ''}</div></div>`;
@@ -757,13 +760,13 @@ async function drawStory() {
   const w = $('.story-wrap'); if (!w) return;
   const it = CUR[+w.dataset.i], bx = w.querySelector('.sbox'), seq = ++drawSeq;
   fitStory();
-  const html = await cardHTML(it, { r: SR });
+  const html = await cardHTML(it, { r: SR, accent: cacc(it) });
   if (seq !== drawSeq || !bx.isConnected) return;
   bx.innerHTML = html; fitStory();
   await cardFonts();
   fitCards(bx);
 }
-function showStory(i, list) { if (list) CUR = list; $('#story').innerHTML = storyHTML(i); drawStory(); }
+function showStory(i, list) { if (list) { CUR = list; SAC = null; } $('#story').innerHTML = storyHTML(i); drawStory(); }
 
 // Save the card as a clean PNG: 1080x1920 (story) or 1080x1350 (post), nothing else from the screen
 const IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
@@ -2428,6 +2431,7 @@ const act = {
     toast('Spirit award removed', false); closeSheet(); update(false);
   },
   storyNav: v => showStory(+v),
+  storyAcc: (v, b) => { SAC = v; b.parentElement.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b)); drawStory(); },
   storySize: (v, b) => { SR = v; const sv = b.closest('.svar'); sv.dataset.v = v === '916' ? 'light' : 'dark'; sv.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x.dataset.v === v)); drawStory(); },
   storyX: () => { $('#story').innerHTML = ''; },
   storyClose: (v, b, e) => { if (e.target === b) $('#story').innerHTML = ''; },

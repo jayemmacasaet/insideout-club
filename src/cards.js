@@ -37,9 +37,9 @@ function clubBW(a, w, h) {
   const L = []; for (let i = 0; i < 256; i++) { const t = Math.pow(Math.max(0, Math.min(1, (i - lo) / (hi - lo))), gam), k = t < .35 ? 0 : t < .7 ? 1 : 2, A = TONES[k], B = TONES[k + 1], f = (t - A[0]) / (B[0] - A[0]); L.push([1, 2, 3].map(c => A[c] + (B[c] - A[c]) * f)); }
   for (let i = 0; i < n; i++) { const c = L[o[i]]; a[i * 4] = c[0]; a[i * 4 + 1] = c[1]; a[i * 4 + 2] = c[2]; }
 }
-export function prepPhoto(url, max = 1200) {
+export function prepPhoto(url, max = 1200, neutral = false) {
   if (!url) return Promise.resolve(null);
-  const key = url + '|' + max; if (cache.has(key)) return cache.get(key);
+  const key = url + '|' + max + (neutral ? '|n' : ''); if (cache.has(key)) return cache.get(key);
   const p = new Promise(res => {
     const im = new Image(); im.crossOrigin = 'anonymous';
     im.onload = () => {
@@ -48,7 +48,7 @@ export function prepPhoto(url, max = 1200) {
       const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
       const x = cv.getContext('2d'); x.drawImage(im, 0, 0, w, h);
       const col = cv.toDataURL('image/jpeg', .88);
-      const d = x.getImageData(0, 0, w, h); clubBW(d.data, w, h);
+      const d = x.getImageData(0, 0, w, h); clubBW(d.data, w, h); if (neutral) for (let i = 0, a = d.data; i < a.length; i += 4) a[i] = a[i + 1] = a[i + 2] = .299 * a[i] + .587 * a[i + 1] + .114 * a[i + 2];
       x.putImageData(d, 0, 0);
       res({ col, bw: cv.toDataURL('image/jpeg', .88) });
     };
