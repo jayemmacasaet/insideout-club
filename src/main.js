@@ -737,9 +737,11 @@ function sampleDeck() {
   return [mk('open', 'Opening slide'), mk('cover', 'Tonight’s winners'), ...S.awards.map(({ a, rows }) => mk('award', a.title, { ids: a.ids, a, res: { ...S.res, rows } })), mk('podium', 'The podium'), mk('board', 'Standings'),
     ...(row ? [mk('night', 'Your night', { ids: [me], a: { r: row, best } })] : []), ms('First serve', { k: 'welcome', n: 5, w: 3 }), ms('First win', { k: 'wins', n: 1 }), ms('Milestone', { k: 'games', n: 50 }), ms('Level up', { k: 'level', lv0: 'Intermediate', r0: 3.96, lv: 'Advanced', r: 4.02 }), mk('member', 'Member card', { ids: [me] })];
 }
+// Card date: 02 JAN 27, always Philippine time
+const cardDay = d => { const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { day: '2-digit', month: 'short', year: '2-digit', timeZone: TZ }).formatToParts(new Date(d || Date.now())).map(x => [x.type, x.value])); return `${p.day} ${p.month} ${p.year}`.toUpperCase(); };
 async function cardHTML(it, opt) {
   const s = it.session || aSess(), sid = s && s.id, res = it.res || (sid && sessAwards(sid, s.state)) || { rows: [], awards: [] };
-  const day = x => fmtDay(x), all = it.smp ? [{ id: sid }] : season(), mine = (g, id) => g.team_a.includes(id) || g.team_b.includes(id);
+  const day = x => cardDay(x), all = it.smp ? [{ id: sid }] : season(), mine = (g, id) => g.team_a.includes(id) || g.team_b.includes(id);
   const inOrder = (it.smp || D.games).slice().sort((a, b) => a.created_at < b.created_at ? -1 : 1), sg = inOrder.filter(g => g.session_id === sid);
   return setCard({ ...it, res }, {
     P, photo: prepPhoto, member: memberData, gameCount: sg.length, isFirstSession: !!all.length && all[0].id === sid,
