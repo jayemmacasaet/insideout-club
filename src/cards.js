@@ -35,6 +35,11 @@ export function prepPhoto(url, max = 1200) {
   cache.set(url, p); return p;
 }
 
+// Card style: 'editorial' (serif, black and white photo) or 'clean' (Apple-like: colour photo, bold sans, colour theme)
+export const ACCENTS = { club: ['#0b5136', '#C8E62B'], pink: ['#b3245f', '#ff7eb0'], ocean: ['#0b4f8a', '#5cc8ff'], purple: ['#4b2a8c', '#b89bff'], black: ['#1d1d1f', '#e9e9e9'] };
+let S = { clean: false, a: ACCENTS.club, k: 'club' };
+const use = o => { S = { clean: o.style === 'clean', a: ACCENTS[o.accent] || ACCENTS.club, k: ACCENTS[o.accent] ? o.accent : 'club' }; };
+const bwz = d => d && !S.clean;
 const img = src => `<img src="${esc(src)}" alt="">`;
 const pick = (ph, bw) => ph ? (bw ? ph.bw : ph.col) : null;
 const mk = (c, f) => `<span class="mk ${c}" style="--m:url(${BASE}brand/${f}.png)"></span>`;
@@ -55,15 +60,15 @@ const joinQR = m => m.url ? `<div class="jqr">${qrSVG(m.url)}<small>Scan to<br>j
 const foot = m => `<div class="ft"><div class="ftx"><span>${CLUB_HANDLE}</span><span>${[m.date, m.venue].filter(Boolean).map(esc).join(' · ')}</span></div>${joinQR(m)}</div>`;
 const court = (m, dark) => m.court ? `<div class="ecourt">${img(pick(m.court, dark))}<i></i></div>` : '';
 const face = (p, bw) => p.photo ? img(pick(p.photo, bw)) : `<span class="ini">${esc(initials(p.name))}</span>`;
-const lines = t => { const s = String(t).toUpperCase(), w = s.split(/\s+/); return s.length <= 13 || w.length < 2 ? [s] : w.length >= 3 ? [w[0], w.slice(1).join(' ')] : w; };
+const lines = t => { if (S.clean) { const c = String(t); return c.includes(' & ') ? [c.split(' & ')[0] + ' &', c.split(' & ').slice(1).join(' & ')] : c.length <= 18 ? [c] : [c.slice(0, c.lastIndexOf(' ', 18)), c.slice(c.lastIndexOf(' ', 18) + 1)]; } const s = String(t).toUpperCase(), w = s.split(/\s+/); return s.length <= 13 || w.length < 2 ? [s] : w.length >= 3 ? [w[0], w.slice(1).join(' ')] : w; };
 const big = t => `<h3 class="big${/[JQ]/.test(lines(t).slice(-1)[0] || '') ? ' desc' : ''}">${lines(t).map(l => `<span class="l">${esc(l)}</span>`).join('')}</h3>`;
-const cls = (x, r, dark) => `ed ${x}${r === '45' ? ' r45' : ''}${dark ? ' dk' : ''}`;
+const cls = (x, r, dark) => `ed ${x}${r === '45' ? ' r45' : ''}${dark ? ' dk' : ''}${S.clean ? ` cl ac-${S.k}" style="--a1:${S.a[0]};--a2:${S.a[1]}` : ''}`;
 const handles = ps => { const h = ps.map(p => p.ig).filter(Boolean).map(x => '@' + String(x).replace(/^@/, '')); return h.length ? `<p class="hdl">${esc(h.join('  ·  '))}</p>` : ''; };
 
 // One award: big photo, the winner's name as the headline, the award on a foil label, up to three stats.
 // a.headline replaces the names (milestones), a.sub adds a line under it, a.extra a line under the stats.
-export function awardCard(a, { r = '916', dark = false } = {}) {
-  const hero = `<div class="ehero${a.people.length > 1 ? ' two' : ''}">${a.people.map(p => face(p, dark)).join('')}<i class="fade"></i></div>`;
+export function awardCard(a, o = {}) { const { r = '916', dark = false } = o; use(o);
+  const hero = `<div class="ehero${a.people.length > 1 ? ' two' : ''}">${a.people.map(p => face(p, bwz(dark))).join('')}<i class="fade"></i></div>`;
   const sts = (a.stats || []).slice(0, 3).map(x => `<div><b>${esc(x[0])}</b><small>${esc(x[1])}</small></div>`).join('');
   const names = a.people.map(p => p.name).join(' & ');
   return `<div class="${cls('aw' + (a.tier ? ' t-' + a.tier : ''), r, dark)}">${court(a.meta, dark)}${hero}${top(a.meta, a.no)}
@@ -72,7 +77,7 @@ export function awardCard(a, { r = '916', dark = false } = {}) {
 }
 
 // Member card: a player trading card (colour photo in a foil frame, level, record, badges, member number)
-export function memberCard(d, { r = '916', dark = false } = {}) {
+export function memberCard(d, o = {}) { const { r = '916', dark = false } = o; use(o);
   const p = d.person, photo = p.photo ? img(pick(p.photo, false)) : `<span class="ini">${esc(initials(p.name))}</span>`;
   const sts = d.stats.map(x => `<div><b>${esc(x[0])}</b><small>${esc(x[1])}</small></div>`).join('');
   let room = r === '45' ? 30 : 36, bmax = 0;
@@ -92,29 +97,29 @@ export function memberCard(d, { r = '916', dark = false } = {}) {
 }
 
 // Top three: three photos, winner in the middle
-export function podiumCard(d, { r = '916', dark = false } = {}) {
+export function podiumCard(d, o = {}) { const { r = '916', dark = false } = o; use(o);
   const order = [[d.top[1], 1], [d.top[0], 0], [d.top[2], 2]].filter(x => x[0]), lab = ['1st', '2nd', '3rd'];
-  const hero = `<div class="ehero three">${order.map(([p, i]) => `<div class="hp${i === 0 ? ' p1' : ''}">${face(p, dark)}</div>`).join('')}<i class="fade"></i></div>`;
+  const hero = `<div class="ehero three">${order.map(([p, i]) => `<div class="hp${i === 0 ? ' p1' : ''}">${face(p, bwz(dark))}</div>`).join('')}<i class="fade"></i></div>`;
   const cols = order.map(([p, i]) => `<div class="${i === 0 ? 'p1' : ''}"><b>${lab[i]}</b><span>${esc(p.name)}</span><small>${p.w}–${p.l} · ${p.pd > 0 ? '+' : ''}${p.pd}</small></div>`).join('');
   return `<div class="${cls('pod', r, dark)}">${court(d.meta, dark)}${hero}${top(d.meta)}
     <div class="body">${big('The podium')}<p class="why">Top three of the session · ranked on 4+ games</p><div class="p3">${cols}</div></div>${foot(d.meta)}${grain()}</div>`;
 }
 
 // Standings: group or court photo (black and white), then the ranked list
-export function boardCard(d, { r = '916', dark = false } = {}) {
+export function boardCard(d, o = {}) { const { r = '916', dark = false } = o; use(o);
   const photo = d.group || d.meta.court, max = r === '45' ? (photo ? 6 : 8) : 9;
   const rows = d.rows.slice(0, max).map((p, i) => `<div class="lr${i === 0 ? ' t1' : ''}"><span class="r">${i + 1}</span><span class="p">${esc(p.name)}</span><span class="n">${p.w}–${p.l}</span><span class="n">${p.pd > 0 ? '+' : ''}${p.pd}</span></div>`).join('');
   const more = d.rows.length > max ? `<p class="more">+${d.rows.length - max} more in the app</p>` : '';
-  return `<div class="${cls('brd' + (photo ? ' grp' : ''), r, dark)}">${photo ? `<div class="ehero">${img(photo.bw)}<i class="fade"></i></div>` : ''}${top(d.meta)}
+  return `<div class="${cls('brd' + (photo ? ' grp' : ''), r, dark)}">${photo ? `<div class="ehero">${img(pick(photo, !S.clean))}<i class="fade"></i></div>` : ''}${top(d.meta)}
     <div class="body"><p class="nm">[ ${d.rows.length} players · ranked on 4+ games ]</p>${big('Standings')}
     <div class="tbl"><div class="lr h"><span class="r">#</span><span class="p">Player</span><span class="n">W–L</span><span class="n">PD</span></div>${rows}</div>${more}</div>${foot(d.meta)}${grain()}</div>`;
 }
 
 // Session cover: first slide of a carousel, with every winner listed
-export function coverCard(d, { r = '916', dark = false } = {}) {
+export function coverCard(d, o = {}) { const { r = '916', dark = false } = o; use(o);
   const photo = d.group || d.meta.court;
-  const list = d.winners.slice(0, r === '45' ? 5 : 9).map(w => `<div class="wr"><span>${esc(w.award)}</span><i></i><b>${esc(w.name)}</b></div>`).join('');
-  return `<div class="${cls('cov', r, dark)}">${photo ? `<div class="ehero">${img(pick(photo, dark))}<i class="fade"></i></div>` : ''}${top(d.meta, d.meta.date)}
+  const list = d.winners.slice(0, r === '45' ? 5 : S.clean ? 7 : 9).map(w => `<div class="wr"><span>${esc(w.award)}</span><i></i><b>${esc(w.name)}</b></div>`).join('');
+  return `<div class="${cls('cov', r, dark)}">${photo ? `<div class="ehero">${img(pick(photo, bwz(dark)))}<i class="fade"></i></div>` : ''}${top(d.meta, d.meta.date)}
     <div class="body"><p class="nm">[ Open play awards ]</p>${big(d.meta.session || 'Open play')}<p class="why">Compete &amp; Connect</p><div class="wl">${list}</div></div>${foot({ ...d.meta, date: '' })}${grain()}</div>`;
 }
 
@@ -123,7 +128,7 @@ export function fitLines(root) {
   root.querySelectorAll('.ed .nm, .ed .hdl, .ed .sub2, .ed .xtra').forEach(n => { n.style.fontSize = ''; let fs = parseFloat(getComputedStyle(n).fontSize); while (fs > 7 && n.scrollWidth > n.clientWidth + 1) { fs -= .5; n.style.fontSize = fs + 'px'; } });
   root.querySelectorAll('.ed .big').forEach(h => {
     const W = h.clientWidth, one = h.children.length === 1, ed = h.closest('.ed');
-    const max = ed.classList.contains('mc') ? (ed.classList.contains('r45') ? 40 : (one ? 52 : 46)) : ed.classList.contains('r45') ? (one ? 56 : 52) : ed.matches('.brd,.pod') ? 72 : ed.classList.contains('cov') ? 84 : one ? 70 : 66;
+    const CL = ed.classList.contains('cl'), max = CL ? (ed.classList.contains('mc') ? (ed.classList.contains('r45') ? 30 : 36) : ed.classList.contains('r45') ? (one ? 44 : 34) : ed.matches('.brd,.pod') ? 48 : ed.classList.contains('cov') ? 52 : one ? 54 : 44) : ed.classList.contains('mc') ? (ed.classList.contains('r45') ? 40 : (one ? 52 : 46)) : ed.classList.contains('r45') ? (one ? 56 : 52) : ed.matches('.brd,.pod') ? 72 : ed.classList.contains('cov') ? 84 : one ? 70 : 66;
     h.querySelectorAll('.l').forEach(l => { let fs = max; l.style.fontSize = fs + 'px'; while (fs > 14 && l.offsetWidth > W) { fs -= 1; l.style.fontSize = fs + 'px'; } });
   });
 }
