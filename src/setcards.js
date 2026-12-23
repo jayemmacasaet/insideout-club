@@ -9,8 +9,8 @@ export const setCardAssets = fn => { asset = fn; };
 
 // Colours for one card: light or dark, in the chosen theme
 const palette = (k, light) => { const T = themeOf(k), base = { k, light, acc: T.accent, rgb: T.rgb, lift: T.edge, dot: T.mute, fill: [[T.accent, T.ink], [T.mid, '#ffffff'], [T.pale, T.ink]] }, I = hexRGB(T.ink);
-  return light ? { ...base, bg: '#ffffff', ink: T.ink, head: T.head, mute: T.lmute, line: `rgba(${I},.14)`, panel: 'rgba(255,255,255,.82)', edge: `rgba(${I},.14)`, wm: T.ink, bar: `rgba(${I},.18)` }
-    : { ...base, bg: T.base, ink: '#ffffff', head: T.accent, mute: T.mute, line: 'rgba(255,255,255,.14)', panel: `rgba(${T.panel},.72)`, edge: 'rgba(255,255,255,.16)', wm: '#ffffff', bar: 'rgba(255,255,255,.2)' }; };
+  return light ? { ...base, bg: '#ffffff', ink: T.ink, head: T.head, mute: T.lmute, line: `rgba(${I},.14)`, panel: 'rgba(255,255,255,.82)', edge: `rgba(${I},.14)`, wm: T.ink, bar: `rgba(${I},.18)`, soft: '255,255,255', lift: '#ffffff' }
+    : { ...base, bg: T.base, ink: '#ffffff', head: T.accent, mute: T.mute, line: 'rgba(255,255,255,.14)', panel: `rgba(${T.panel},.72)`, edge: 'rgba(255,255,255,.16)', wm: '#ffffff', bar: 'rgba(255,255,255,.2)', soft: T.rgb }; };
 const hexRGB = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)).join(',');
 let C = palette('club', false);
 
@@ -37,10 +37,13 @@ const who = (d, l, t, w, fs, al) => tx(names(d.people), l, t, w, fs, { wt: 600, 
 const line = (s, l, t, w = 940, fs = 46, al) => tx(s, l, t, w, fs, { c: C.mute, al });
 const stat = ([a, b], t, fs = 124) => tx(String(a).replace('–', '-'), 716, t, 310, fs, { wt: 800, lh: 1, ls: '-.02em' }) + tx(b, 716, t + fs + 6, 310, 38, { c: C.mute, lh: 1.2, ls: '0' });
 const row = (a, b, last, pad = 21) => `<div class="rw2" style="padding:${u(pad)} 0;${last ? '' : `border-bottom:${u(2)} solid ${C.line}`}"><span style="font-size:${u(36)};color:${C.mute}">${esc(a)}</span><b style="font-size:${u(42)}">${esc(b)}</b></div>`;
-const shell = (bg, body, r, k) => `<div class="ed nc ${k}${r === '45' ? ' r45' : ''}" style="background:${C.bg};color:${C.ink}"><img class="bgi" src="@bg:${bg}@" alt="">${r === '45' && !C.light ? `<div style="${at(0, 1090, 1080, 260)}background:linear-gradient(0deg,rgba(${C.rgb},.78),rgba(${C.rgb},0))"></div>` : ''}${body}</div>`;
+// light backgrounds can be mirrored, so the glow sits in a different corner from card to card
+const FLIP = { x: ' style="transform:scaleX(-1)"', y: ' style="transform:scaleY(-1)"', xy: ' style="transform:scale(-1)"' };
+const LIGHT_BG = { mvp: 'light2', spirit: 'light1.x', flawless: 'light1', fire: 'light2', ice: 'light1', comeback: 'light2.x', bagel: 'light2.y', duo: 'light1.x', upset: 'light2', bestduo: 'light1.y', rise: 'light1' };
+const shell = (bg, body, r, k) => `<div class="ed nc ${k}${r === '45' ? ' r45' : ''}" style="background:${C.bg};color:${C.ink}"><img class="bgi" src="@bg:${bg.split('.')[0]}@" alt=""${FLIP[bg.split('.')[1]] || ''}>${r === '45' && !C.light ? `<div style="${at(0, 1090, 1080, 260)}background:linear-gradient(0deg,rgba(${C.rgb},.78),rgba(${C.rgb},0))"></div>` : ''}${body}</div>`;
 
 // Photo across the top that melts into the background (two photos side by side for a pair)
-const topPhoto = (P, h, end = 98) => `<div class="tph" style="${at(0, 0, 1080, h)}-webkit-mask-image:linear-gradient(180deg,#000 52%,transparent ${end}%);mask-image:linear-gradient(180deg,#000 52%,transparent ${end}%)">${P.length > 1 ? face(P[0], 0, 0, 540, h, 0) + face(P[1], 540, 0, 540, h, 0, { f: 2 }) : face(P[0], 0, 0, 1080, h, 0, { k: .42, pos: '42% 0%' })}</div><div style="${at(0, 0, 1080, 340)}background:linear-gradient(180deg,rgba(${C.rgb},${end < 98 ? .7 : .75}),rgba(${C.rgb},0))"></div>`;
+const topPhoto = (P, h, end = 98) => `<div class="tph" style="${at(0, 0, 1080, h)}-webkit-mask-image:linear-gradient(180deg,#000 ${end < 90 ? 34 : 52}%,transparent ${end}%);mask-image:linear-gradient(180deg,#000 ${end < 90 ? 34 : 52}%,transparent ${end}%)">${P.length > 1 ? face(P[0], 0, 0, 540, h, 0) + face(P[1], 540, 0, 540, h, 0, { f: 2 }) : face(P[0], 0, 0, 1080, h, 0, { k: .42, pos: '42% 0%' })}</div><div style="${at(0, 0, 1080, 340)}background:linear-gradient(180deg,rgba(${C.rgb},${end < 98 ? .7 : .75}),rgba(${C.rgb},0))"></div>`;
 
 // ---------- layouts ----------
 const gamesRow = (d, t) => `<div class="gms" style="${at(72, t, 936)}font-size:${u(d.games.length > 6 ? 36 : 42)}">${d.games.slice(-8).map(g => `<span style="${g.w ? 'font-weight:700' : `color:${C.mute}`}">${esc(g.s)}</span>`).join('')}</div>`;
@@ -49,9 +52,9 @@ const levelBar = (d, t) => `<div style="${at(140, t, 800, 8)}border-radius:9px;b
     + tx(d.from[0], 72, t + 40, 440, 40, { c: C.mute }) + tx(d.from[1], 72, t + 91, 440, 40, { c: C.mute }) + tx(d.to[0], 568, t + 40, 440, 40, { wt: 800, al: 'right' }) + tx(d.to[1], 568, t + 91, 440, 40, { wt: 800, al: 'right' });
 
 const L = {
-  full: d => topPhoto(d.people, 1300, d.light ? 94 : 98) + logo(70, 140, '#ffffff') + (d.title.includes('\n') ? head(d.title, 70, 1060, 940, 146) : head(d.title, 66, 1190, 940, 204)) + who(d, 72, d.light ? 1406 : 1376, 940, 68) + line(d.line, 72, d.light ? 1496 : 1470) + event(d.meta, 72, 1610),
+  full: d => topPhoto(d.people, 1300, d.light ? (d.title.includes('\n') ? 84 : 94) : 98) + logo(70, 140, '#ffffff') + (d.title.includes('\n') ? head(d.title, 70, 1060, 940, 146) : head(d.title, 66, 1190, 940, 204)) + who(d, 72, d.title.includes('\n') ? 1376 : 1406, 940, 68) + line(d.line, 72, d.title.includes('\n') ? 1470 : 1496) + event(d.meta, 72, 1610),
   head: d => logo(70, 140) + head(d.title, 66, 300, 940, d.title.length > 9 ? 176 : 204) + (d.people.length > 1 ? face(d.people[0], 70, 560, 464, 850, `${u(40)} 0 0 ${u(40)}`) + face(d.people[1], 546, 560, 464, 850, `0 ${u(40)} ${u(40)} 0`, { f: 2 }) : (d.title.length > 9 ? face(d.people[0], 70, 530, 940, 880) : face(d.people[0], 70, 560, 940, 850))) + who(d, 72, 1444, 936, 60) + line(d.line, 72, 1522, 936, 44) + eventRow(d.meta, 1640),
-  edgeR: d => logo(70, 140) + face(d.people[0], 250, 290, 980, 980, '50%', { pos: '30% 0%', pad: `0 ${u(130)} 0 0` }) + `<div style="${at(-260, 960, 1000, 700)}background:radial-gradient(closest-side,rgba(${C.rgb},.82),rgba(${C.rgb},.6) 55%,rgba(${C.rgb},0))"></div>` + head(d.title, 66, 1070, 560, 220) + who(d, 560, 1330, 460, 50) + tx(d.line, 560, 1394, 460, 50) + event(d.meta, 72, 1610),
+  edgeR: d => logo(70, 140) + face(d.people[0], 250, 290, 980, 980, '50%', { pos: '30% 0%', pad: `0 ${u(130)} 0 0` }) + `<div style="${at(-260, 960, 1000, 700)}background:radial-gradient(closest-side,rgba(${C.soft},.82),rgba(${C.soft},.6) 55%,rgba(${C.soft},0))"></div>` + head(d.title, 66, 1070, 560, 220) + who(d, 560, 1330, 460, 50) + tx(d.line, 560, 1394, 460, 50) + event(d.meta, 72, 1610),
   edgeL: d => logo(680, 140) + face(d.people[0], -120, 270, 880, 880, '50%', { pos: '62% 0%', pad: `0 0 0 ${u(120)}` }) + head(d.title, 310, 1090, 700, 190, 'right') + who(d, 210, 1488, 800, 56, 'right') + line(d.line, 210, 1562, 800, 42, 'right') + tx(d.meta.session, 460, 1664, 550, 38, { wt: 700, al: 'right' }) + tx(place(d.meta), 460, 1713, 550, 38, { al: 'right' }) + tx(CLUB_HANDLE, 72, 1714, 370, 34, { c: C.mute }),
   stats: d => logo(70, 140) + face(d.people[0], 70, 320, 590, d.games ? 860 : 930, 40, { pos: '42% 0%' }) + d.stats.slice(0, 3).map((s, i) => stat(s, (d.games ? 330 : 340) + i * (d.games ? 300 : 330), d.big)).join('') + (d.games
     ? head(d.title, 66, 1226, 940, 176) + who(d, 72, 1416, 936, 60) + gamesRow(d, 1522) + eventRow(d.meta, 1640)
@@ -76,9 +79,9 @@ const pairPost = (d, right) => { const a = right ? 270 : 190, b = right ? 190 : 
     + [[d.people[0], 72, a], [d.people[1], 557, b]].map(([p, l, t]) => tx(p.name, l, nameAt(t), 450, 40, { wt: 600, alt: first(p.name) })).join('')
     + head(d.title, 66, 868, 940, d.title.length > 9 ? 150 : 166) + tx(d.line, 72, 1050, 936, 44) + eventRow(d.meta, 1180); };
 const L45 = {
-  full: d => { const two = d.title.includes('\n'); return topPhoto(d.people, 1000, d.light ? 94 : 98) + logo(70, 56, '#ffffff') + (two ? head(d.title, 68, 736, 940, 142) : head(d.title, 66, 850, 940, 178)) + who(d, 72, 1032, 936, 60) + line(d.line, 72, 1110, 936, 44) + eventRow(d.meta, 1206); },
+  full: d => { const two = d.title.includes('\n'); return topPhoto(d.people, 1000, d.light ? (two ? 84 : 94) : 98) + logo(70, 56, '#ffffff') + (two ? head(d.title, 68, 736, 940, 142) : head(d.title, 66, 850, 940, 178)) + who(d, 72, 1032, 936, 60) + line(d.line, 72, 1110, 936, 44) + eventRow(d.meta, 1206); },
   head: d => logo(70, 56) + head(d.title, 66, 176, 940, d.title.length > 9 ? 160 : 176) + (d.people.length > 1 ? face(d.people[0], 70, 374, 464, 610, `${u(40)} 0 0 ${u(40)}`) + face(d.people[1], 546, 374, 464, 610, `0 ${u(40)} ${u(40)} 0`, { f: 2 }) : face(d.people[0], 70, 374, 940, 610)) + who(d, 72, 1008, 936, 56) + line(d.line, 72, 1080, 936, 42) + eventRow(d.meta, 1194),
-  edgeR: d => logo(70, 56) + face(d.people[0], 370, 110, 830, 830, '50%', { pos: '30% 0%', pad: `0 ${u(120)} 0 0` }) + `<div style="${at(-260, 600, 900, 620)}background:radial-gradient(closest-side,rgba(${C.rgb},.82),rgba(${C.rgb},.6) 55%,rgba(${C.rgb},0))"></div>` + head(d.title, 66, 706, 560, 200) + who(d, 540, 972, 470, 48) + tx(d.line, 540, 1034, 470, 48) + eventRow(d.meta, 1194),
+  edgeR: d => logo(70, 56) + face(d.people[0], 370, 110, 830, 830, '50%', { pos: '30% 0%', pad: `0 ${u(120)} 0 0` }) + `<div style="${at(-260, 600, 900, 620)}background:radial-gradient(closest-side,rgba(${C.soft},.82),rgba(${C.soft},.6) 55%,rgba(${C.soft},0))"></div>` + head(d.title, 66, 706, 560, 200) + who(d, 540, 972, 470, 48) + tx(d.line, 540, 1034, 470, 48) + eventRow(d.meta, 1194),
   edgeL: d => logo(680, 56) + face(d.people[0], -110, 100, 740, 740, '50%', { pos: '62% 0%', pad: `0 0 0 ${u(110)}` }) + head(d.title, 310, 730, 700, 168, 'right') + who(d, 210, 1070, 800, 52, 'right') + line(d.line, 210, 1138, 800, 40, 'right') + tx(d.meta.session, 460, 1210, 550, 36, { wt: 700, al: 'right' }) + tx(place(d.meta), 460, 1256, 550, 36, { al: 'right' }) + tx(CLUB_HANDLE, 72, 1258, 370, 32, { c: C.mute }),
   stats: d => logo(70, 56) + face(d.people[0], 70, 196, 590, d.games ? 610 : 640, 40, { pos: '42% 0%' }) + d.stats.slice(0, 3).map((x, i) => stat(x, 204 + i * (d.games ? 208 : 218), d.big ? 102 : 110)).join('') + (d.games
     ? head(d.title, 66, 826, 940, 156) + who(d, 72, 992, 936, 54) + gamesRow(d, 1082) + eventRow(d.meta, 1194)
@@ -96,12 +99,12 @@ const crowd = (P, y, rows) => { P = P.slice(0, rows > 2 ? 16 : rows > 1 ? 11 : 5
   for (let r = 0; r < n; r++) { const left = P.length - i, k = r === n - 1 ? left : Math.min(5 + (r % 2), Math.ceil(left / (n - r))); const g = middleOut(P.slice(i, i + k)); i += k;
     const x0 = (1080 - (k * 258 - 26)) / 2 + (n > 1 ? 31 : 0); g.forEach((p, j) => out.push(face(p, x0 + j * 258, y + r * 258, 232, 232, '50%'))); }
   return out.join(''); };
-const listTop = (m, r, lines) => { const y = r === '45' ? 56 : 150, H = Math.max(90, lines.length * 41.6), o = (H - lines.length * 41.6) / 2; return `<span class="wm" style="${at(72, y + (H - 90) / 2, 297, 90)}background:#fff;-webkit-mask-image:url(${asset('brand/wordmark.png')});mask-image:url(${asset('brand/wordmark.png')})"></span>` + lines.map((x, i) => tx(x, 400, y + o + i * 41.6, 608, 32, { al: 'right', wt: i ? 400 : 700, lh: 1.3, ls: '0' })).join(''); };
+const listTop = (m, r, lines) => { const y = r === '45' ? 56 : 150, H = Math.max(90, lines.length * 41.6), o = (H - lines.length * 41.6) / 2; return `<span class="wm" style="${at(72, y + (H - 90) / 2, 297, 90)}background:${C.wm};-webkit-mask-image:url(${asset('brand/wordmark.png')});mask-image:url(${asset('brand/wordmark.png')})"></span>` + lines.map((x, i) => tx(x, 400, y + o + i * 41.6, 608, 32, { al: 'right', wt: i ? 400 : 700, lh: 1.3, ls: '0' })).join(''); };
 const listHead = (t, s, r, fs = 48) => { const y = r === '45' ? 176 : 306; return tx(t, 70, y, 940, 100, { wt: 800, lh: 1.1, ls: '-.015em' }) + tx(s, 72, y + 118, 936, fs, { c: C.mute, lh: 1.2, ls: '-.011em' }); };
 const cols = (A, y, cell) => { const k = Math.ceil(A.length / 2); return A.map((x, i) => cell(x, i, i < k ? 72 : 568, y, i < k ? i : i - k)).join(''); };
 
 const T = {
-  open: (d, r) => { const y = r === '45' ? -330 : 0; return d.title.split('\n').map((x, i) => tx(x, 70, 720 + y + i * 171, 940, 178, { wt: 800, c: C.head, lh: .96, ls: '-.017em' })).join('') + tx(d.count + '.', 72, 1110 + y, 936, 54, { wt: 700, lh: 1.25 }) + tx('Here’s who won the night.', 72, 1177 + y, 936, 54) + tx(CLUB_HANDLE, 72, (r === '45' ? 1206 : 1700), 600, 38, { wt: 400 }) + tx(place(d.meta), 72, (r === '45' ? 1258 : 1752), 600, 32) + `<span class="wm" style="${at(711, r === '45' ? 1204 : 1702, 297, 90)}background:#fff;-webkit-mask-image:url(${asset('brand/wordmark.png')});mask-image:url(${asset('brand/wordmark.png')})"></span>`; },
+  open: (d, r) => { const y = r === '45' ? -330 : 0; return d.title.split('\n').map((x, i) => tx(x, 70, 720 + y + i * 171, 940, 178, { wt: 800, c: C.head, lh: .96, ls: '-.017em' })).join('') + tx(d.count + '.', 72, 1110 + y, 936, 54, { wt: 700, lh: 1.25 }) + tx('Here’s who won the night.', 72, 1177 + y, 936, 54) + tx(CLUB_HANDLE, 72, (r === '45' ? 1206 : 1700), 600, 38, { wt: 400 }) + tx(place(d.meta), 72, (r === '45' ? 1258 : 1752), 600, 32) + `<span class="wm" style="${at(711, r === '45' ? 1204 : 1702, 297, 90)}background:${C.wm};-webkit-mask-image:url(${asset('brand/wordmark.png')});mask-image:url(${asset('brand/wordmark.png')})"></span>`; },
   cover: (d, r) => { const p = r === '45', y = p ? 390 : 540, h = p ? 122 : 124; return listTop(d.meta, r, [d.meta.session, place(d.meta)]) + listHead('Tonight’s winners', d.count, r) + cols(d.winners.slice(0, 10), y, (w, i, x, y0, j) => tx(w.name, x, y0 + j * h, 444, 46, { wt: 700, lh: 1.2, ls: '-.013em' }) + tx(w.award, x, y0 + j * h + 55, 444, 34, { c: C.head, lh: 1.25, ls: '0' })) + (p ? crowd(d.faces, 1040, 1) : crowd(d.faces, 1196, 2) + tx(CLUB_HANDLE, 72, 1734, 900, 38)); },
   podium: (d, r) => { const p = r === '45', G = p ? [[355, 320, 370, 1], [120, 800, 240, 1], [720, 800, 240, 1]] : [[300, 492, 480], [110, 1180, 320], [650, 1180, 320]];
     return listTop(d.meta, r, []) + listHead('The podium', d.meta.session, r, 40) + d.top.map((x, i) => { const [l, t, s] = G[i], cx = l + s / 2, w = i ? 500 : 900, fs = i ? 48 : 68; return face(x, l, t, s, s, '50%', { f: i ? i : 0 }) + `<div class="ft1" style="${at(cx - w / 2, t + s + (p ? 10 : 18), w)}text-align:center;font-size:${u(fs)};font-weight:600;line-height:1.15;letter-spacing:-.01em"><b style="font-weight:800;color:${C.head}">${i + 1}</b> ${esc(x.name)}</div>` + tx(`${x.w}–${x.l}`, cx - w / 2, t + s + (p ? 10 : 18) + fs * 1.15, w, 40, { c: C.mute, al: 'center' }); }).join('')
@@ -120,7 +123,7 @@ const sg = n => (n > 0 ? '+' : n < 0 ? '−' : '') + Math.abs(n), pl = (n, w) =>
 const WORD = { two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9 };
 // a: the award from sessionAwards, r: the winner's row in the standings
 export function awardData(a, r) {
-  const v = l => ((a.stats || []).find(x => x[1] === l) || [])[0], base = AWARD[a.k] || { t: a.title, bg: 'd', l: a.ids && a.ids.length > 1 ? 'pairL' : 'head' }, o = { title: base.t, bg: base.bg, layout: base.l, line: a.why };
+  const v = l => ((a.stats || []).find(x => x[1] === l) || [])[0], base = AWARD[a.k] || { t: a.title, bg: 'd', l: a.ids && a.ids.length > 1 ? 'pairL' : 'head' }, o = { title: base.t, bg: base.bg, lightBg: LIGHT_BG[a.k] || 'light1', layout: base.l, line: a.why };
   const rec = r ? `${r.w}–${r.l}` : v('Record');
   if (a.k === 'mvp' && r) o.line = `Won ${r.w} of ${pl(r.g, 'game')}` + (r.s >= 3 ? `, ${r.s} in a row` : r.d > 0 ? `, ${sg(r.d)} points` : '');
   if (a.k === 'flawless' && r) o.line = `Won all ${pl(r.g, 'game')} played`;
@@ -139,9 +142,9 @@ export function awardData(a, r) {
 export function playerCard(d, r = '916') {
   C = palette(d.theme || 'club', !!d.light);
   if (d.layout === 'pass' && d.addEvent) d = { ...d, rows: [...d.rows, ['Event', d.meta.session], ['Where', place(d.meta)]] };
-  return shell(d.bg, (r === '45' ? L45 : L)[d.layout](d), r, d.light ? 'lt' : '');
+  return shell(d.light ? d.lightBg || d.bg : d.bg, (r === '45' ? L45 : L)[d.layout](d), r, d.light ? 'lt' : '');
 }
-export function nightCard(k, d, r = '916') { C = palette(d.theme || 'club', false); return shell({ open: 'a', cover: 'list', podium: 'night', board: 'list' }[k], T[k](d, r), r, ''); }
+export function nightCard(k, d, r = '916') { C = palette(d.theme || 'club', !!d.light); return shell((d.light ? { open: 'light1.x', cover: 'light2', podium: 'light1', board: 'light2' } : { open: 'a', cover: 'list', podium: 'night', board: 'list' })[k], T[k](d, r), r, d.light ? 'lt' : ''); }
 
 // Put the background in, recoloured when a theme other than Club is chosen
 export const withBg = async (html, theme) => { const m = /@bg:(\w+)@/.exec(html); return m ? html.replace(m[0], await themedBg(asset(`cards/${m[1]}.jpg`), theme, /^light/.test(m[1]))) : html; };
