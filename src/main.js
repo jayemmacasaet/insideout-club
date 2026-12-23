@@ -4,7 +4,6 @@ import { createChat } from './chat.js';
 import { prepPhoto } from './cards.js';
 import { fitCards, cardFonts, cardFontCSS } from './setcards.js';
 import { setCard, cardMode } from './carddata.js';
-import { sampleNight } from './sampleawards.js'; // TEMPORARY: sample cards for admins
 import './cards.css';
 import './setcards.css';
 import { play, sfxOn, setSfx, playSticker } from './sfx.js';
@@ -666,8 +665,7 @@ function awardsList() {
       <span class="play" aria-hidden="true">${ic(I.arrow).replace('<svg', '<svg width="22" height="22"')}</span></button></div>`;
   };
   return `<h1 class="title">Club <span class="ser">Awards</span></h1><p class="sub">${L.length ? 'Tap a session to see its winners and save the award cards.' : 'Awards show up here after the first scored games of an open play.'}</p>
-  ${L.length ? `<div class="awsl">${L.map(card).join('')}</div>` : '<div class="empty glass">No awards yet. Play a few games and they’ll appear here.</div>'}
-  ${D.admin ? `<button class="awc glass tap" data-a="smpAwards" style="margin-top:14px;width:100%"><span class="medal">${ic(I.trophy)}</span><span class="tx"><small>Test · only admins see this</small><b>Sample award cards</b><span>Your real members, made-up results. Nothing is saved. Tap again for new winners.</span></span></button>` : ''}`;
+  ${L.length ? `<div class="awsl">${L.map(card).join('')}</div>` : '<div class="empty glass">No awards yet. Play a few games and they’ll appear here.</div>'}`;
 }
 function awards() {
   if (!U.awSess || !awSessions().some(x => x.id === U.awSess)) return awardsList();
@@ -727,22 +725,12 @@ function me() {
 let CUR = [], SR = '916';
 // Card colour: your own cards and awards start in your Profile colour, the club's night cards start in club green
 let SAC = null, SV = null; const cmode = it => SV || cardMode(it); const cacc = it => SAC || (it && ['open', 'cover', 'podium', 'board'].includes(it.k) ? 'club' : accentPref());
-// TEMPORARY: a made-up night with the real members, only for admins and only on this screen (nothing is saved)
-function sampleDeck() {
-  const mem = D.players.filter(p => p.user_id && !p.demo); if (mem.length < 4) return [];
-  const S = sampleNight(mem, D.session), x = { session: S.session, smp: S.games, res: S.res }, nm = ids => ids.map(id => P(id).name).join(' & '), me = D.me.id;
-  const row = S.res.rows.find(r => r.id === me), mk = (k, label, o = {}) => ({ k, label, who: o.ids ? nm(o.ids) : S.session.title, why: '', ids: [], ...x, ...o });
-  let best = null; S.games.forEach(g => { const T = g.team_a.includes(me) ? 1 : g.team_b.includes(me) ? -1 : 0, m = (g.score_a - g.score_b) * T; if (m > 0 && (!best || m > best.m)) best = { m, s: `${Math.max(g.score_a, g.score_b)}–${Math.min(g.score_a, g.score_b)}` }; });
-  const ms = (label, m) => mk('ms', label, { ids: [me], m });
-  return [mk('open', 'Opening slide'), mk('cover', 'Tonight’s winners'), ...S.awards.map(({ a, rows }) => mk('award', a.title, { ids: a.ids, a, res: { ...S.res, rows } })), mk('podium', 'The podium'), mk('board', 'Standings'),
-    ...(row ? [mk('night', 'Your night', { ids: [me], a: { r: row, best } })] : []), ms('First serve', { k: 'welcome', n: 5, w: 3 }), ms('First win', { k: 'wins', n: 1 }), ms('Milestone', { k: 'games', n: 50 }), ms('Level up', { k: 'level', lv0: 'Intermediate', r0: 3.96, lv: 'Advanced', r: 4.02 }), mk('member', 'Member card', { ids: [me] })];
-}
 // Card date: 02 JAN 27, always Philippine time
 const cardDay = d => { const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { day: '2-digit', month: 'short', year: '2-digit', timeZone: TZ }).formatToParts(new Date(d || Date.now())).map(x => [x.type, x.value])); return `${p.day} ${p.month} ${p.year}`.toUpperCase(); };
 async function cardHTML(it, opt) {
   const s = it.session || aSess(), sid = s && s.id, res = it.res || (sid && sessAwards(sid, s.state)) || { rows: [], awards: [] };
-  const day = x => cardDay(x), all = it.smp ? [{ id: sid }] : season(), mine = (g, id) => g.team_a.includes(id) || g.team_b.includes(id);
-  const inOrder = (it.smp || D.games).slice().sort((a, b) => a.created_at < b.created_at ? -1 : 1), sg = inOrder.filter(g => g.session_id === sid);
+  const day = x => cardDay(x), all = season(), mine = (g, id) => g.team_a.includes(id) || g.team_b.includes(id);
+  const inOrder = D.games.slice().sort((a, b) => a.created_at < b.created_at ? -1 : 1), sg = inOrder.filter(g => g.session_id === sid);
   return setCard({ ...it, res }, {
     P, photo: prepPhoto, member: memberData, gameCount: sg.length, isFirstSession: !!all.length && all[0].id === sid,
     meta: { session: s ? (s.title || 'Open play') : 'Open play', venue: (s && s.venue) || D.club.venue || '', day: day(s && s.starts_at) },
@@ -2425,7 +2413,6 @@ const act = {
   signOut: async () => { try { localStorage.removeItem(CKEY()); } catch (e) {} await sb.auth.signOut(); location.reload(); },
   // stories
   story: v => showStory(+v, deck()),
-  smpAwards: () => { const L = sampleDeck(); L.length ? showStory(0, L) : toast('Needs at least 4 members', true); },
   myCard: () => showStory(0, [{ k: 'member', label: 'Member card', who: D.me.name, ids: [D.me.id], session: null }]),
   spiritOpen: v => { const x = [...(D.open || []), ...(D.closed || [])].find(y => y.id === v), sp = x && x.state && x.state.spirit; openSheet({ k: 'spirit', sid: v, pick: sp ? sp.id : null, why: sp ? sp.why : '', had: !!sp }); },
   msOpen: v => showStory(+v, myCards()),
