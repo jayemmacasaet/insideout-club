@@ -30,9 +30,12 @@ const face = (p, l, t, w, h, rad = 40, o = {}) => {
 const first = n => String(n || '').trim().split(/\s+/)[0];
 const names = P => P.map(p => p.name).join(' & ');
 const short = P => P.map(p => first(p.name)).join(' & ');
-const place = m => [m.venue, m.day].filter(Boolean).join(', ');
-const event = (m, l, t, al = 'left', w = 940) => tx(m.session, l, t, w, 40, { wt: 700, al }) + tx(place(m), l, t + 51, w, 40, { al }) + tx(CLUB_HANDLE, l, t + 116, w, 34, { c: C.mute, al });
-const eventRow = (m, t) => tx(m.session, 72, t, 540, 38, { wt: 700 }) + tx(place(m), 72, t + 49, 560, 38) + tx(CLUB_HANDLE, 640, t + 50, 368, 34, { c: C.mute, al: 'right' });
+// Event name, venue and date, each on its own line
+const info = (m, l, t, w, fs, gap, al = 'left') => [m.session, m.venue, m.day].filter(Boolean).map((x, i) => tx(x, l, t + i * gap, w, fs, { wt: i ? 400 : 700, al })).join('');
+const event = (m, l, t, al = 'left', w = 940) => info(m, l, t - 14, w, 40, 50, al) + tx(CLUB_HANDLE, l, t + 146, w, 34, { c: C.mute, al });
+const eventRow = (m, t) => info(m, 72, t - 16, 580, 38, 48) + tx(CLUB_HANDLE, 640, t + 82, 368, 34, { c: C.mute, al: 'right' });
+const eventRow45 = (m, t) => info(m, 72, t, 580, 34, 44) + tx(CLUB_HANDLE, 640, t + 89, 368, 32, { c: C.mute, al: 'right' });
+const eventMid = (m, t) => info(m, 40, t, 1000, 38, 47, 'center') + tx(CLUB_HANDLE, 40, t + 153, 1000, 34, { c: C.mute, al: 'center' });
 const who = (d, l, t, w, fs, al) => tx(names(d.people), l, t, w, fs, { wt: 600, al, alt: short(d.people) });
 const line = (s, l, t, w = 940, fs = 46, al) => tx(s, l, t, w, fs, { c: C.mute, al });
 const stat = ([a, b], t, fs = 124) => tx(String(a).replace('–', '-'), 716, t, 310, fs, { wt: 800, lh: 1, ls: '-.02em' }) + tx(b, 716, t + fs + 6, 310, 38, { c: C.mute, lh: 1.2, ls: '0' });
@@ -55,42 +58,42 @@ const L = {
   full: d => topPhoto(d.people, 1300, d.light ? (d.title.includes('\n') ? 84 : 94) : 98) + logo(70, 140, '#ffffff') + (d.title.includes('\n') ? head(d.title, 70, 1060, 940, 146) : head(d.title, 66, 1190, 940, 204)) + who(d, 72, d.title.includes('\n') ? 1376 : 1406, 940, 68) + line(d.line, 72, d.title.includes('\n') ? 1470 : 1496) + event(d.meta, 72, 1610),
   head: d => logo(70, 140) + head(d.title, 66, 300, 940, d.title.length > 9 ? 176 : 204) + (d.people.length > 1 ? face(d.people[0], 70, 560, 464, 850, `${u(40)} 0 0 ${u(40)}`) + face(d.people[1], 546, 560, 464, 850, `0 ${u(40)} ${u(40)} 0`, { f: 2 }) : (d.title.length > 9 ? face(d.people[0], 70, 530, 940, 880) : face(d.people[0], 70, 560, 940, 850))) + who(d, 72, 1444, 936, 60) + line(d.line, 72, 1522, 936, 44) + eventRow(d.meta, 1640),
   edgeR: d => logo(70, 140) + face(d.people[0], 250, 290, 980, 980, '50%', { pos: '30% 0%', pad: `0 ${u(130)} 0 0` }) + `<div style="${at(-260, 960, 1000, 700)}background:radial-gradient(closest-side,rgba(${C.soft},.82),rgba(${C.soft},.6) 55%,rgba(${C.soft},0))"></div>` + head(d.title, 66, 1070, 560, 220) + who(d, 560, 1330, 460, 50) + tx(d.line, 560, 1394, 460, 50) + event(d.meta, 72, 1610),
-  edgeL: d => logo(680, 140) + face(d.people[0], -120, 270, 880, 880, '50%', { pos: '62% 0%', pad: `0 0 0 ${u(120)}` }) + head(d.title, 310, 1090, 700, 190, 'right') + who(d, 210, 1488, 800, 56, 'right') + line(d.line, 210, 1562, 800, 42, 'right') + tx(d.meta.session, 460, 1664, 550, 38, { wt: 700, al: 'right' }) + tx(place(d.meta), 460, 1713, 550, 38, { al: 'right' }) + tx(CLUB_HANDLE, 72, 1714, 370, 34, { c: C.mute }),
+  edgeL: d => logo(680, 140) + face(d.people[0], -120, 270, 880, 880, '50%', { pos: '62% 0%', pad: `0 0 0 ${u(120)}` }) + head(d.title, 310, 1090, 700, 190, 'right') + who(d, 210, 1488, 800, 56, 'right') + line(d.line, 210, 1562, 800, 42, 'right') + info(d.meta, 460, 1644, 550, 38, 48, 'right') + tx(CLUB_HANDLE, 72, 1743, 370, 34, { c: C.mute }),
   stats: d => logo(70, 140) + face(d.people[0], 70, 320, 590, d.games ? 860 : 930, 40, { pos: '42% 0%' }) + d.stats.slice(0, 3).map((s, i) => stat(s, (d.games ? 330 : 340) + i * (d.games ? 300 : 330), d.big)).join('') + (d.games
     ? head(d.title, 66, 1226, 940, 176) + who(d, 72, 1416, 936, 60) + gamesRow(d, 1522) + eventRow(d.meta, 1640)
     : head(d.title, 68, 1304, 940, 164) + who(d, 72, 1486, 936, 60) + event(d.meta, 72, 1610)),
-  pass: (d, ph = d.member ? 600 : 560, k = 0) => (k ? '' : logo(375, 150)) + `<div class="pss" style="${at(70, k ? 172 : 320, 940)}padding:${u(k ? 40 : 48)} ${u(52)} ${u(k ? 16 : 30)};border-radius:${u(52)};background:${C.panel};border:${u(2)} solid ${C.edge}"><div style="position:relative;height:${u(ph)}">${face(d.people[0], 0, 0, 836, ph, 30, { pos: '50% 12%' })}</div>
+  pass: (d, ph = d.member ? 600 : 490, k = 0) => (k ? '' : logo(375, 150)) + `<div class="pss" style="${at(70, k ? 172 : 320, 940)}padding:${u(k ? 40 : 48)} ${u(52)} ${u(k ? 16 : 30)};border-radius:${u(52)};background:${C.panel};border:${u(2)} solid ${C.edge}"><div style="position:relative;height:${u(ph)}">${face(d.people[0], 0, 0, 836, ph, 30, { pos: '50% 12%' })}</div>
     <div class="ft1" style="margin-top:${u(k ? 28 : 38)};font-size:${u(d.member || d.title.length > 10 ? (k ? 104 : 118) : k ? 128 : 150)};font-weight:800;line-height:1;letter-spacing:${d.member ? '-.02em' : '-.022em'};color:${C.head}">${esc(d.title)}</div>${d.sub === false ? `<div style="height:${u(18)}"></div>` : `<div class="ft1" style="margin:${u(10)} 0 ${u(18)};font-size:${u(k ? 50 : 58)};font-weight:600;line-height:1.2">${esc(names(d.people))}</div>`}
     ${d.rows.map((x, i) => row(x[0], x[1], i === d.rows.length - 1, k ? 13 : 21)).join('')}</div>` + tx(CLUB_HANDLE, 70, k ? 1262 : 1700, 940, k ? 34 : 38, { al: 'center' }),
   pairL: d => logo(70, 140) + face(d.people[0], 70, 320, 455, 780, 40) + face(d.people[1], 555, 430, 455, 780, 40, { f: 2 }) + tx(d.people[0].name, 72, 1112, 450, 42, { wt: 600, alt: first(d.people[0].name) }) + tx(d.people[1].name, 557, 364, 450, 42, { wt: 600, alt: first(d.people[1].name) }) + head(d.title, 66, 1262, 940, 184) + tx(d.line, 72, 1470, 936, 46) + event(d.meta, 72, 1610),
   pairR: d => logo(680, 140) + face(d.people[0], 70, 430, 455, 780, 40) + face(d.people[1], 555, 320, 455, 780, 40, { f: 2 }) + tx(d.people[0].name, 72, 364, 450, 42, { wt: 600, alt: first(d.people[0].name) }) + tx(d.people[1].name, 557, 1112, 450, 42, { wt: 600, alt: first(d.people[1].name) }) + head(d.title, 66, 1278, 940, 156) + tx(d.line, 72, 1466, 936, 46) + event(d.meta, 72, 1610),
-  over: d => logo(375, 150) + face(d.people[0], 90, 320, 540, 620, 40, { al: 'align-items:flex-start;justify-content:flex-start;', pad: `${u(60)} 0 0 ${u(54)}` }) + face(d.people[1], 438, 628, 552, 632, 40, { f: 2, x: `border:${u(6)} solid ${C.lift};` }) + head(d.title, 40, 1306, 1000, 138, 'center') + who(d, 72, 1460, 936, 58, 'center') + line(d.line, 40, 1538, 1000, 42, 'center') + tx(d.meta.session, 40, 1636, 1000, 38, { wt: 700, al: 'center' }) + tx(place(d.meta), 40, 1685, 1000, 38, { al: 'center' }) + tx(CLUB_HANDLE, 40, 1746, 1000, 34, { c: C.mute, al: 'center' }),
+  over: d => logo(375, 150) + face(d.people[0], 90, 320, 540, 620, 40, { al: 'align-items:flex-start;justify-content:flex-start;', pad: `${u(60)} 0 0 ${u(54)}` }) + face(d.people[1], 438, 628, 552, 632, 40, { f: 2, x: `border:${u(6)} solid ${C.lift};` }) + head(d.title, 40, 1306, 1000, 138, 'center') + who(d, 72, 1460, 936, 58, 'center') + line(d.line, 40, 1538, 1000, 42, 'center') + eventMid(d.meta, 1622),
   number: d => logo(70, 140) + face(d.people[0], 300, 250, 880, 880, '50%', { pos: '30% 0%', pad: `0 ${u(100)} 0 0` }) + bigNumber(d, 1100, 330) + who(d, 72, 1452, 936, 60) + line(d.line, 72, 1530, 936, 44) + eventRow(d.meta, 1640),
   level: d => logo(375, 150) + face(d.people[0], 190, 320, 700, 700, 40) + head(d.title, 40, 1070, 1000, 184, 'center') + who(d, 40, 1264, 1000, 60, 'center')
     + levelBar(d, 1424)
-    + tx(d.meta.session, 40, 1624, 1000, 38, { wt: 700, al: 'center' }) + tx(place(d.meta), 40, 1673, 1000, 38, { al: 'center' }) + tx(CLUB_HANDLE, 40, 1734, 1000, 34, { c: C.mute, al: 'center' })
+    + eventMid(d.meta, 1612)
 };
 // 4:5 post: the same layouts, refitted to the shorter card
-const S = { // shorthand for the repeated bottom block, centred
-  mid: (m, t) => tx(m.session, 40, t, 1000, 36, { wt: 700, al: 'center' }) + tx(place(m), 40, t + 46, 1000, 36, { al: 'center' }) + tx(CLUB_HANDLE, 40, t + 100, 1000, 32, { c: C.mute, al: 'center' })
+const S = {
+  mid: (m, t) => info(m, 40, t, 1000, 34, 42, 'center') + tx(CLUB_HANDLE, 40, t + 134, 1000, 32, { c: C.mute, al: 'center' })
 };
 const pairPost = (d, right) => { const a = right ? 270 : 190, b = right ? 190 : 270, nameAt = t => t === 190 ? 762 : 206;
   return logo(right ? 680 : 70, 56) + face(d.people[0], 70, a, 455, 560, 40) + face(d.people[1], 555, b, 455, 560, 40, { f: 2 })
     + [[d.people[0], 72, a], [d.people[1], 557, b]].map(([p, l, t]) => tx(p.name, l, nameAt(t), 450, 40, { wt: 600, alt: first(p.name) })).join('')
-    + head(d.title, 66, 868, 940, d.title.length > 9 ? 150 : 166) + tx(d.line, 72, 1050, 936, 44) + eventRow(d.meta, 1180); };
+    + head(d.title, 66, 868, 940, d.title.length > 9 ? 150 : 166) + tx(d.line, 72, 1050, 936, 44) + eventRow45(d.meta, 1164); };
 const L45 = {
-  full: d => { const two = d.title.includes('\n'); return topPhoto(d.people, 1000, d.light ? (two ? 84 : 94) : 98) + logo(70, 56, '#ffffff') + (two ? head(d.title, 68, 736, 940, 142) : head(d.title, 66, 850, 940, 178)) + who(d, 72, 1032, 936, 60) + line(d.line, 72, 1110, 936, 44) + eventRow(d.meta, 1206); },
-  head: d => logo(70, 56) + head(d.title, 66, 176, 940, d.title.length > 9 ? 160 : 176) + (d.people.length > 1 ? face(d.people[0], 70, 374, 464, 610, `${u(40)} 0 0 ${u(40)}`) + face(d.people[1], 546, 374, 464, 610, `0 ${u(40)} ${u(40)} 0`, { f: 2 }) : face(d.people[0], 70, 374, 940, 610)) + who(d, 72, 1008, 936, 56) + line(d.line, 72, 1080, 936, 42) + eventRow(d.meta, 1194),
-  edgeR: d => logo(70, 56) + face(d.people[0], 370, 110, 830, 830, '50%', { pos: '30% 0%', pad: `0 ${u(120)} 0 0` }) + `<div style="${at(-260, 600, 900, 620)}background:radial-gradient(closest-side,rgba(${C.soft},.82),rgba(${C.soft},.6) 55%,rgba(${C.soft},0))"></div>` + head(d.title, 66, 706, 560, 200) + who(d, 540, 972, 470, 48) + tx(d.line, 540, 1034, 470, 48) + eventRow(d.meta, 1194),
-  edgeL: d => logo(680, 56) + face(d.people[0], -110, 100, 740, 740, '50%', { pos: '62% 0%', pad: `0 0 0 ${u(110)}` }) + head(d.title, 310, 730, 700, 168, 'right') + who(d, 210, 1070, 800, 52, 'right') + line(d.line, 210, 1138, 800, 40, 'right') + tx(d.meta.session, 460, 1210, 550, 36, { wt: 700, al: 'right' }) + tx(place(d.meta), 460, 1256, 550, 36, { al: 'right' }) + tx(CLUB_HANDLE, 72, 1258, 370, 32, { c: C.mute }),
+  full: d => { const two = d.title.includes('\n'); return topPhoto(d.people, 1000, d.light ? (two ? 84 : 94) : 98) + logo(70, 56, '#ffffff') + (two ? head(d.title, 68, 714, 940, 142) : head(d.title, 66, 828, 940, 178)) + who(d, 72, 1010, 936, 60) + line(d.line, 72, 1086, 936, 44) + eventRow45(d.meta, 1186); },
+  head: d => logo(70, 56) + head(d.title, 66, 176, 940, d.title.length > 9 ? 160 : 176) + (d.people.length > 1 ? face(d.people[0], 70, 374, 464, 610, `${u(40)} 0 0 ${u(40)}`) + face(d.people[1], 546, 374, 464, 610, `0 ${u(40)} ${u(40)} 0`, { f: 2 }) : face(d.people[0], 70, 374, 940, 610)) + who(d, 72, 1008, 936, 56) + line(d.line, 72, 1080, 936, 42) + eventRow45(d.meta, 1166),
+  edgeR: d => logo(70, 56) + face(d.people[0], 370, 110, 830, 830, '50%', { pos: '30% 0%', pad: `0 ${u(120)} 0 0` }) + `<div style="${at(-260, 600, 900, 620)}background:radial-gradient(closest-side,rgba(${C.soft},.82),rgba(${C.soft},.6) 55%,rgba(${C.soft},0))"></div>` + head(d.title, 66, 706, 560, 200) + who(d, 540, 972, 470, 48) + tx(d.line, 540, 1034, 470, 48) + eventRow45(d.meta, 1166),
+  edgeL: d => logo(680, 56) + face(d.people[0], -110, 100, 740, 740, '50%', { pos: '62% 0%', pad: `0 0 0 ${u(110)}` }) + head(d.title, 310, 708, 700, 168, 'right') + who(d, 210, 1046, 800, 52, 'right') + line(d.line, 210, 1112, 800, 40, 'right') + info(d.meta, 460, 1196, 550, 34, 43, 'right') + tx(CLUB_HANDLE, 72, 1283, 370, 32, { c: C.mute }),
   stats: d => logo(70, 56) + face(d.people[0], 70, 196, 590, d.games ? 610 : 640, 40, { pos: '42% 0%' }) + d.stats.slice(0, 3).map((x, i) => stat(x, 204 + i * (d.games ? 208 : 218), d.big ? 102 : 110)).join('') + (d.games
-    ? head(d.title, 66, 826, 940, 156) + who(d, 72, 992, 936, 54) + gamesRow(d, 1082) + eventRow(d.meta, 1194)
-    : head(d.title, 68, 872, 940, 156) + who(d, 72, 1044, 936, 56) + eventRow(d.meta, 1194)),
-  pass: d => logo(375, 48) + L.pass(d, d.member ? 508 : 420, 1),
+    ? head(d.title, 66, 826, 940, 156) + who(d, 72, 992, 936, 54) + gamesRow(d, 1082) + eventRow45(d.meta, 1166)
+    : head(d.title, 68, 872, 940, 156) + who(d, 72, 1044, 936, 56) + eventRow45(d.meta, 1166)),
+  pass: d => logo(375, 48) + L.pass(d, d.member ? 508 : 350, 1),
   pairL: d => pairPost(d, false), pairR: d => pairPost(d, true),
-  over: d => logo(375, 48) + face(d.people[0], 130, 176, 440, 480, 40, { al: 'align-items:flex-start;justify-content:flex-start;', pad: `${u(46)} 0 0 ${u(42)}` }) + face(d.people[1], 470, 356, 480, 480, 40, { f: 2, x: `border:${u(6)} solid ${C.lift};` }) + head(d.title, 40, 866, 1000, 134, 'center') + who(d, 72, 1014, 936, 54, 'center') + line(d.line, 40, 1084, 1000, 40, 'center') + S.mid(d.meta, 1166),
-  number: d => logo(70, 56) + face(d.people[0], 420, 100, 760, 760, '50%', { pos: '30% 0%', pad: `0 ${u(90)} 0 0` }) + bigNumber(d, 772, 280) + who(d, 72, 1052, 936, 56) + line(d.line, 72, 1122, 936, 42) + eventRow(d.meta, 1206),
-  level: d => logo(375, 48) + face(d.people[0], 270, 172, 540, 540, 40) + head(d.title, 40, 734, 1000, 160, 'center') + who(d, 40, 902, 1000, 54, 'center') + levelBar(d, 1010) + S.mid(d.meta, 1172)
+  over: d => logo(375, 48) + face(d.people[0], 130, 176, 440, 480, 40, { al: 'align-items:flex-start;justify-content:flex-start;', pad: `${u(46)} 0 0 ${u(42)}` }) + face(d.people[1], 470, 356, 480, 480, 40, { f: 2, x: `border:${u(6)} solid ${C.lift};` }) + head(d.title, 40, 850, 1000, 134, 'center') + who(d, 72, 994, 936, 54, 'center') + line(d.line, 40, 1060, 1000, 40, 'center') + S.mid(d.meta, 1144),
+  number: d => logo(70, 56) + face(d.people[0], 420, 100, 760, 760, '50%', { pos: '30% 0%', pad: `0 ${u(90)} 0 0` }) + bigNumber(d, 754, 280) + who(d, 72, 1030, 936, 56) + line(d.line, 72, 1099, 936, 42) + eventRow45(d.meta, 1186),
+  level: d => logo(375, 48) + face(d.people[0], 270, 172, 540, 540, 40) + head(d.title, 40, 734, 1000, 160, 'center') + who(d, 40, 902, 1000, 54, 'center') + levelBar(d, 990) + S.mid(d.meta, 1146)
 };
 
 // Rows of faces, best placed in the middle
@@ -99,18 +102,18 @@ const crowd = (P, y, rows) => { P = P.slice(0, rows > 2 ? 16 : rows > 1 ? 11 : 5
   for (let r = 0; r < n; r++) { const left = P.length - i, k = r === n - 1 ? left : Math.min(5 + (r % 2), Math.ceil(left / (n - r))); const g = middleOut(P.slice(i, i + k)); i += k;
     const x0 = (1080 - (k * 258 - 26)) / 2 + (n > 1 && k > 4 ? 31 : 0); g.forEach((p, j) => out.push(face(p, x0 + j * 258, y + r * 258, 232, 232, '50%'))); }
   return out.join(''); };
-const listTop = (m, r, lines) => { const y = r === '45' ? 56 : 150, H = Math.max(90, lines.length * 41.6), o = (H - lines.length * 41.6) / 2; return `<span class="wm" style="${at(72, y + (H - 90) / 2, 297, 90)}background:${C.wm};-webkit-mask-image:url(${asset('brand/wordmark.png')});mask-image:url(${asset('brand/wordmark.png')})"></span>` + lines.map((x, i) => tx(x, 400, y + o + i * 41.6, 608, 32, { al: 'right', wt: i ? 400 : 700, lh: 1.3, ls: '0' })).join(''); };
+const listTop = (m, r, lines) => { const y = r === '45' ? 52 : 150, fs = r === '45' ? 29 : 32, lh = fs * 1.3, H = Math.max(90, lines.length * lh), o = (H - lines.length * lh) / 2; return `<span class="wm" style="${at(72, y + (H - 90) / 2, 297, 90)}background:${C.wm};-webkit-mask-image:url(${asset('brand/wordmark.png')});mask-image:url(${asset('brand/wordmark.png')})"></span>` + lines.map((x, i) => tx(x, 400, y + o + i * lh, 608, fs, { al: 'right', wt: i ? 400 : 700, lh: 1.3, ls: '0' })).join(''); };
 const listHead = (t, s, r, fs = 48) => { const y = r === '45' ? 176 : 306; return tx(t, 70, y, 940, 100, { wt: 800, lh: 1.1, ls: '-.015em' }) + tx(s, 72, y + 118, 936, fs, { c: C.mute, lh: 1.2, ls: '-.011em' }); };
 const cols = (A, y, cell) => { const k = Math.ceil(A.length / 2); return A.map((x, i) => cell(x, i, i < k ? 72 : 568, y, i < k ? i : i - k)).join(''); };
 
 const T = {
-  open: (d, r) => { const y = r === '45' ? -330 : 0; return d.title.split('\n').map((x, i) => tx(x, 70, 720 + y + i * 171, 940, 178, { wt: 800, c: C.head, lh: .96, ls: '-.017em' })).join('') + tx(d.count + '.', 72, 1110 + y, 936, 54, { wt: 700, lh: 1.25 }) + tx('Here’s who won the night.', 72, 1177 + y, 936, 54) + tx(CLUB_HANDLE, 72, (r === '45' ? 1206 : 1700), 600, 38, { wt: 400 }) + tx(place(d.meta), 72, (r === '45' ? 1258 : 1752), 600, 32) + `<span class="wm" style="${at(711, r === '45' ? 1204 : 1702, 297, 90)}background:${C.wm};-webkit-mask-image:url(${asset('brand/wordmark.png')});mask-image:url(${asset('brand/wordmark.png')})"></span>`; },
-  cover: (d, r) => { const p = r === '45', y = p ? 390 : 540, many = d.winners.length > 10, h = many ? 107 : p ? 122 : 124; return listTop(d.meta, r, [d.meta.session, place(d.meta)]) + listHead('Tonight’s winners', d.count, r) + cols(d.winners.slice(0, 12), y, (w, i, x, y0, j) => tx(w.name, x, y0 + j * h, 444, 46, { wt: 700, lh: 1.2, ls: '-.013em' }) + tx(w.award, x, y0 + j * h + 55, 444, 34, { c: C.head, lh: 1.25, ls: '0' })) + (p ? crowd(d.faces, 1040, 1) : crowd(d.faces, 1196, 2) + tx(CLUB_HANDLE, 72, 1734, 900, 38)); },
-  podium: (d, r) => { const p = r === '45', G = p ? [[355, 320, 370, 1], [120, 800, 240, 1], [720, 800, 240, 1]] : [[300, 492, 480], [110, 1180, 320], [650, 1180, 320]];
+  open: (d, r) => { const y = r === '45' ? -330 : 0; return d.title.split('\n').map((x, i) => tx(x, 70, 720 + y + i * 171, 940, 178, { wt: 800, c: C.head, lh: .96, ls: '-.017em' })).join('') + tx(d.count + '.', 72, 1110 + y, 936, 54, { wt: 700, lh: 1.25 }) + tx('Here’s who won the night.', 72, 1177 + y, 936, 54) + tx(CLUB_HANDLE, 72, (r === '45' ? 1180 : 1674), 600, 38, { wt: 400 }) + tx(d.meta.venue, 72, (r === '45' ? 1234 : 1728), 600, 32) + tx(d.meta.day, 72, (r === '45' ? 1274 : 1768), 600, 32) + `<span class="wm" style="${at(711, r === '45' ? 1204 : 1702, 297, 90)}background:${C.wm};-webkit-mask-image:url(${asset('brand/wordmark.png')});mask-image:url(${asset('brand/wordmark.png')})"></span>`; },
+  cover: (d, r) => { const p = r === '45', y = p ? 390 : 540, many = d.winners.length > 10, h = many ? 107 : p ? 122 : 124; return listTop(d.meta, r, [d.meta.session, d.meta.venue, d.meta.day].filter(Boolean)) + listHead('Tonight’s winners', d.count, r) + cols(d.winners.slice(0, 12), y, (w, i, x, y0, j) => tx(w.name, x, y0 + j * h, 444, 46, { wt: 700, lh: 1.2, ls: '-.013em' }) + tx(w.award, x, y0 + j * h + 55, 444, 34, { c: C.head, lh: 1.25, ls: '0' })) + (p ? crowd(d.faces, 1040, 1) : crowd(d.faces, 1196, 2) + tx(CLUB_HANDLE, 72, 1734, 900, 38)); },
+  podium: (d, r) => { const p = r === '45', G = p ? [[372, 352, 336, 1], [120, 800, 240, 1], [720, 800, 240, 1]] : [[300, 492, 480], [110, 1180, 320], [650, 1180, 320]];
     return listTop(d.meta, r, []) + listHead('The podium', d.meta.session, r, 40) + d.top.map((x, i) => { const [l, t, s] = G[i], cx = l + s / 2, w = i ? 500 : 900, fs = i ? 48 : 68; return face(x, l, t, s, s, '50%', { f: i ? i : 0 }) + `<div class="ft1" style="${at(cx - w / 2, t + s + (p ? 10 : 18), w)}text-align:center;font-size:${u(fs)};font-weight:600;line-height:1.15;letter-spacing:-.01em"><b style="font-weight:800;color:${C.head}">${i + 1}</b> ${esc(x.name)}</div>` + tx(`${x.w}–${x.l}`, cx - w / 2, t + s + (p ? 10 : 18) + fs * 1.15, w, 40, { c: C.mute, al: 'center' }); }).join('')
-      + tx(CLUB_HANDLE, 72, p ? 1256 : 1734, 440, 38) + tx(place(d.meta), 460, p ? 1256 : 1734, 548, 38, { al: 'right' }); },
+      + tx(CLUB_HANDLE, 72, p ? 1260 : 1750, 440, 38) + tx(d.meta.venue, 460, p ? 1212 : 1702, 548, 38, { al: 'right' }) + tx(d.meta.day, 460, p ? 1260 : 1750, 548, 38, { al: 'right' }); },
   board: (d, r) => { const p = r === '45', n = 16, A = d.rows.slice(0, n), y = p ? 384 : 530; const more = d.rows.length - n;
-    return listTop(d.meta, r, [d.meta.session, place(d.meta), CLUB_HANDLE]) + listHead('Standings', d.count + (more > 0 ? `, top ${n}` : ''), r) + cols(A, y, (x, i, l, y0, j) => tx(i + 1, l, y0 + j * 78, 72, 44, { c: C.mute }) + tx(x.name, l + 78, y0 + j * 78, 366, 44, { wt: i < 3 ? 800 : 600, alt: first(x.name) })) + crowd(A, p ? 1046 : 1206, p ? 1 : 3); }
+    return listTop(d.meta, r, [d.meta.session, d.meta.venue, d.meta.day, CLUB_HANDLE].filter(Boolean)) + listHead('Standings', d.count + (more > 0 ? `, top ${n}` : ''), r) + cols(A, y, (x, i, l, y0, j) => tx(i + 1, l, y0 + j * 78, 72, 44, { c: C.mute }) + tx(x.name, l + 78, y0 + j * 78, 366, 44, { wt: i < 3 ? 800 : 600, alt: first(x.name) })) + crowd(A, p ? 1046 : 1206, p ? 1 : 3); }
 };
 
 // ---------- from app data to a card ----------
@@ -128,7 +131,7 @@ export function awardData(a, r) {
   if (a.k === 'mvp' && r) o.line = `Won ${r.w} of ${pl(r.g, 'game')}` + (r.s >= 3 ? `, ${r.s} in a row` : r.d > 0 ? `, ${sg(r.d)} points` : '');
   if (a.k === 'flawless' && r) o.line = `Won all ${pl(r.g, 'game')} played`;
   if (a.k === 'fire') o.line = `${v('In a row')} wins in a row`;
-  if (a.k === 'ice') { o.line = `${v('Close wins')} wins by two points or less`; o.stats = [[v('Close wins'), 'close wins'], [rec, 'record'], ...(r ? [[sg(r.d), 'points']] : [])]; }
+  if (a.k === 'ice') { o.line = `${v('Close wins')} wins by two points or less`; o.stats = [[v('Close wins'), 'close wins'], [rec, 'record'], ...(r && r.d > 0 ? [[sg(r.d), 'points']] : [])]; }
   if (a.k === 'rise') { o.big = 112; o.line = `${v('Rating')} rating in one night`; o.stats = [[v('Rating'), 'rating gained'], [v('New rating'), 'new rating'], [rec, 'record']]; }
   if (a.k === 'comeback') { const l = (/after (\w+) loss/i.exec(a.why) || [])[1]; o.line = a.why; o.rows = [['Result', `${v('Straight wins')} straight wins`], ...(l ? [['After', pl(WORD[l] || +l || l, 'loss').replace('losss', 'losses')]] : [])]; }
   if (a.k === 'duo') o.line = `Won ${v('Score')}, biggest win of the night`;
@@ -141,7 +144,7 @@ export function awardData(a, r) {
 // Player cards: { title, bg, layout, line, people, meta, light?, stats?, rows?, games?, n?, unit?, from?, to? }
 export function playerCard(d, r = '916') {
   C = palette(d.theme || 'club', !!d.light);
-  if (d.layout === 'pass' && d.addEvent) d = { ...d, rows: [...d.rows, ['Event', d.meta.session], ['Where', place(d.meta)]] };
+  if (d.layout === 'pass' && d.addEvent) d = { ...d, rows: [...d.rows, ['Event', d.meta.session], ['Where', d.meta.venue], ['When', d.meta.day]].filter(x => x[1]) };
   return shell(d.light ? d.lightBg || d.bg : d.bg, (r === '45' ? L45 : L)[d.layout](d), r, d.light ? 'lt' : '');
 }
 export function nightCard(k, d, r = '916') { C = palette(d.theme || 'club', !!d.light); return shell((d.light ? { open: 'light1.x', cover: 'light2', podium: 'light1', board: 'light2' } : { open: 'a', cover: 'list', podium: 'night', board: 'list' })[k], T[k](d, r), r, d.light ? 'lt' : ''); }
