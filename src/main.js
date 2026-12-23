@@ -1,9 +1,11 @@
 import { createClient } from '@supabase/supabase-js';
 import './style.css';
 import { createChat } from './chat.js';
-import { awardCard, memberCard, podiumCard, boardCard, coverCard, fitLines, prepPhoto, setAssetBase } from './cards.js';
+import { prepPhoto } from './cards.js';
+import { fitCards } from './setcards.js';
+import { setCard } from './carddata.js';
 import './cards.css';
-setAssetBase('/');
+import './setcards.css';
 import { play, sfxOn, setSfx, playSticker } from './sfx.js';
 import { STICKERS, STICKER_IDS } from './stickers.js';
 import { registerSW, syncPush, enablePush, disablePush, pushState, pushIsOn } from './push.js';
@@ -580,7 +582,6 @@ function myNight(sid, res, pid) {
   const dr = r.r - r.r0;
   return { r, dr, bp: bp && bp[1].w ? { id: bp[0], w: bp[1].w } : null, best };
 }
-const GM_WORD = { 1: 'First', 10: 'Ten', 25: 'Twenty-five', 50: 'Fifty', 100: 'One hundred', 200: 'Two hundred', 250: 'Two hundred fifty', 500: 'Five hundred' };
 // Everything the Awards tab can show for a session: cover, your cards, awards, podium, standings
 function deck(AS = aSess()) {
   if (!AS) return [];
@@ -589,14 +590,15 @@ function deck(AS = aSess()) {
   const res = sessAwards(AS.id, AS.state), out = [], yr = yearOf(sg[0].created_at);
   const S = season().find(x => x.id === AS.id), nos = S ? S.nos : [];
   const nm = ids => ids.map(id => P(id).name).join(' & ');
-  if (res.awards.length) out.push({ k: 'cover', label: 'Session cover', who: AS.title || 'Open play', why: 'First slide: every winner of the night', ids: [], res, session: AS });
+  if (res.awards.length) out.push({ k: 'open', label: 'The results are in', who: AS.title || 'Open play', why: 'Opening slide for the club’s story', ids: [], res, session: AS });
+  if (res.awards.length) out.push({ k: 'cover', label: 'Tonight’s winners', who: AS.title || 'Open play', why: 'Every winner of the night on one card', ids: [], res, session: AS });
   const me = D.me && D.me.id, mine = me && myNight(AS.id, res, me);
   if (mine) {
     const ms = milestones(D.players, D.games, AS.id, me, lvlOf);
     out.push({ k: 'night', label: 'Your night', who: D.me.name, why: 'Your personal recap · only you see this one', ids: [me], session: AS, a: { ...mine } });
     ms.forEach(m => {
-      const label = m.k === 'welcome' ? 'Welcome to the club' : m.k === 'level' ? 'Level up' : m.k === 'wins' ? (m.n === 1 ? 'First win' : `${m.n} wins`) : `${m.n} games`;
-      out.push({ k: 'ms', label, who: D.me.name, why: m.k === 'welcome' ? 'Your first night with Inside Out' : 'New milestone tonight', ids: [me], session: AS, m });
+      const f1 = m.k === 'welcome' && (season()[0] || {}).id === AS.id, label = f1 ? 'First serve' : m.k === 'welcome' ? 'Welcome to the club' : m.k === 'level' ? 'Level up' : m.k === 'wins' ? (m.n === 1 ? 'First win' : `${m.n} wins`) : `${m.n} games`;
+      out.push({ k: 'ms', label, who: D.me.name, why: f1 ? 'You played the first open play ever' : m.k === 'welcome' ? 'Your first night with Inside Out' : 'New milestone tonight', ids: [me], session: AS, m });
     });
   }
   res.awards.forEach((a, i) => out.push({ k: 'award', label: a.title, who: nm(a.ids), why: a.why, ids: a.ids, a, no: nos[i] ? `${cardNo(nos[i])} · Season ${yr}` : '', session: AS }));
@@ -610,7 +612,7 @@ function myCards() {
   const ss = [...(D.open || []), ...(D.closed || [])], out = [];
   season().forEach(S => {
     const x = ss.find(y => y.id === S.id) || { id: S.id, starts_at: S.at, state: {} };
-    milestones(D.players, D.games, S.id, me, lvlOf).forEach(m => out.push({ k: 'ms', label: m.k === 'welcome' ? 'Welcome' : m.k === 'level' ? 'Level up · ' + m.lv : m.k === 'wins' ? (m.n === 1 ? 'First win' : `${m.n} wins`) : `${m.n} games`, who: D.me.name, ids: [me], session: x, m }));
+    milestones(D.players, D.games, S.id, me, lvlOf).forEach(m => out.push({ k: 'ms', label: m.k === 'welcome' ? (S.id === season()[0].id ? 'First serve' : 'Welcome') : m.k === 'level' ? 'Level up · ' + m.lv : m.k === 'wins' ? (m.n === 1 ? 'First win' : `${m.n} wins`) : `${m.n} games`, who: D.me.name, ids: [me], session: x, m }));
     (S.res ? S.res.awards : []).forEach((a, i) => { if (a.ids.includes(me)) out.push({ k: 'award', label: a.title, who: a.ids.map(id => P(id).name).join(' & '), why: a.why, ids: a.ids, a, no: `${cardNo(S.nos[i])} · Season ${S.yr}`, session: x }); });
   });
   return out.reverse();
@@ -668,7 +670,7 @@ function awardsList() {
 function awards() {
   if (!U.awSess || !awSessions().some(x => x.id === U.awSess)) return awardsList();
   const A = deck();
-  const icon = it => it.k === 'cover' ? I.cal : it.k === 'board' ? (I.chart || I.list || I.trophy) : it.k === 'podium' ? (I.crown || I.trophy) : it.k === 'night' || it.k === 'ms' ? (I.person || I.trophy) : I.trophy;
+  const icon = it => it.k === 'cover' || it.k === 'open' ? I.cal : it.k === 'board' ? (I.chart || I.list || I.trophy) : it.k === 'podium' ? (I.crown || I.trophy) : it.k === 'night' || it.k === 'ms' ? (I.person || I.trophy) : I.trophy;
   const tierOf = it => it.k === 'award' ? it.a.tier : it.k === 'ms' ? 'gold' : it.k === 'night' ? 'me' : '';
   const S0 = aSess(), isLive = S0 && S0.status === 'open', L = awSessions();
   const chip = x => { const on = S0 && x.id === S0.id, d = new Date(x.starts_at); return `<button class="aws tap ${on ? 'on' : ''}" data-a="awPick" data-v="${x.id}">${x.status === 'open' ? '<i class="ldot"></i>' : ''}<small>${x.status === 'open' ? 'Live now' : isToday(x.starts_at) ? 'Today' : fmtDate(d, { weekday: 'short', month: 'short', day: 'numeric' })}</small><b>${esc(x.title || 'Open play')}</b></button>`; };
@@ -720,46 +722,24 @@ function me() {
 }
 
 // ---------- award cards (editorial) ----------
-let CUR = [], SV = null, SR = '916';
-// Card style: Clean (Apple-like); colour starts from the member's Profile colour
-const cstyle = () => 'clean';
-let SAC = null; const cacc = () => SAC || accentPref();
-const photoOf = id => prepPhoto(P(id).photo_url);
-const person = async id => ({ name: P(id).name, ig: P(id).instagram, photo: await photoOf(id) });
+let CUR = [], SR = '916';
 async function cardHTML(it, opt) {
-  const s = it.session || aSess();
-  const meta = { session: s ? (s.title || 'Open play') : 'Open play', venue: (s && s.venue) || D.club.venue || '', date: fmtDay(s && s.starts_at), court: await prepPhoto(D.club.court_photo), url: APP_URL };
-  if (it.k === 'member') { const p = await person(it.ids[0]); return memberCard({ ...memberData(it.ids[0]), person: { ...p, photo: await prepPhoto(P(it.ids[0]).photo_url) }, meta }, opt); }
-  if (it.k === 'award') return awardCard({ ...it.a, no: it.no, meta, people: await Promise.all(it.a.ids.map(person)) }, opt);
-  if (it.k === 'night') {
-    const n = it.a, r = n.r, people = [await person(it.ids[0])];
-    const dr = Math.abs(n.dr) < 0.005 ? '±0.00' : (n.dr > 0 ? '+' : '−') + Math.abs(n.dr).toFixed(2);
-    const extra = n.bp ? `Best partner · ${P(n.bp.id).name} · ${n.bp.w} win${n.bp.w === 1 ? '' : 's'}` : n.best ? `Best game · ${n.best.s}` : '';
-    return awardCard({ title: 'My night', why: `${r.g} game${r.g === 1 ? '' : 's'} at ${meta.session}${n.best ? ` · best win ${n.best.s}` : ''}`, stats: [[`${r.w}–${r.l}`, 'Record'], [Math.round(r.pct * 100) + '%', 'Win rate'], [dr, 'Rating']], extra, meta, people }, opt);
-  }
-  if (it.k === 'ms') {
-    const m = it.m, people = [await person(it.ids[0])], name = people[0].name;
-    if (m.k === 'welcome') return awardCard({ title: 'Welcome', tier: 'gold', why: 'First night with Inside Out Pickle Club', stats: [[String(m.n), 'Games'], [String(m.w), 'Wins']], meta, people }, opt);
-    if (m.k === 'level') return awardCard({ title: 'Level up', tier: 'gold', headline: m.lv, sub: name, why: 'Rating moved up a level tonight', stats: [[m.r.toFixed(2), 'New rating']], meta, people }, opt);
-    const W = m.k === 'wins' ? (m.n === 1 ? 'First win' : `${m.n} wins`) : `${m.n} games`;
-    const why = m.k === 'wins' ? (m.n === 1 ? 'The first of many' : `${GM_WORD[m.n] || m.n} wins at Inside Out`) : `${GM_WORD[m.n] || m.n} games played at Inside Out`;
-    return awardCard({ title: 'Milestone', tier: m.n >= 100 ? 'gold' : m.n >= 25 ? 'silver' : 'bronze', headline: W, sub: name, why, stats: [], meta, people }, opt);
-  }
-  const group = await prepPhoto(s && s.group_photo);
-  const row = async x => ({ name: P(x.id).name, w: x.w, l: x.l, pd: x.d, gp: x.g, photo: await photoOf(x.id) });
-  if (it.k === 'podium') return podiumCard({ top: await Promise.all(it.res.podium.map(row)), meta }, opt);
-  if (it.k === 'board') return boardCard({ rows: it.res.rows.map(x => ({ name: P(x.id).name, w: x.w, l: x.l, pd: x.d, gp: x.g })), group, meta }, opt);
-  if (it.k === 'cover') return coverCard({ winners: it.res.awards.map(a => ({ award: a.title, name: a.ids.map(id => P(id).name).join(' & ') })), group, meta }, opt);
-  return '';
+  const s = it.session || aSess(), sid = s && s.id, res = it.res || (sid && sessAwards(sid, s.state)) || { rows: [], awards: [] };
+  const day = x => fmtDay(x), all = season(), mine = (g, id) => g.team_a.includes(id) || g.team_b.includes(id);
+  const inOrder = D.games.slice().sort((a, b) => a.created_at < b.created_at ? -1 : 1), sg = inOrder.filter(g => g.session_id === sid);
+  return setCard({ ...it, res }, {
+    P, photo: prepPhoto, member: memberData, gameCount: sg.length, isFirstSession: !!all.length && all[0].id === sid,
+    meta: { session: s ? (s.title || 'Open play') : 'Open play', venue: (s && s.venue) || D.club.venue || '', day: day(s && s.starts_at) },
+    matches: id => sg.filter(g => mine(g, id)).map(g => { const A = g.team_a.includes(id), me = A ? g.score_a : g.score_b, op = A ? g.score_b : g.score_a; return { w: me > op, s: `${me}–${op}` }; }),
+    firstGame: id => { const g = inOrder.find(x => mine(x, id)); return g ? day(g.created_at) : ''; }
+  }, opt.r);
 }
 function storyHTML(i) {
   const A = CUR, a = A[i]; if (!a) return '';
-  const v = SV || (document.documentElement.dataset.mode === 'dark' ? 'dark' : 'light');
-  const nav = (j, l, t) => `<button class="btn ghost tap" data-a="storyNav" data-v="${j}" style="background:rgba(255,255,255,.15);color:#fff;flex:0 0 52px;padding:0" aria-label="${t}">${l}</button>`;
+  const nav = (j, l, t) => `<button class="btn ghost tap" data-a="storyNav" data-v="${j}" style="background:rgba(255,255,255,.15);color:#fff;flex:0 0 52px;width:52px;min-width:52px;padding:0" aria-label="${t}">${l}</button>`;
   const seg = (act, cur, opts) => `<div class="svar" data-v="${cur === opts[0][0] ? 'light' : 'dark'}"><span class="th"></span>${opts.map(o => `<button aria-pressed="${cur === o[0]}" data-a="${act}" data-v="${o[0]}">${o[1]}</button>`).join('')}</div>`;
   return `<div class="story-wrap" data-a="storyClose" data-i="${i}"><button class="shx stx tap" data-a="storyX" aria-label="Close"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
-  <div class="stog">${seg('storyVar', v, [['light', 'Light'], ['dark', 'Dark']])}${seg('storySize', SR, [['916', 'Story 9:16'], ['45', 'Post 4:5']])}</div>
-  <div class="sacc">${ACCENTS.map(([k, l, g]) => `<button class="tap" aria-pressed="${cacc() === k}" data-a="storyAcc" data-v="${k}" aria-label="${l} colour"><i style="background:${g}"></i></button>`).join('')}</div>
+  <div class="stog">${seg('storySize', SR, [['916', 'Story 9:16'], ['45', 'Post 4:5']])}</div>
   <div class="sbox" role="img" aria-label="${esc(a.label)} card for ${esc(a.who)}"><div class="sload">Loading…</div></div>
   ${A.length > 1 ? `<div class="sdots">${A.map((_, j) => `<i class="${j === i ? 'on' : ''}"></i>`).join('')}</div>` : ''}
   <div class="story-acts">${A.length > 1 ? nav(i - 1 < 0 ? A.length - 1 : i - 1, '‹', 'Previous card') : ''}<button class="btn tap" data-a="share" style="background:#FEFEFE;color:#023020"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg> Save image</button>${A.length > 1 ? nav((i + 1) % A.length, '›', 'Next card') : ''}</div></div>`;
@@ -777,12 +757,11 @@ async function drawStory() {
   const w = $('.story-wrap'); if (!w) return;
   const it = CUR[+w.dataset.i], bx = w.querySelector('.sbox'), seq = ++drawSeq;
   fitStory();
-  const v = SV || (document.documentElement.dataset.mode === 'dark' ? 'dark' : 'light');
-  const html = await cardHTML(it, { r: SR, dark: v === 'dark', style: cstyle(), accent: cacc() });
+  const html = await cardHTML(it, { r: SR });
   if (seq !== drawSeq || !bx.isConnected) return;
   bx.innerHTML = html; fitStory();
   if (document.fonts && document.fonts.ready) await document.fonts.ready;
-  fitLines(bx);
+  fitCards(bx);
 }
 function showStory(i, list) { if (list) CUR = list; $('#story').innerHTML = storyHTML(i); drawStory(); }
 
@@ -797,7 +776,7 @@ async function saveCard(btn) {
   host.append(card); document.body.append(host);
   try {
     if (document.fonts && document.fonts.ready) await document.fonts.ready;
-    fitLines(host);
+    fitCards(host);
     const { domToBlob } = await import('modern-screenshot');
     const opts = { width: 360, height: H, scale: 3, type: 'image/png', font: { preferredFormat: 'woff2' } };
     if (IOS) await domToBlob(card, opts); // first pass warms up fonts and photos in Safari
@@ -2449,8 +2428,6 @@ const act = {
     toast('Spirit award removed', false); closeSheet(); update(false);
   },
   storyNav: v => showStory(+v),
-  storyAcc: (v, b) => { SAC = v; b.parentElement.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b)); drawStory(); },
-  storyVar: (v, b) => { SV = v; const sv = b.closest('.svar'); sv.dataset.v = v === 'light' ? 'light' : 'dark'; sv.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x.dataset.v === v)); drawStory(); },
   storySize: (v, b) => { SR = v; const sv = b.closest('.svar'); sv.dataset.v = v === '916' ? 'light' : 'dark'; sv.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x.dataset.v === v)); drawStory(); },
   storyX: () => { $('#story').innerHTML = ''; },
   storyClose: (v, b, e) => { if (e.target === b) $('#story').innerHTML = ''; },

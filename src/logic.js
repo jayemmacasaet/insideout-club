@@ -436,7 +436,7 @@ export function milestones(players, allGames, sessionId, pid, levelOf) {
   WIN_MS.filter(m => a.w < m && b.w >= m).forEach(m => out.push({ k: 'wins', n: m }));
   if (levelOf) {
     const r0 = (replay(players, before)[pid] || {}).r, r1 = (replay(players, [...before, ...sg])[pid] || {}).r;
-    if (r0 != null && r1 != null && a.g > 0 && levelOf(r1) !== levelOf(r0) && r1 > r0) out.push({ k: 'level', lv: levelOf(r1), r: r1 });
+    if (r0 != null && r1 != null && a.g > 0 && levelOf(r1) !== levelOf(r0) && r1 > r0) out.push({ k: 'level', lv: levelOf(r1), r: r1, lv0: levelOf(r0), r0 });
   }
   return out;
 }

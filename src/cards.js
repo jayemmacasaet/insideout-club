@@ -9,9 +9,30 @@ export const setAssetBase = b => { BASE = b; };
 
 // ---------- photo prep: colour and black-and-white versions as data URLs ----------
 const cache = new Map();
+// Club black and white: evens out dim or yellow photos (local contrast, then a full tone range) and adds a hint of green
+const TONES = [[0, 9, 18, 14], [.35, 84, 94, 89], [.7, 176, 183, 179], [1, 249, 250, 249]];
+function clubBW(a, w, h) {
+  const n = w * h, g = new Uint8Array(n), T = 8, tw = w / T, th = h / T, maps = [];
+  for (let i = 0; i < n; i++) g[i] = .299 * a[i * 4] + .587 * a[i * 4 + 1] + .114 * a[i * 4 + 2];
+  for (let ty = 0; ty < T; ty++) for (let t = 0; t < T; t++) {
+    const x0 = Math.floor(t * tw), x1 = Math.max(x0 + 1, Math.floor((t + 1) * tw)), y0 = Math.floor(ty * th), y1 = Math.max(y0 + 1, Math.floor((ty + 1) * th)), H = new Float32Array(256);
+    for (let y = y0; y < y1 && y < h; y++) for (let x = x0; x < x1 && x < w; x++) H[g[y * w + x]]++;
+    const c = (x1 - x0) * (y1 - y0), lim = Math.max(1, 1.5 * c / 256); let ex = 0;
+    for (let i = 0; i < 256; i++) if (H[i] > lim) { ex += H[i] - lim; H[i] = lim; }
+    const m = new Float32Array(256); let s = 0; for (let i = 0; i < 256; i++) { s += H[i] + ex / 256; m[i] = s * 255 / c; } maps.push(m);
+  }
+  const o = new Uint8Array(n), H = new Uint32Array(256);
+  for (let y = 0; y < h; y++) { const fy = Math.max(0, Math.min(T - 1, y / th - .5)), y0 = Math.floor(fy), y1 = Math.min(T - 1, y0 + 1), ky = fy - y0;
+    for (let x = 0; x < w; x++) { const fx = Math.max(0, Math.min(T - 1, x / tw - .5)), x0 = Math.floor(fx), x1 = Math.min(T - 1, x0 + 1), kx = fx - x0, v = g[y * w + x];
+      const q = (maps[y0 * T + x0][v] * (1 - kx) + maps[y0 * T + x1][v] * kx) * (1 - ky) + (maps[y1 * T + x0][v] * (1 - kx) + maps[y1 * T + x1][v] * kx) * ky;
+      o[y * w + x] = q; H[o[y * w + x]]++; } }
+  let lo = 0, hi = 255, s = 0; while (lo < 254 && (s += H[lo]) < n * .01) lo++; s = 0; while (hi > lo + 1 && (s += H[hi]) < n * .01) hi--;
+  const L = []; for (let i = 0; i < 256; i++) { const t = Math.pow(Math.max(0, Math.min(1, (i - lo) / (hi - lo))), .85), k = t < .35 ? 0 : t < .7 ? 1 : 2, A = TONES[k], B = TONES[k + 1], f = (t - A[0]) / (B[0] - A[0]); L.push([1, 2, 3].map(c => A[c] + (B[c] - A[c]) * f)); }
+  for (let i = 0; i < n; i++) { const c = L[o[i]]; a[i * 4] = c[0]; a[i * 4 + 1] = c[1]; a[i * 4 + 2] = c[2]; }
+}
 export function prepPhoto(url, max = 1200) {
   if (!url) return Promise.resolve(null);
-  if (cache.has(url)) return cache.get(url);
+  const key = url + '|' + max; if (cache.has(key)) return cache.get(key);
   const p = new Promise(res => {
     const im = new Image(); im.crossOrigin = 'anonymous';
     im.onload = () => {
@@ -20,19 +41,14 @@ export function prepPhoto(url, max = 1200) {
       const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
       const x = cv.getContext('2d'); x.drawImage(im, 0, 0, w, h);
       const col = cv.toDataURL('image/jpeg', .88);
-      const d = x.getImageData(0, 0, w, h), a = d.data;
-      for (let i = 0; i < a.length; i += 4) {
-        let g = .299 * a[i] + .587 * a[i + 1] + .114 * a[i + 2];
-        g = Math.max(0, Math.min(255, (g - 128) * 1.12 + 128));
-        a[i] = a[i + 1] = a[i + 2] = g;
-      }
+      const d = x.getImageData(0, 0, w, h); clubBW(d.data, w, h);
       x.putImageData(d, 0, 0);
       res({ col, bw: cv.toDataURL('image/jpeg', .88) });
     };
     im.onerror = () => res(null);
     im.src = url;
   });
-  cache.set(url, p); return p;
+  cache.set(key, p); return p;
 }
 
 // Card style: 'editorial' (serif, black and white photo) or 'clean' (Apple-like: colour photo, bold sans, colour theme)
