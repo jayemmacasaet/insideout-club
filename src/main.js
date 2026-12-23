@@ -2456,7 +2456,7 @@ const act = {
   invite: v => {
     const d = inviteData(v); if (!d) return toast('Couldn’t find that open play', true);
     // the full-photo poster needs a venue photo
-    showStory(0, ['date', ...(d.photo ? ['photo'] : [])].map(style => ({ k: 'poster', style, d, label: style === 'date' ? 'Invite' : 'Invite photo', who: d.title })));
+    showStory(0, [['date', 'Invite'], ['photo', 'Invite photo'], ['head', 'Invite headline'], ['pass', 'Invite pass']].filter(x => d.photo || x[0] !== 'photo').map(([style, label]) => ({ k: 'poster', style, d, label, who: d.title })));
   },
   invShare: (v, b) => { const d = CUR[+($('.story-wrap')?.dataset.i || 0)]?.d; if (d) saveCard(b, `${d.title}, ${d.day} ${d.date}${d.time ? ', ' + d.time : ''}. ${d.cta}: ${location.origin}`); },
   // login

@@ -157,16 +157,23 @@ export function nightCard(k, d, r = '916') { C = palette(d.theme || 'club', !!d.
 // ---------- open play and event posters ----------
 // d: { title, day: 'SAT', date: '02 JAN 27', num: '02', mon: 'JAN', time, venue, price, cta, url, photo }
 // Title as two balanced lines, three when it is long; the size drops with the length so it never fills more than two full lines
+const widest = L => Math.max(...L.map(x => x.length));
+const split = (a, n) => { if (n === 1 || a.length === 1) return [a.join(' ')]; let best = null; for (let i = 1; i < a.length; i++) { const L = [a.slice(0, i).join(' '), ...split(a.slice(i), n - 1)]; if (!best || widest(L) < widest(best)) best = L; } return best; };
+const words = t => String(t || 'Open play').trim().toUpperCase().split(/\s+/);
 function posterTitle(title, base) {
-  const w = String(title || 'Open play').trim().toUpperCase().split(/\s+/), cols = L => Math.max(...L.map(x => x.length));
-  const split = (a, n) => { if (n === 1 || a.length === 1) return [a.join(' ')]; let best = null; for (let i = 1; i < a.length; i++) { const L = [a.slice(0, i).join(' '), ...split(a.slice(i), n - 1)]; if (!best || cols(L) < cols(best)) best = L; } return best; };
-  const size = L => Math.min(base, 948 / (.68 * cols(L)), base * 2 / L.length);
+  const w = words(title);
+  const size = L => Math.min(base, 948 / (.68 * widest(L)), base * 2 / L.length);
   return [1, 2, 3].map(n => split(w, n)).map(L => ({ L, fs: Math.round(size(L)) })).reduce((a, b) => b.fs > a.fs * 1.08 || (a.L.length === 1 && b.L.length === 2 && w.length > 1 && b.fs >= a.fs) ? b : a);
 }
 const titleBlock = (t, l, top, w) => t.L.map((x, i) => tx(x, l, top + i * t.fs * .98, w, t.fs, { wt: 800, c: C.head, lh: 1, ls: '-.022em' })).join('').replace(/class="ft1"/g, 'class="ft1" data-g="title"');
 // Lines under the title; missing details (no time, no venue) simply close up
 const lines = (L, t, step) => L.filter(x => x[0]).map(([x, fs, o], i, a) => { const y = t; t += fs * step; return tx(x, 72, y, 936, fs, o); }).join('');
 const join = (d, l, t, w) => tx(d.cta, l, t, w, 42, { wt: 700 }) + tx(d.url, l, t + 56, w, 36, { c: C.mute });
+// Venue photo in a rounded frame, or the club badge when the venue has none
+const frame = (d, l, t, w, h, rad) => d.photo ? face({ photo: d.photo }, l, t, w, h, rad, { pos: '50% 50%' }) : `<div style="${at(l, t, w, h)}border-radius:${u(rad)};background:${C.light ? C.fill[2][0] : C.fill[1][0]}"></div><div style="${at(l, t + h * .17, w, h * .66)}background:${C.light ? C.head : '#ffffff'};-webkit-mask:url(${asset('brand/badge.png')}) center/contain no-repeat;mask:url(${asset('brand/badge.png')}) center/contain no-repeat"></div>`;
+const facts = d => { const [fee, more] = d.price.split(' | '), m = /^(\d+) (\w)(\w+)$/.exec(more || ''); return { fee, more: m && [m[2].toUpperCase() + m[3], m[1]] }; };
+// Narrow spots: drop what follows a comma, then cut at a word
+const brief = (v, n = 34) => { let x = String(v || ''); if (x.length > n) x = x.split(',')[0]; if (x.length > n) x = x.slice(0, n).replace(/\s+\S*$/, '').replace(/\s+(and|&|of|at|the)$/i, '') + '…'; return x; };
 const PO = {
   // The date is the hero, the venue sits in the circle
   date: (d, p) => { const t = posterTitle(d.title, p ? 124 : 150), T = p ? 770 : 1100, e = T + t.L.length * t.fs * .98, fs = p ? 44 : 50, l = p ? 400 : 330, y = p ? 90 : 250, s = p ? 800 : 920;
@@ -180,9 +187,22 @@ const PO = {
   photo: (d, p) => { const t = posterTitle(d.title, p ? 150 : 172), T = p ? 665 : 1000, e = T + t.L.length * t.fs * .98, fs = p ? 42 : 48;
     return (d.photo ? topPhoto([{ photo: d.photo }], p ? 905 : 1250, C.light ? 88 : 98).replace(/42% 0%/g, '50% 50%') : '') + logo(70, p ? 56 : 140, d.photo ? '#ffffff' : C.wm) + titleBlock(t, 66, T, 948)
       + tx(`${d.day} ${d.date}`, 72, e + 24, 936, p ? 54 : 62, { wt: 700 }) + lines([[d.time, fs], [d.venue, fs], [d.price, fs, { c: C.mute }]], e + (p ? 92 : 106), 1.26)
-      + (p ? tx(d.url, 72, 1262, 936, 34, { c: C.mute }) : join(d, 72, 1686, 936)); }
+      + (p ? tx(d.url, 72, 1262, 936, 34, { c: C.mute }) : join(d, 72, 1686, 936)); },
+  // Headline first, venue photo, details in a grid; the photo takes whatever height the title leaves
+  head: (d, p) => { const t = posterTitle(d.title, p ? 160 : 184), T = p ? 176 : 290, e = T + t.L.length * t.fs * .98 + (p ? 30 : 44), g = p ? 954 : 1345, r = p ? 122 : 142;
+    const cells = [['Date', `${d.day} ${d.date}`], ['Time', d.time], ['Where', brief(d.venue)], ['Fee', d.price]].filter(x => x[1]);
+    return logo(70, p ? 56 : 140) + titleBlock(t, 66, T, 948) + frame(d, 70, e, 940, g - (p ? 34 : 50) - e, 40)
+      + cells.map(([a, b], i) => { const l = i % 2 ? 568 : 72, y = g + (i >> 1) * r, w = i % 2 ? 440 : 470; return tx(a, l, y, w, 34, { c: C.mute }) + tx(b, l, y + 44, w, 50, { wt: 600 }); }).join('')
+      + tx(d.cta + ' at', 72, p ? 1246 : 1700, 330, 34, { c: C.mute }) + tx(d.url, 410, p ? 1246 : 1700, 598, 34, { wt: 600, al: 'right' }); },
+  // The club pass: a ticket with one detail per row
+  pass: (d, p) => { const w = words(d.title), one = 836 / (.64 * w.join(' ').length), L = one >= 62 ? [w.join(' ')] : split(w, 2), fs = Math.min(one >= 62 ? one : 836 / (.66 * widest(L)), one >= 62 ? 104 : 80), f = facts(d);
+    const h = (p ? 330 : 520) - (L.length - 1) * fs, rows = [['Date', `${d.day} ${d.date}`], ['Time', d.time], ['Where', brief(d.venue)], ['Fee', f.fee], f.more].filter(x => x && x[1]);
+    return logo(375, p ? 48 : 150) + `<div style="${at(70, p ? 172 : 310, 940)}padding:${u(p ? 36 : 48)} ${u(52)} ${u(p ? 14 : 26)};border-radius:${u(52)};background:${C.panel};border:${u(2)} solid ${C.edge}"><div style="position:relative;height:${u(h)}">${frame(d, 0, 0, 836, h, 30)}</div>
+      <div style="margin:${u(p ? 26 : 38)} 0 ${u(p ? 10 : 20)}">${L.map(x => `<div class="ft1" data-g="title" style="font-size:${u(fs)};font-weight:800;line-height:1;letter-spacing:-.022em;color:${C.head}">${esc(x)}</div>`).join('')}</div>
+      ${rows.map((x, i, a) => row(x[0], x[1], i === a.length - 1, p ? 15 : 23)).join('')}</div>`
+      + (p ? tx(d.url, 70, 1262, 940, 34, { al: 'center' }) : tx(d.cta, 70, 1640, 940, 42, { wt: 700, al: 'center' }) + tx(d.url, 70, 1696, 940, 36, { c: C.mute, al: 'center' })); }
 };
-const POBG = { photo: ['night', 'light2'], date: ['fire', 'light2'] };
+const POBG = { photo: ['night', 'light2'], date: ['fire', 'light2'], head: ['d', 'light1'], pass: ['b', 'light2.x'] };
 export function posterCard(d, r = '916', style = 'date') { C = palette(d.theme || 'club', !!d.light); return shell(POBG[style][d.light ? 1 : 0], PO[style](d, r === '45'), r, d.light ? 'lt' : ''); }
 
 // Put the background in, recoloured when a theme other than Club is chosen
