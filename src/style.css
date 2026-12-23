@@ -1480,3 +1480,7 @@ button.slot{width:100%;text-align:left;border:0;font:inherit;color:inherit}
 /* card viewer: arrows level with Save image, with a small gap */
 .story-acts{display:flex;justify-content:center;align-items:center;gap:10px}
 .story-acts .btn{margin-top:0!important;margin-bottom:0!important}
+
+/* money still to collect at the venue: quieter than payments waiting for an admin */
+.pendbox.due{background:var(--glass);border-color:var(--line,rgba(128,128,128,.25))}
+.prow .av{flex:none}
