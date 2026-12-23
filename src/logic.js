@@ -340,7 +340,7 @@ export function sessionAwards(players, priorGames, tonightGames) {
     g.team_a.forEach(id => { rt[id] = R(id) + d; }); g.team_b.forEach(id => { rt[id] = R(id) - d; });
   }
   const pl = Object.entries(st).filter(([k, s]) => k !== '__upset' && s.g > 0)
-    .map(([id, s]) => ({ id, g: s.g, w: s.w, l: s.l, d: s.pf - s.pa, pct: s.w / s.g, r: s.r, r0: s.r0 ?? (before[id] ? before[id].r : DEFAULT_R) }));
+    .map(([id, s]) => ({ id, g: s.g, w: s.w, l: s.l, d: s.pf - s.pa, pct: s.w / s.g, s: (log[id] || []).reduce((a, r) => { const c = r.won ? a[0] + 1 : 0; return [c, Math.max(a[1], c)]; }, [0, 0])[1], r: s.r, r0: s.r0 ?? (before[id] ? before[id].r : DEFAULT_R) }));
   const rank = (x, y) => y.w - x.w || y.pct - x.pct || y.d - x.d;
   const ranked = pl.filter(x => x.g >= 4).sort(rank), rest = pl.filter(x => x.g < 4).sort(rank);
   out.rows = [...ranked, ...rest];

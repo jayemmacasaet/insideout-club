@@ -4,6 +4,9 @@ import { playerCard, nightCard, awardData } from './setcards.js';
 const pl = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 const first = n => String(n || '').trim().split(/\s+/)[0];
 
+// "Open Play 01" -> "Open / Play 01": two lines of similar length
+const twoLines = t => { const w = String(t).trim().replace(/^Open Play\b/, 'Open play').split(/\s+/); let b = 1, d = 1e9; for (let i = 1; i < w.length; i++) { const m = Math.max(w.slice(0, i).join(' ').length, w.slice(i).join(' ').length); if (m < d) { d = m; b = i; } } return w.length < 2 ? w[0] : w.slice(0, b).join(' ') + '\n' + w.slice(b).join(' '); };
+
 export async function setCard(it, ctx, r) {
   const { P, photo } = ctx, meta = ctx.meta;
   const person = async (id, max = 1200) => ({ name: P(id).name, photo: await photo(P(id).photo_url, max) });
@@ -31,13 +34,13 @@ export async function setCard(it, ctx, r) {
   if (it.k === 'member') {
     const d = ctx.member(it.ids[0]);
     return playerCard({ title: P(it.ids[0]).name, member: true, sub: false, bg: 'light2', layout: 'pass', light: true, people: await people(it.ids), meta,
-      rows: [['Member', d.no], ['Since', d.since], [d.stats[0][1], d.stats[0][0]], ['Rating', `${d.rating}, ${d.level}`]] }, r);
+      rows: [['Member', String(d.no).replace('#', '')], ['Since', d.sinceLong || d.since], [d.stats[0][1], d.stats[0][0]], ['Rating', `${d.rating}, ${d.level}`]] }, r);
   }
   const rows = it.res.rows, count = `${pl(rows.length, 'player')}, ${pl(ctx.gameCount, 'game')}`;
-  if (it.k === 'open') return nightCard('open', { title: 'The\nresults\nare in.', count, meta }, r);
+  if (it.k === 'open') return nightCard('open', { title: twoLines(meta.session), count, meta }, r);
   if (it.k === 'cover') {
     const W = it.res.awards, ids = [...new Set(W.flatMap(a => a.ids))];
-    return nightCard('cover', { count, meta, faces: await small(ids.slice(0, 11)), winners: W.map(a => ({ award: a.title, name: nm(a.ids), alt: sh(a.ids) })) }, r);
+    return nightCard('cover', { count: `${pl(W.length, 'award')}, ${pl(ids.length, 'winner')}`, meta, faces: await small(ids.slice(0, 11)), winners: W.map(a => ({ award: a.title, name: a.ids.length > 1 ? sh(a.ids) : nm(a.ids) })) }, r);
   }
   if (it.k === 'podium') return nightCard('podium', { meta, top: await Promise.all(it.res.podium.map(async x => ({ ...(await person(x.id, 700)), w: x.w, l: x.l }))) }, r);
   if (it.k === 'board') { const f = await small(rows.slice(0, 16).map(x => x.id)); return nightCard('board', { count, meta, rows: rows.map((x, i) => f[i] || { name: P(x.id).name }) }, r); }

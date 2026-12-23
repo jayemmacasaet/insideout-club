@@ -2,7 +2,7 @@ import { createClient } from '@supabase/supabase-js';
 import './style.css';
 import { createChat } from './chat.js';
 import { prepPhoto } from './cards.js';
-import { fitCards } from './setcards.js';
+import { fitCards, cardFonts } from './setcards.js';
 import { setCard } from './carddata.js';
 import './cards.css';
 import './setcards.css';
@@ -590,7 +590,7 @@ function deck(AS = aSess()) {
   const res = sessAwards(AS.id, AS.state), out = [], yr = yearOf(sg[0].created_at);
   const S = season().find(x => x.id === AS.id), nos = S ? S.nos : [];
   const nm = ids => ids.map(id => P(id).name).join(' & ');
-  if (res.awards.length) out.push({ k: 'open', label: 'The results are in', who: AS.title || 'Open play', why: 'Opening slide for the club’s story', ids: [], res, session: AS });
+  if (res.awards.length) out.push({ k: 'open', label: 'Opening slide', who: AS.title || 'Open play', why: 'First slide for the club’s story', ids: [], res, session: AS });
   if (res.awards.length) out.push({ k: 'cover', label: 'Tonight’s winners', who: AS.title || 'Open play', why: 'Every winner of the night on one card', ids: [], res, session: AS });
   const me = D.me && D.me.id, mine = me && myNight(AS.id, res, me);
   if (mine) {
@@ -635,7 +635,7 @@ function memberData(pid) {
   const lvl = p.rating0 == null && !s0.g ? 'New member' : lvlOf(+s0.r);
   return { no: no >= 0 ? '#' + String(no + 1).padStart(3, '0') : 'Guest', level: lvl, rating: (+s0.r).toFixed(2),
     since: p.created_at ? new Date(p.created_at).toLocaleDateString('en-US', { month: 'short', year: 'numeric', timeZone: TZ }) : yr,
-    season: `Season ${yr}`, stats: [[`${sw}–${sl}`, `${yr} record`], [String(s0.g), 'Games'], [s0.g ? Math.round(s0.w / s0.g * 100) + '%' : '–', 'Win rate']],
+    sinceLong: p.created_at ? new Date(p.created_at).toLocaleDateString('en-US', { month: 'long', year: 'numeric', timeZone: TZ }) : yr, season: `Season ${yr}`, stats: [[`${sw}–${sl}`, `${yr} record`], [String(s0.g), 'Games'], [s0.g ? Math.round(s0.w / s0.g * 100) + '%' : '–', 'Win rate']],
     badges, partner: fp && D.pm[fp[0]] ? `${P(fp[0]).name} · ${fp[1]} game${fp[1] === 1 ? '' : 's'}` : '' };
 }
 function summaryHTML() {
@@ -760,7 +760,7 @@ async function drawStory() {
   const html = await cardHTML(it, { r: SR });
   if (seq !== drawSeq || !bx.isConnected) return;
   bx.innerHTML = html; fitStory();
-  if (document.fonts && document.fonts.ready) await document.fonts.ready;
+  await cardFonts();
   fitCards(bx);
 }
 function showStory(i, list) { if (list) CUR = list; $('#story').innerHTML = storyHTML(i); drawStory(); }
@@ -775,7 +775,7 @@ async function saveCard(btn) {
   const card = src.cloneNode(true); card.style.transform = 'none';
   host.append(card); document.body.append(host);
   try {
-    if (document.fonts && document.fonts.ready) await document.fonts.ready;
+    await cardFonts();
     fitCards(host);
     const { domToBlob } = await import('modern-screenshot');
     const opts = { width: 360, height: H, scale: 3, type: 'image/png', font: { preferredFormat: 'woff2' } };
