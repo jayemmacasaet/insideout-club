@@ -1445,12 +1445,6 @@ button.slot{width:100%;text-align:left;border:0;font:inherit;color:inherit}
 /* share invite */
 .hshare{position:absolute;top:16px;right:16px;z-index:3;width:40px;height:40px;border-radius:50%;border:0;display:grid;place-items:center;background:rgba(255,255,255,.16);color:#fff;-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
 .hero:not(.photo) .hshare{background:var(--glass2);color:var(--ink)}
-.invprev{position:relative;aspect-ratio:4/5;border-radius:18px;overflow:hidden;background:var(--glass2);margin:6px 0 14px}
-.invprev img{width:100%;height:100%;object-fit:cover;display:block;opacity:0;transition:opacity .3s}
-.invprev.ready img{opacity:1}
-.invload{position:absolute;inset:0;display:grid;place-items:center;font-size:14px;opacity:.6}
-.invprev.ready .invload{display:none}
-#invActs{display:grid;gap:8px}
 .hero .hshare{position:absolute!important;top:14px;right:14px;bottom:auto;left:auto;margin:0}
 /* pay at the venue */
 .vbtn{margin-top:10px}
@@ -1475,7 +1469,7 @@ button.slot{width:100%;text-align:left;border:0;font:inherit;color:inherit}
 .sacc>button{padding:3px;border-radius:50%}
 .sacc i{display:block;width:26px;height:26px;border-radius:50%;box-shadow:inset 0 0 0 1px rgba(255,255,255,.3)}
 .sacc>button[aria-pressed=true]{box-shadow:0 0 0 2px #fff}
-@media(max-width:369px){.sacc{gap:3px}.sacc .svar{width:126px;margin-right:4px}}
+@media(max-width:369px){.story-wrap .story-acts{gap:6px}.story-acts .btn[data-a=share]{white-space:nowrap;padding-left:12px;padding-right:12px;letter-spacing:.02em}.sacc{gap:3px}.sacc .svar{width:126px;margin-right:4px}}
 
 /* card viewer: arrows level with Save image, with a small gap */
 .story-acts{display:flex;justify-content:center;align-items:center;gap:10px}

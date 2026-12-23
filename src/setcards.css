@@ -1,10 +1,11 @@
 /* Inside Out share cards: one layout per award (see setcards.js). Base 360 wide, saved at 3x. */
-/* Inter (OFL, see cardfonts/OFL.txt) cut to match the approved cards, used on every phone so all cards look the same */
+/* Inter (OFL, see cardfonts/OFL.txt) cut to match the approved cards, used on Android and Windows; Apple devices use their own SF Pro (.ap) */
 @font-face{font-family:'Inter Cards';font-weight:400;font-style:normal;font-display:block;src:url(./cardfonts/inter-cards-400.woff2) format('woff2')}
 @font-face{font-family:'Inter Cards';font-weight:600;font-style:normal;font-display:block;src:url(./cardfonts/inter-cards-600.woff2) format('woff2')}
 @font-face{font-family:'Inter Cards';font-weight:700;font-style:normal;font-display:block;src:url(./cardfonts/inter-cards-700.woff2) format('woff2')}
 @font-face{font-family:'Inter Cards';font-weight:800;font-style:normal;font-display:block;src:url(./cardfonts/inter-cards-800.woff2) format('woff2')}
 .ed.nc{font-family:"Inter Cards",Inter,system-ui,sans-serif;text-transform:none;line-height:1.28;-webkit-font-smoothing:antialiased}
+.ed.nc.ap{font-family:-apple-system,BlinkMacSystemFont,"Inter Cards",sans-serif}
 .ed.nc .bgi{position:absolute;left:0;top:0;width:100%;height:100%;object-fit:fill;z-index:-1}
 .ed.nc .ft1{white-space:nowrap;overflow:visible}
 .ed.nc .wm{display:block;-webkit-mask:center/contain no-repeat;mask:center/contain no-repeat}

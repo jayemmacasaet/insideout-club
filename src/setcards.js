@@ -13,6 +13,8 @@ const palette = (k, light) => { const T = themeOf(k), base = { k, light, acc: T.
     : { ...base, bg: T.base, ink: '#ffffff', head: T.accent, mute: T.mute, line: 'rgba(255,255,255,.14)', panel: `rgba(${T.panel},.72)`, edge: 'rgba(255,255,255,.16)', wm: '#ffffff', bar: 'rgba(255,255,255,.2)', soft: T.rgb }; };
 const hexRGB = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)).join(',');
 let C = palette('club', false);
+// iPhone, iPad and Mac use the SF Pro built into the device; every other phone uses the built-in Inter. (Class, not a font stack: Chrome matches -apple-system elsewhere too.)
+export const APPLE = typeof navigator !== 'undefined' && /iPhone|iPad|iPod|Macintosh/.test(navigator.userAgent);
 
 // ---------- building blocks ----------
 const at = (l, t, w, h) => `position:absolute;left:${u(l)};top:${u(t)};width:${u(w)};${h ? `height:${u(h)};` : ''}`;
@@ -43,7 +45,7 @@ const row = (a, b, last, pad = 21) => `<div class="rw2" style="padding:${u(pad)}
 // light backgrounds can be mirrored, so the glow sits in a different corner from card to card
 const FLIP = { x: ' style="transform:scaleX(-1)"', y: ' style="transform:scaleY(-1)"', xy: ' style="transform:scale(-1)"' };
 const LIGHT_BG = { mvp: 'light2', spirit: 'light1.x', flawless: 'light1', fire: 'light2', ice: 'light1', comeback: 'light2.x', bagel: 'light2.y', duo: 'light1.x', upset: 'light2', bestduo: 'light1.y', rise: 'light1' };
-const shell = (bg, body, r, k) => `<div class="ed nc ${k}${r === '45' ? ' r45' : ''}" style="background:${C.bg};color:${C.ink}"><img class="bgi" src="@bg:${bg.split('.')[0]}@" alt=""${FLIP[bg.split('.')[1]] || ''}>${r === '45' && !C.light ? `<div style="${at(0, 1090, 1080, 260)}background:linear-gradient(0deg,rgba(${C.rgb},.78),rgba(${C.rgb},0))"></div>` : ''}${body}</div>`;
+const shell = (bg, body, r, k) => `<div class="ed nc${APPLE ? ' ap' : ''} ${k}${r === '45' ? ' r45' : ''}" style="background:${C.bg};color:${C.ink}"><img class="bgi" src="@bg:${bg.split('.')[0]}@" alt=""${FLIP[bg.split('.')[1]] || ''}>${r === '45' && !C.light ? `<div style="${at(0, 1090, 1080, 260)}background:linear-gradient(0deg,rgba(${C.rgb},.78),rgba(${C.rgb},0))"></div>` : ''}${body}</div>`;
 
 // Photo across the top that melts into the background (two photos side by side for a pair)
 const topPhoto = (P, h, end = 98) => `<div class="tph" style="${at(0, 0, 1080, h)}-webkit-mask-image:linear-gradient(180deg,#000 ${end < 90 ? 34 : 52}%,transparent ${end}%);mask-image:linear-gradient(180deg,#000 ${end < 90 ? 34 : 52}%,transparent ${end}%)">${P.length > 1 ? face(P[0], 0, 0, 540, h, 0) + face(P[1], 540, 0, 540, h, 0, { f: 2 }) : face(P[0], 0, 0, 1080, h, 0, { k: .42, pos: '42% 0%' })}</div><div style="${at(0, 0, 1080, 340)}background:linear-gradient(180deg,rgba(${C.rgb},${end < 98 ? .7 : .75}),rgba(${C.rgb},0))"></div>`;
@@ -152,6 +154,37 @@ export function playerCard(d, r = '916') {
 }
 export function nightCard(k, d, r = '916') { C = palette(d.theme || 'club', !!d.light); return shell((d.light ? { open: 'light1.x', cover: 'light2', podium: 'light1', board: 'light2' } : { open: 'a', cover: 'list', podium: 'night', board: 'list' })[k], T[k](d, r), r, d.light ? 'lt' : ''); }
 
+// ---------- open play and event posters ----------
+// d: { title, day: 'SAT', date: '02 JAN 27', num: '02', mon: 'JAN', time, venue, price, cta, url, photo }
+// Title as two balanced lines, three when it is long; the size drops with the length so it never fills more than two full lines
+function posterTitle(title, base) {
+  const w = String(title || 'Open play').trim().toUpperCase().split(/\s+/), cols = L => Math.max(...L.map(x => x.length));
+  const split = (a, n) => { if (n === 1 || a.length === 1) return [a.join(' ')]; let best = null; for (let i = 1; i < a.length; i++) { const L = [a.slice(0, i).join(' '), ...split(a.slice(i), n - 1)]; if (!best || cols(L) < cols(best)) best = L; } return best; };
+  const size = L => Math.min(base, 948 / (.68 * cols(L)), base * 2 / L.length);
+  return [1, 2, 3].map(n => split(w, n)).map(L => ({ L, fs: Math.round(size(L)) })).reduce((a, b) => b.fs > a.fs * 1.08 || (a.L.length === 1 && b.L.length === 2 && w.length > 1 && b.fs >= a.fs) ? b : a);
+}
+const titleBlock = (t, l, top, w) => t.L.map((x, i) => tx(x, l, top + i * t.fs * .98, w, t.fs, { wt: 800, c: C.head, lh: 1, ls: '-.022em' })).join('').replace(/class="ft1"/g, 'class="ft1" data-g="title"');
+// Lines under the title; missing details (no time, no venue) simply close up
+const lines = (L, t, step) => L.filter(x => x[0]).map(([x, fs, o], i, a) => { const y = t; t += fs * step; return tx(x, 72, y, 936, fs, o); }).join('');
+const join = (d, l, t, w) => tx(d.cta, l, t, w, 42, { wt: 700 }) + tx(d.url, l, t + 56, w, 36, { c: C.mute });
+const PO = {
+  // The date is the hero, the venue sits in the circle
+  date: (d, p) => { const t = posterTitle(d.title, p ? 124 : 150), T = p ? 770 : 1100, e = T + t.L.length * t.fs * .98, fs = p ? 44 : 50, l = p ? 400 : 330, y = p ? 90 : 250, s = p ? 800 : 920;
+    return logo(70, p ? 56 : 140) + (d.photo ? face({ photo: d.photo }, l, y, s, s, '50%', { pos: '50% 50%' }) : `<div style="${at(l, y, s, s)}border-radius:50%;background:${C.light ? C.fill[2][0] : C.fill[1][0]}"></div><div style="${at(p ? 640 : 610, p ? 300 : 500, 340, 410)}background:${C.light ? C.head : '#ffffff'};-webkit-mask:url(${asset('brand/badge.png')}) center/contain no-repeat;mask:url(${asset('brand/badge.png')}) center/contain no-repeat"></div>`)
+      // two digits reach over the photo, so it fades behind them
+      + (+d.num > 9 && d.photo ? `<div style="${at(-280, p ? 300 : 500, 1000, 640)}background:radial-gradient(closest-side,rgba(${C.soft},.85),rgba(${C.soft},.6) 55%,rgba(${C.soft},0))"></div>` : '')
+      + tx(d.mon, 74, p ? 319 : 518, 400, p ? 72 : 84, { wt: 800, lh: 1 }) + tx(String(+d.num), 56, p ? 356 : 560, 700, p ? 330 : 400, { wt: 800, lh: 1, ls: '-.03em', c: C.head }) + tx(d.day, 74, p ? 652 : 922, 400, p ? 60 : 70, { wt: 700, lh: 1 })
+      + titleBlock(t, 66, T, 948) + lines([[d.time, fs, { wt: 600 }], [d.venue, fs], [d.price, fs, { c: C.mute }]], e + (p ? 20 : 20), p ? 1.24 : 1.28)
+      + (p ? tx(d.url, 72, 1262, 936, 34, { c: C.mute }) : join(d, 72, 1686, 936)); },
+  // The venue fills the top and melts into the glow
+  photo: (d, p) => { const t = posterTitle(d.title, p ? 150 : 172), T = p ? 665 : 1000, e = T + t.L.length * t.fs * .98, fs = p ? 42 : 48;
+    return (d.photo ? topPhoto([{ photo: d.photo }], p ? 905 : 1250, C.light ? 88 : 98).replace(/42% 0%/g, '50% 50%') : '') + logo(70, p ? 56 : 140, d.photo ? '#ffffff' : C.wm) + titleBlock(t, 66, T, 948)
+      + tx(`${d.day} ${d.date}`, 72, e + 24, 936, p ? 54 : 62, { wt: 700 }) + lines([[d.time, fs], [d.venue, fs], [d.price, fs, { c: C.mute }]], e + (p ? 92 : 106), 1.26)
+      + (p ? tx(d.url, 72, 1262, 936, 34, { c: C.mute }) : join(d, 72, 1686, 936)); }
+};
+const POBG = { photo: ['night', 'light2'], date: ['fire', 'light2'] };
+export function posterCard(d, r = '916', style = 'date') { C = palette(d.theme || 'club', !!d.light); return shell(POBG[style][d.light ? 1 : 0], PO[style](d, r === '45'), r, d.light ? 'lt' : ''); }
+
 // Put the background in, recoloured when a theme other than Club is chosen
 export const withBg = async (html, theme) => { const m = /@bg:(\w+)@/.exec(html); return m ? html.replace(m[0], await themedBg(asset(`cards/${m[1]}.jpg`), theme, /^light/.test(m[1]))) : html; };
 
@@ -172,4 +205,6 @@ export function fitCards(root) {
     const max = +e.dataset.fs, fit = () => { let fs = max; e.style.fontSize = fs + 'px'; if (e.scrollWidth > e.clientWidth + .5) { fs = Math.max(8, Math.floor(max * e.clientWidth / e.scrollWidth * 4) / 4); e.style.fontSize = fs + 'px'; while (fs > 8 && e.scrollWidth > e.clientWidth + .5) { fs -= .25; e.style.fontSize = fs + 'px'; } } return fs; };
     if (e.dataset.alt) { e.textContent = e.dataset.full; if (fit() < max * .72) { e.textContent = e.dataset.alt; fit(); } } else fit();
   });
+  // lines of one title share one size
+  root.querySelectorAll('.ed.nc').forEach(c => { const L = [...c.querySelectorAll('[data-g=title]')]; if (L.length > 1) { const m = Math.min(...L.map(e => parseFloat(e.style.fontSize))); L.forEach(e => { e.style.fontSize = m + 'px'; }); } });
 }
