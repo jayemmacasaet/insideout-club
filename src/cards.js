@@ -10,7 +10,7 @@ export const setAssetBase = b => { BASE = b; };
 // ---------- photo prep: colour and black-and-white versions as data URLs ----------
 const cache = new Map();
 // Club black and white: evens out dim or yellow photos (local contrast, then a full tone range) and adds a hint of green
-const TONES = [[0, 9, 18, 14], [.35, 84, 94, 89], [.7, 176, 183, 179], [1, 249, 250, 249]];
+const TONES = [[0, 9, 18, 14], [.35, 84, 94, 89], [.7, 176, 183, 179], [1, 240, 243, 241]];
 function clubBW(a, w, h) {
   const n = w * h, g = new Uint8Array(n), T = 8, tw = w / T, th = h / T, maps = [];
   for (let i = 0; i < n; i++) g[i] = .299 * a[i * 4] + .587 * a[i * 4 + 1] + .114 * a[i * 4 + 2];
@@ -22,12 +22,19 @@ function clubBW(a, w, h) {
     const m = new Float32Array(256); let s = 0; for (let i = 0; i < 256; i++) { s += H[i] + ex / 256; m[i] = s * 255 / c; } maps.push(m);
   }
   const o = new Uint8Array(n), H = new Uint32Array(256);
+  // Local contrast only as much as the photo needs: flat or dim photos get more, good ones almost none (too much looks like HDR)
+  const q0 = new Uint32Array(256); for (let i = 0; i < n; i++) q0[g[i]]++;
+  const pct = f => { let s = 0, i = 0; while (i < 255 && (s += q0[i]) < n * f) i++; return i; };
+  const mix = Math.max(0, Math.min(.7, (190 - (pct(.95) - pct(.05))) / 110));
   for (let y = 0; y < h; y++) { const fy = Math.max(0, Math.min(T - 1, y / th - .5)), y0 = Math.floor(fy), y1 = Math.min(T - 1, y0 + 1), ky = fy - y0;
     for (let x = 0; x < w; x++) { const fx = Math.max(0, Math.min(T - 1, x / tw - .5)), x0 = Math.floor(fx), x1 = Math.min(T - 1, x0 + 1), kx = fx - x0, v = g[y * w + x];
       const q = (maps[y0 * T + x0][v] * (1 - kx) + maps[y0 * T + x1][v] * kx) * (1 - ky) + (maps[y1 * T + x0][v] * (1 - kx) + maps[y1 * T + x1][v] * kx) * ky;
-      o[y * w + x] = q; H[o[y * w + x]]++; } }
+      o[y * w + x] = v + (q - v) * mix; H[o[y * w + x]]++; } }
   let lo = 0, hi = 255, s = 0; while (lo < 254 && (s += H[lo]) < n * .01) lo++; s = 0; while (hi > lo + 1 && (s += H[hi]) < n * .01) hi--;
-  const L = []; for (let i = 0; i < 256; i++) { const t = Math.pow(Math.max(0, Math.min(1, (i - lo) / (hi - lo))), .85), k = t < .35 ? 0 : t < .7 ? 1 : 2, A = TONES[k], B = TONES[k + 1], f = (t - A[0]) / (B[0] - A[0]); L.push([1, 2, 3].map(c => A[c] + (B[c] - A[c]) * f)); }
+  // Bring the middle of the photo to a calm mid-grey instead of brightening every photo the same amount
+  let md = 0; s = 0; while (md < 255 && (s += H[md]) < n * .5) md++;
+  const mid = Math.max(.05, Math.min(.95, (md - lo) / (hi - lo))), gam = Math.max(.6, Math.min(1.35, Math.log(.4) / Math.log(mid)));
+  const L = []; for (let i = 0; i < 256; i++) { const t = Math.pow(Math.max(0, Math.min(1, (i - lo) / (hi - lo))), gam), k = t < .35 ? 0 : t < .7 ? 1 : 2, A = TONES[k], B = TONES[k + 1], f = (t - A[0]) / (B[0] - A[0]); L.push([1, 2, 3].map(c => A[c] + (B[c] - A[c]) * f)); }
   for (let i = 0; i < n; i++) { const c = L[o[i]]; a[i * 4] = c[0]; a[i * 4 + 1] = c[1]; a[i * 4 + 2] = c[2]; }
 }
 export function prepPhoto(url, max = 1200) {
