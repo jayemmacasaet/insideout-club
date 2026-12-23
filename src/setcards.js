@@ -42,7 +42,7 @@ const topPhoto = (P, h) => `<div class="tph" style="${at(0, 0, 1080, h)}">${P.le
 
 // ---------- layouts ----------
 const L = {
-  full: d => topPhoto(d.people, 1300) + logo(70, 140, '#ffffff') + (d.title.includes('\n') ? head(d.title, 70, 1050, 940, 150) : head(d.title, 66, 1184, 948, 200)) + who(d, 72, 1376, 936, 68) + line(d.line, 72, 1470) + event(d.meta, 72, 1610),
+  full: d => topPhoto(d.people, 1300) + logo(70, 140, '#ffffff') + (d.title.includes('\n') ? head(d.title, 66, 980, 948, 184) : head(d.title, 66, 1184, 948, 200)) + who(d, 72, 1376, 936, 68) + line(d.line, 72, 1470) + event(d.meta, 72, 1610),
   head: d => logo(70, 140) + head(d.title, 66, 312, 948, 200) + (d.people.length > 1 ? face(d.people[0], 70, 560, 464, 850, `${u(40)} 0 0 ${u(40)}`) + face(d.people[1], 546, 560, 464, 850, `0 ${u(40)} ${u(40)} 0`, { f: 2 }) : face(d.people[0], 70, 560, 940, 850)) + who(d, 72, 1444, 936, 60) + line(d.line, 72, 1522, 936, 44) + eventRow(d.meta, 1640),
   edgeR: d => logo(70, 140) + face(d.people[0], 250, 290, 980, 980, '50%', { pos: '40% 18%', pad: `0 ${u(130)} 0 0` }) + `<div class="shade" style="${at(-260, 960, 1000, 700)}"></div>` + head(d.title, 66, 1070, 560, 220) + who(d, 560, 1336, 460, 50) + line(d.line, 560, 1400, 460, 50) + event(d.meta, 72, 1610),
   edgeL: d => logo(680, 140) + face(d.people[0], -120, 270, 880, 880, '50%', { pos: '60% 18%', pad: `0 0 0 ${u(120)}` }) + head(d.title, 310, 1090, 700, 190, 'right') + who(d, 210, 1488, 800, 56, 'right') + line(d.line, 72, 1562, 938, 42, 'right') + tx(d.meta.session, 460, 1664, 550, 38, { wt: 700, al: 'right' }) + tx(place(d.meta), 460, 1713, 550, 38, { al: 'right' }) + tx(CLUB_HANDLE, 72, 1714, 370, 34, { c: C.mute }),
@@ -63,7 +63,7 @@ const L = {
 };
 // 4:5 post: every player card shares the full-photo layout, so nothing gets cramped
 const post = d => { const t = d.title.replace('\n', ' '), two = t.length > 14 && d.title.includes('\n');
-  return topPhoto(d.people, 1000) + `<div style="${at(0, 1090, 1080, 260)}background:linear-gradient(0deg,${C.bg}cc,${C.bg}00)"></div>` + logo(70, 56, '#ffffff') + (two ? head(d.title, 66, 772, 948, 124) : head(t, 66, 870, 948, t.length > 14 ? 104 : 150)) + who(d, 72, 1032, 936, 60) + line(d.line, 72, 1110, 936, 44) + eventRow(d.meta, 1206); };
+  return topPhoto(d.people, 1000) + `<div style="${at(0, 1090, 1080, 260)}background:linear-gradient(0deg,${C.bg}cc,${C.bg}00)"></div>` + logo(70, 56, '#ffffff') + (two ? head(d.title, 66, 736, 948, 142) : head(t, 66, 870, 948, t.length > 14 ? 104 : 150)) + who(d, 72, 1032, 936, 60) + line(d.line, 72, 1110, 936, 44) + eventRow(d.meta, 1206); };
 
 // Rows of faces, best placed in the middle
 const middleOut = a => { const o = []; a.forEach((x, i) => i % 2 ? o.unshift(x) : o.push(x)); return o; };
@@ -87,7 +87,7 @@ const T = {
 
 // ---------- from app data to a card ----------
 const AWARD = {
-  mvp: { t: 'PLAYER OF\nTHE NIGHT', bg: 'night', l: 'full' }, spirit: { t: 'Spirit\naward', bg: 'c', l: 'edgeL' }, flawless: { t: 'Flawless', bg: 'd', l: 'head' }, fire: { t: 'On\nfire', bg: 'fire', l: 'edgeR' },
+  mvp: { t: 'Player of\nthe night', bg: 'night', l: 'full' }, spirit: { t: 'Spirit\naward', bg: 'c', l: 'edgeL' }, flawless: { t: 'Flawless', bg: 'd', l: 'head' }, fire: { t: 'On\nfire', bg: 'fire', l: 'edgeR' },
   ice: { t: 'Ice cold', bg: 'ice', l: 'stats' }, comeback: { t: 'Comeback', bg: 'b', l: 'pass' }, rise: { t: 'Rising star', bg: 'month', l: 'stats' }, duo: { t: 'Dynamic duo', bg: 'a', l: 'pairR' },
   upset: { t: 'Biggest upset', bg: 'c', l: 'over' }, bestduo: { t: 'Best duo', bg: 'b', l: 'pairL' }, bagel: { t: 'Bagel', bg: 'd', l: 'head' }
 };
