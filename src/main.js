@@ -257,10 +257,11 @@ function inviteData(v) {
   const when = d => { const date = cardDay(d), [num, mon] = date.split(' '); return { date, num, mon, day: fmtDate(d, { weekday: 'short' }).slice(0, 3).toUpperCase() }; };
   if (k === 's') {
     const s = D.session; if (!s || s.id !== id) return null;
-    return { title: s.title || 'Open play', url, cta: 'Save your spot', ...when(s.starts_at),
+    const left = Math.max(0, s.cap - (s.state?.checked || []).length), open = !s.cap ? '' : left ? `${left} slot${left === 1 ? '' : 's'} left` : 'Fully booked'; // same count as Home
+    return { title: s.title || 'Open play', url, open, cta: s.cap && !left ? 'See you on court' : 'Save your spot', ...when(s.starts_at),
       time: fmtDate(s.starts_at, { hour: 'numeric', minute: '2-digit' }) + (s.ends_at ? ' – ' + fmtDate(s.ends_at, { hour: 'numeric', minute: '2-digit' }) : ''),
       venue: s.venue || '', photo: locPhoto(s.venue) || D.club.court_photo,
-      price: [s.fee ? peso(s.fee) + ' per player' : 'Free entry', s.cap ? s.cap + ' slots' : ''].filter(Boolean).join(' | ') };
+      price: [s.fee ? peso(s.fee) + ' per player' : 'Free entry', open].filter(Boolean).join(' | ') };
   }
   const e = (D.events || []).find(x => String(x.id) === id); if (!e) return null;
   const dv = (e.divisions || []).length;
@@ -2458,7 +2459,7 @@ const act = {
     // the full-photo poster needs a venue photo
     showStory(0, [['date', 'Invite'], ['photo', 'Invite photo'], ['head', 'Invite headline'], ['pass', 'Invite pass']].filter(x => d.photo || x[0] !== 'photo').map(([style, label]) => ({ k: 'poster', style, d, label, who: d.title })));
   },
-  invShare: (v, b) => { const d = CUR[+($('.story-wrap')?.dataset.i || 0)]?.d; if (d) saveCard(b, `${d.title}, ${d.day} ${d.date}${d.time ? ', ' + d.time : ''}. ${d.cta}: ${location.origin}`); },
+  invShare: (v, b) => { const d = CUR[+($('.story-wrap')?.dataset.i || 0)]?.d; if (d) saveCard(b, `${d.title}, ${d.day} ${d.date}${d.time ? ', ' + d.time : ''}. ${d.open ? d.open + '. ' : ''}${d.cta}: ${location.origin}`); },
   // login
   google: async () => { const { error } = await sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: location.origin } }); if (error) toast(error.message); },
   emailLink: async (v, b) => {

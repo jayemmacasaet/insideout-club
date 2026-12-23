@@ -171,7 +171,7 @@ const lines = (L, t, step) => L.filter(x => x[0]).map(([x, fs, o], i, a) => { co
 const join = (d, l, t, w) => tx(d.cta, l, t, w, 42, { wt: 700 }) + tx(d.url, l, t + 56, w, 36, { c: C.mute });
 // Venue photo in a rounded frame, or the club badge when the venue has none
 const frame = (d, l, t, w, h, rad) => d.photo ? face({ photo: d.photo }, l, t, w, h, rad, { pos: '50% 50%' }) : `<div style="${at(l, t, w, h)}border-radius:${u(rad)};background:${C.light ? C.fill[2][0] : C.fill[1][0]}"></div><div style="${at(l, t + h * .17, w, h * .66)}background:${C.light ? C.head : '#ffffff'};-webkit-mask:url(${asset('brand/badge.png')}) center/contain no-repeat;mask:url(${asset('brand/badge.png')}) center/contain no-repeat"></div>`;
-const facts = d => { const [fee, more] = d.price.split(' | '), m = /^(\d+) (\w)(\w+)$/.exec(more || ''); return { fee, more: m && [m[2].toUpperCase() + m[3], m[1]] }; };
+const facts = d => { const [fee, more] = d.price.split(' | '), m = /^(\d+) (\w)(\w+)$/.exec(more || ''); return { fee, more: d.open ? ['Slots', d.open] : m && [m[2].toUpperCase() + m[3], m[1]] }; };
 // Narrow spots: drop what follows a comma, then cut at a word
 const brief = (v, n = 34) => { let x = String(v || ''); if (x.length > n) x = x.split(',')[0]; if (x.length > n) x = x.slice(0, n).replace(/\s+\S*$/, '').replace(/\s+(and|&|of|at|the)$/i, '') + '…'; return x; };
 const PO = {
@@ -203,7 +203,10 @@ const PO = {
       + (p ? tx(d.url, 70, 1262, 940, 34, { al: 'center' }) : tx(d.cta, 70, 1640, 940, 42, { wt: 700, al: 'center' }) + tx(d.url, 70, 1696, 940, 36, { c: C.mute, al: 'center' })); }
 };
 const POBG = { photo: ['night', 'light2'], date: ['fire', 'light2'], head: ['d', 'light1'], pass: ['b', 'light2.x'] };
-export function posterCard(d, r = '916', style = 'date') { C = palette(d.theme || 'club', !!d.light); return shell(POBG[style][d.light ? 1 : 0], PO[style](d, r === '45'), r, d.light ? 'lt' : ''); }
+export function posterCard(d, r = '916', style = 'date') { C = palette(d.theme || 'club', !!d.light); 
+  // the live slot count stands out a little from the text around it
+  const body = PO[style](d, r === '45'), x = d.open && esc(d.open);
+  return shell(POBG[style][d.light ? 1 : 0], x ? body.replace(x, `<span style="color:${C.head};font-weight:600">${x}</span>`) : body, r, d.light ? 'lt' : ''); }
 
 // Put the background in, recoloured when a theme other than Club is chosen
 export const withBg = async (html, theme) => { const m = /@bg:(\w+)@/.exec(html); return m ? html.replace(m[0], await themedBg(asset(`cards/${m[1]}.jpg`), theme, /^light/.test(m[1]))) : html; };
