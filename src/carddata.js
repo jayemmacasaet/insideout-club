@@ -26,7 +26,9 @@ async function draw(it, ctx, r, theme, light) {
   const nm = ids => ids.map(id => P(id).name).join(' & '), sh = ids => ids.map(id => first(P(id).name)).join(' & ');
   if (it.k === 'award') {
     const row = it.a.ids.length === 1 && it.res ? it.res.rows.find(x => x.id === it.a.ids[0]) : null;
-    return playerCard({ theme, light, ...awardData(it.a, row), addEvent: true, people: await people(it.a.ids), meta }, r);
+    // Clutch: show the close wins themselves (11–9, 12–10…)
+    const close = it.a.k === 'ice' && it.a.ids.length === 1 ? ctx.matches(it.a.ids[0]).filter(g => { const [x, y] = String(g.s).split('–').map(Number); return g.w && x - y <= 2; }) : null;
+    return playerCard({ theme, light, ...awardData(it.a, row), ...(close && close.length ? { games: close, gamesLabel: close.length === 1 ? 'Close win' : 'Close wins' } : {}), addEvent: true, people: await people(it.a.ids), meta }, r);
   }
   if (it.k === 'night') {
     const n = it.a, x = n.r;
