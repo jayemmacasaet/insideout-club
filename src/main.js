@@ -278,14 +278,17 @@ function inviteData(v) {
   let raf = 0;
   addEventListener('scroll', () => {
     if (raf || !HOMEV || !HOMEV.isConnected) return;
-    raf = requestAnimationFrame(() => { raf = 0; if (!RM) { const k = Math.min(1, Math.max(0, scrollY / (HOMEV.offsetHeight || 1))); HOMEV.style.setProperty('--hk', k.toFixed(3)); } bannerClip(); });
+    raf = requestAnimationFrame(() => { raf = 0; bannerClip(); });
   }, { passive: true });
   addEventListener('resize', () => bannerClip());
+  addEventListener('pageshow', () => bannerClip()); document.addEventListener('visibilitychange', () => { if (!document.hidden) bannerClip(); });
 })();
 // The page in front is see-through (so the usual background shows), so the video is cut off along the page's
 // top edge instead, in a straight line.
 function bannerClip() {
   if (!HOMEV || !HOMEV.isConnected) return;
+  // fade/dim follows how far the page has scrolled; worked out fresh every time so it can't get stuck after a tab change
+  HOMEV.style.setProperty('--hk', RM ? '0' : Math.min(1, Math.max(0, scrollY / (HOMEV.offsetHeight || 1))).toFixed(3));
   const cv = HOMEV.parentElement && HOMEV.parentElement.querySelector('.hcover'); if (!cv) return;
   const r = HOMEV.getBoundingClientRect();
   const b = Math.max(0, Math.min(r.height, cv.getBoundingClientRect().top - r.top));
