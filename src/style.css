@@ -1533,3 +1533,7 @@ button.slot{width:100%;text-align:left;border:0;font:inherit;color:inherit}
 .enter>.hcover{animation:none}
 .enter .hcover>*{animation:rise .6s var(--ease) both;animation-delay:calc(var(--i,0)*55ms)}
 @media (min-width:760px){.hcover{margin-top:-28px;padding-top:28px}}
+/* page in front is see-through again (normal background); the video is clipped along its rounded top edge instead */
+.hvid{margin-bottom:0}
+.hcover{margin-top:-26px;padding-top:26px;background:none;-webkit-backdrop-filter:none;backdrop-filter:none;box-shadow:none;border-radius:0;min-height:0}
+@media (min-width:760px){.hcover{margin-top:-26px;padding-top:30px}}
