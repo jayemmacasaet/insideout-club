@@ -1490,3 +1490,7 @@ button.slot{width:100%;text-align:left;border:0;font:inherit;color:inherit}
 @keyframes cshine{to{background-position:-60% 0}}
 .sbox.tilt::after{content:'';position:absolute;inset:0;z-index:3;pointer-events:none;border-radius:24px;background:radial-gradient(60% 45% at var(--gx,50%) var(--gy,30%),rgba(255,255,255,.28),transparent 70%);mix-blend-mode:soft-light}
 .awc{transition:transform .35s var(--spring)}
+.sbox.swap{animation:cardSwap .32s cubic-bezier(.2,.9,.3,1) backwards}
+.sbox.swap[data-dir="-1"]{animation-name:cardSwapB}
+@keyframes cardSwap{from{opacity:.35;transform:perspective(900px) translateX(22px) scale(.98)}}
+@keyframes cardSwapB{from{opacity:.35;transform:perspective(900px) translateX(-22px) scale(.98)}}

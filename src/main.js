@@ -772,7 +772,7 @@ function fitStory() {
 }
 addEventListener('resize', fitStory);
 let drawSeq = 0;
-async function drawStory() {
+async function drawStory(mode = 'tweak') {
   const w = $('.story-wrap'); if (!w) return;
   const it = CUR[+w.dataset.i], bx = w.querySelector('.sbox'), seq = ++drawSeq;
   fitStory();
@@ -781,15 +781,15 @@ async function drawStory() {
   bx.innerHTML = html; fitStory();
   await cardFonts();
   fitCards(bx);
-  cardMotion(bx, it);
+  cardMotion(bx, it, mode);
 }
 // Motion in the card viewer: cards rise in, gold cards get a shine, the member card tilts, and your own big moments get confetti
-function cardMotion(bx, it) {
-  if (RM) return;
-  bx.classList.remove('pop'); void bx.offsetWidth; bx.classList.add('pop');
+function cardMotion(bx, it, mode) {
+  bx.classList.toggle('tilt', !!(it && it.k === 'member'));
+  if (RM || mode === 'tweak') return;
+  bx.classList.remove('pop', 'swap'); void bx.offsetWidth; bx.classList.add(mode === 'nav' ? 'swap' : 'pop');
   bx.querySelector('.cshine')?.remove();
   if (bx.querySelector('.t-gold')) { const sh = document.createElement('i'); sh.className = 'cshine'; bx.append(sh); setTimeout(() => sh.remove(), 2200); }
-  bx.classList.toggle('tilt', it && it.k === 'member');
   const me = D.me && D.me.id, mine = it && me && (it.ids || []).includes(me);
   const big = it && ((it.k === 'award' && ['mvp', 'bagel', 'flawless', 'spirit'].includes(it.a && it.a.k)) || (it.k === 'ms' && it.m && (it.m.k === 'welcome' || it.m.k === 'level' || (it.m.k === 'wins' && it.m.n === 1) || it.m.n >= 50)));
   if (mine && big) {
@@ -816,7 +816,16 @@ function cardMotion(bx, it) {
     }, { passive: true });
   }
 })();
-function showStory(i, list) { if (list) { CUR = list; SAC = null; SV = null; } $('#story').innerHTML = storyHTML(i); drawStory(); }
+function showStory(i, list) { if (list) { CUR = list; SAC = null; SV = null; } $('#story').innerHTML = storyHTML(i); drawStory('open'); }
+// Next / previous card: keep the viewer and the current card on screen, swap in the new card when it's ready
+function navStory(i) {
+  const w = $('.story-wrap'); if (!w || !CUR[i]) return showStory(i);
+  const old = +w.dataset.i, t = document.createElement('div'); t.innerHTML = storyHTML(i);
+  const nw = t.firstElementChild; w.dataset.i = i;
+  for (const sel of ['.stog', '.sacc', '.sdots', '.story-acts']) { const a = w.querySelector(sel), b = nw.querySelector(sel); if (a && b) a.replaceWith(b); }
+  const bx = w.querySelector('.sbox'), nb = nw.querySelector('.sbox'); if (bx && nb) { bx.setAttribute('aria-label', nb.getAttribute('aria-label')); bx.dataset.dir = (i > old && !(old === 0 && i === CUR.length - 1)) || (old === CUR.length - 1 && i === 0) ? '1' : '-1'; }
+  drawStory('nav');
+}
 
 // Save the card as a clean PNG: 1080x1920 (story) or 1080x1350 (post), nothing else from the screen
 const IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
@@ -2495,10 +2504,10 @@ const act = {
     if (x && x.state) { const st = { ...x.state }; delete st.spirit; x.state = st; }
     toast('Spirit award removed', false); closeSheet(); update(false);
   },
-  storyNav: v => showStory(+v),
-  storyVar: (v, b) => { SV = v; const sv = b.closest('.svar'); sv.dataset.v = v; sv.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x.dataset.v === v)); drawStory(); },
-  storyAcc: (v, b) => { SAC = v; b.parentElement.querySelectorAll(':scope > button').forEach(x => x.setAttribute('aria-pressed', x === b)); drawStory(); },
-  storySize: (v, b) => { SR = v; const sv = b.closest('.svar'); sv.dataset.v = v === '916' ? 'light' : 'dark'; sv.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x.dataset.v === v)); drawStory(); },
+  storyNav: v => navStory(+v),
+  storyVar: (v, b) => { SV = v; const sv = b.closest('.svar'); sv.dataset.v = v; sv.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x.dataset.v === v)); drawStory('tweak'); },
+  storyAcc: (v, b) => { SAC = v; b.parentElement.querySelectorAll(':scope > button').forEach(x => x.setAttribute('aria-pressed', x === b)); drawStory('tweak'); },
+  storySize: (v, b) => { SR = v; const sv = b.closest('.svar'); sv.dataset.v = v === '916' ? 'light' : 'dark'; sv.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x.dataset.v === v)); drawStory('tweak'); },
   storyX: () => { $('#story').innerHTML = ''; },
   storyClose: (v, b, e) => { if (e.target === b) $('#story').innerHTML = ''; },
   share: (v, b) => saveCard(b),
