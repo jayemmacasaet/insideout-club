@@ -1540,3 +1540,4 @@ button.slot{width:100%;text-align:left;border:0;font:inherit;color:inherit}
 .hcover,.hcover{margin-top:0;padding-top:18px}
 @media (min-width:760px){.hcover{margin-top:0;padding-top:28px}}
 @media (min-width:760px){.hvid .hvtag{width:min(72%,1100px)}}
+:root[data-mode] .lbx .pill.rdy{color:var(--on)}
