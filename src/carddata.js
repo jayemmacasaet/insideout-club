@@ -8,6 +8,14 @@ const first = n => String(n || '').trim().split(/\s+/)[0];
 const twoLines = t => { const w = String(t).trim().replace(/^Open Play\b/, 'Open play').split(/\s+/); let b = 1, d = 1e9; for (let i = 1; i < w.length; i++) { const m = Math.max(w.slice(0, i).join(' ').length, w.slice(i).join(' ').length); if (m < d) { d = m; b = i; } } return w.length < 2 ? w[0] : w.slice(0, b).join(' ') + '\n' + w.slice(b).join(' '); };
 
 // Your own cards are designed light, awards and night cards dark; both exist in the other version too
+// Member card rows: who they are, how they play, what they've won (4:5 post drops the partner row to fit)
+const memberRows = (d, r) => {
+  const aw = (d.badges || []).filter(([t]) => !/ games$/.test(t)), tot = aw.reduce((n, [, c]) => n + c, 0);
+  const awards = aw.length ? `${aw[0][0]}${aw[0][1] > 1 ? ' ×' + aw[0][1] : ''}${tot > aw[0][1] ? ` +${tot - aw[0][1]}` : ''}` : '';
+  const rec = d.stats[0][0] + (d.stats[2] && d.stats[2][0] !== '–' ? ` · ${d.stats[2][0]}` : '');
+  return [['Member', `${String(d.no).replace('#', '')} · since ${d.since}`], [d.stats[0][1], rec], ['Games played', d.stats[1][0]], ['Rating', `${d.rating}, ${d.level}`],
+    ...(awards ? [['Awards', awards]] : []), ...(d.partner && r !== '45' ? [['Partner', d.partner]] : [])];
+};
 export const cardMode = it => ['night', 'ms', 'member'].includes(it.k) ? 'light' : 'dark';
 export const setCard = async (it, ctx, r, theme = 'club', mode) => withBg(await draw(it, ctx, r, theme, (mode || cardMode(it)) === 'light'), theme);
 async function draw(it, ctx, r, theme, light) {
@@ -37,7 +45,7 @@ async function draw(it, ctx, r, theme, light) {
   if (it.k === 'member') {
     const d = ctx.member(it.ids[0]);
     return playerCard({ theme, title: P(it.ids[0]).name, member: true, sub: false, bg: 'b', lightBg: 'light2', layout: 'pass', light, people: await people(it.ids), meta,
-      rows: [['Member', String(d.no).replace('#', '')], ['Since', d.sinceLong || d.since], [d.stats[0][1], d.stats[0][0]], ['Rating', `${d.rating}, ${d.level}`]] }, r);
+      rows: memberRows(d, r) }, r);
   }
   const rows = it.res.rows, count = `${pl(rows.length, 'player')}, ${pl(ctx.gameCount, 'game')}`;
   if (it.k === 'open') return nightCard('open', { theme, light, title: twoLines(meta.session), count, meta }, r);
