@@ -1478,3 +1478,15 @@ button.slot{width:100%;text-align:left;border:0;font:inherit;color:inherit}
 /* money still to collect at the venue: quieter than payments waiting for an admin */
 .pendbox.due{background:var(--glass);border-color:var(--line,rgba(128,128,128,.25))}
 .prow .av{flex:none}
+
+/* card viewer motion */
+.sbox{position:relative;transform:perspective(900px) rotateX(var(--rx,0deg)) rotateY(var(--ry,0deg));transition:transform .5s var(--spring)}
+.sbox.tilt{transition:transform .12s linear}
+.sbox.pop{animation:cardIn .6s cubic-bezier(.2,1.25,.4,1) backwards}
+@keyframes cardIn{from{opacity:0;transform:perspective(900px) translateY(34px) scale(.92)}}
+.sbox .cshine{position:absolute;inset:0;z-index:3;pointer-events:none;border-radius:24px;overflow:hidden;
+  background:linear-gradient(105deg,transparent 35%,rgba(255,244,200,.55) 48%,rgba(255,255,255,.75) 50%,rgba(255,244,200,.55) 52%,transparent 65%) no-repeat;background-size:250% 100%;background-position:150% 0;
+  mix-blend-mode:soft-light;animation:cshine 1.4s .45s ease-in-out both}
+@keyframes cshine{to{background-position:-60% 0}}
+.sbox.tilt::after{content:'';position:absolute;inset:0;z-index:3;pointer-events:none;border-radius:24px;background:radial-gradient(60% 45% at var(--gx,50%) var(--gy,30%),rgba(255,255,255,.28),transparent 70%);mix-blend-mode:soft-light}
+.awc{transition:transform .35s var(--spring)}

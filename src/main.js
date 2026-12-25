@@ -781,7 +781,41 @@ async function drawStory() {
   bx.innerHTML = html; fitStory();
   await cardFonts();
   fitCards(bx);
+  cardMotion(bx, it);
 }
+// Motion in the card viewer: cards rise in, gold cards get a shine, the member card tilts, and your own big moments get confetti
+function cardMotion(bx, it) {
+  if (RM) return;
+  bx.classList.remove('pop'); void bx.offsetWidth; bx.classList.add('pop');
+  bx.querySelector('.cshine')?.remove();
+  if (bx.querySelector('.t-gold')) { const sh = document.createElement('i'); sh.className = 'cshine'; bx.append(sh); setTimeout(() => sh.remove(), 2200); }
+  bx.classList.toggle('tilt', it && it.k === 'member');
+  const me = D.me && D.me.id, mine = it && me && (it.ids || []).includes(me);
+  const big = it && ((it.k === 'award' && ['mvp', 'bagel', 'flawless', 'spirit'].includes(it.a && it.a.k)) || (it.k === 'ms' && it.m && (it.m.k === 'welcome' || it.m.k === 'level' || (it.m.k === 'wins' && it.m.n === 1) || it.m.n >= 50)));
+  if (mine && big) {
+    const key = 'iopc-cf-' + ((it.session && it.session.id) || '') + '-' + it.label;
+    let seen = false; try { seen = !!localStorage.getItem(key); localStorage.setItem(key, '1'); } catch (e) { }
+    if (!seen) setTimeout(() => confetti(), 350);
+  }
+}
+// Member card tilts with your finger (and with the phone on Android)
+(() => {
+  const set = (bx, rx, ry, gx, gy) => { bx.style.setProperty('--rx', rx + 'deg'); bx.style.setProperty('--ry', ry + 'deg'); bx.style.setProperty('--gx', gx + '%'); bx.style.setProperty('--gy', gy + '%'); };
+  addEventListener('pointermove', e => {
+    if (RM) return; const bx = e.target.closest && e.target.closest('.sbox.tilt'); if (!bx) return;
+    const r = bx.getBoundingClientRect(), px = (e.clientX - r.left) / r.width, py = (e.clientY - r.top) / r.height;
+    set(bx, ((.5 - py) * 14).toFixed(2), ((px - .5) * 14).toFixed(2), (px * 100).toFixed(0), (py * 100).toFixed(0));
+  }, { passive: true });
+  addEventListener('pointerleave', () => document.querySelectorAll('.sbox.tilt').forEach(bx => set(bx, 0, 0, 50, 30)), true);
+  addEventListener('pointerup', e => { if (e.pointerType !== 'mouse') document.querySelectorAll('.sbox.tilt').forEach(bx => set(bx, 0, 0, 50, 30)); }, true);
+  if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission !== 'function') {
+    addEventListener('deviceorientation', e => {
+      if (RM || e.beta == null) return; const bx = document.querySelector('.sbox.tilt'); if (!bx) return;
+      const ry = Math.max(-8, Math.min(8, (e.gamma || 0) / 3)), rx = Math.max(-8, Math.min(8, ((e.beta || 0) - 45) / -4));
+      set(bx, rx.toFixed(2), ry.toFixed(2), (50 + ry * 5).toFixed(0), (30 - rx * 5).toFixed(0));
+    }, { passive: true });
+  }
+})();
 function showStory(i, list) { if (list) { CUR = list; SAC = null; SV = null; } $('#story').innerHTML = storyHTML(i); drawStory(); }
 
 // Save the card as a clean PNG: 1080x1920 (story) or 1080x1350 (post), nothing else from the screen

@@ -415,3 +415,8 @@
 .ed.cln.av .mid>*{flex-shrink:0}
 .ed.cln.av.r45 .mid>*,.ed.cln.av.r45 .col>.top,.ed.cln.av.r45 .col>.ft2{top:auto;bottom:auto}
 .ed.cln.av .ah .k{margin-bottom:-1px;line-height:.92}.ed.cln.av .ah.two .g{line-height:.8;margin-top:0}
+/* hero-stat ring fills up when the card appears */
+@property --p{syntax:'<percentage>';inherits:true;initial-value:100%}
+.ed.cln.av .ring{animation:ringFill 1.1s .25s cubic-bezier(.3,.8,.3,1) backwards}
+@keyframes ringFill{from{--p:0%}}
+@media (prefers-reduced-motion:reduce){.ed.cln.av .ring{animation:none}}
