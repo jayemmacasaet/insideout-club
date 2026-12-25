@@ -1537,3 +1537,5 @@ button.slot{width:100%;text-align:left;border:0;font:inherit;color:inherit}
 .hvid{margin-bottom:0}
 .hcover{margin-top:-26px;padding-top:26px;background:none;-webkit-backdrop-filter:none;backdrop-filter:none;box-shadow:none;border-radius:0;min-height:0}
 @media (min-width:760px){.hcover{margin-top:-26px;padding-top:30px}}
+.hcover,.hcover{margin-top:0;padding-top:18px}
+@media (min-width:760px){.hcover{margin-top:0;padding-top:28px}}

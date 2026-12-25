@@ -283,13 +283,14 @@ function inviteData(v) {
   addEventListener('resize', () => bannerClip());
 })();
 // The page in front is see-through (so the usual background shows), so the video is cut off along the page's
-// rounded top edge instead: it shows down to the edge, and a little further into the two rounded corners.
+// top edge instead, in a straight line.
 function bannerClip() {
   if (!HOMEV || !HOMEV.isConnected) return;
   const cv = HOMEV.parentElement && HOMEV.parentElement.querySelector('.hcover'); if (!cv) return;
-  const r = HOMEV.getBoundingClientRect(), w = Math.round(r.width), R = 26;
+  const r = HOMEV.getBoundingClientRect();
   const b = Math.max(0, Math.min(r.height, cv.getBoundingClientRect().top - r.top));
-  HOMEV.style.clipPath = `path('M0 0H${w}V${(b + R).toFixed(1)}A${R} ${R} 0 0 0 ${w - R} ${b.toFixed(1)}H${R}A${R} ${R} 0 0 0 0 ${(b + R).toFixed(1)}Z')`;
+  HOMEV.style.clipPath = `inset(0 0 ${(r.height - b).toFixed(1)}px 0)`;
+}V${(b + R).toFixed(1)}A${R} ${R} 0 0 0 ${w - R} ${b.toFixed(1)}H${R}A${R} ${R} 0 0 0 0 ${(b + R).toFixed(1)}Z')`;
 }
 // Home banner: a looping b-roll video (16:9) with the club tagline. Built once and kept between screen refreshes so it never restarts.
 const HERO_VIDEO = '/media/hero.mp4', HERO_POSTER = '/media/hero.jpg';
