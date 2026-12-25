@@ -10,7 +10,7 @@ import './setcards.css';
 import { play, sfxOn, setSfx, playSticker } from './sfx.js';
 import { STICKERS, STICKER_IDS } from './stickers.js';
 import { registerSW, syncPush, enablePush, disablePush, pushState, pushIsOn } from './push.js';
-import { MODES, LEVELS, lvlOf, replay, fill, validScore, afterGame, sessionAwards, TIER, milestones, planNext, reshuffleNext, history, repeatNote } from './logic.js';
+import { MODES, LEVELS, lvlOf, replay, fill, validScore, afterGame, sessionAwards, TIER, milestones, monthlyAwards, planNext, reshuffleNext, history, repeatNote } from './logic.js';
 
 const SB_URL = import.meta.env.VITE_SUPABASE_URL, SB_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY;
 const sb = SB_URL && SB_KEY ? createClient(SB_URL, SB_KEY) : null;
@@ -609,6 +609,25 @@ function season() {
   });
   SEAS = { key: sig, list }; return list;
 }
+// Monthly awards: January 2027 onwards, each month's go live on the 1st of the next month at 9:00 AM Philippine time
+function releasedMonths(now = Date.now()) {
+  const out = []; let y = 2027, m = 1;
+  while (now >= Date.UTC(y, m, 1, 1)) { out.push(`${y}-${String(m).padStart(2, '0')}`); if (++m > 12) { m = 1; y++; } }
+  return out.reverse();
+}
+const MAM = new Map();
+function monthAw(ym) { const k = ym + '|' + D.games.length, hit = MAM.get(ym); if (hit && hit.k === k) return hit.v; const v = monthlyAwards(D.players, D.games, ym); MAM.set(ym, { k, v }); return v; }
+const monthName = ym => new Date(Date.UTC(+ym.slice(0, 4), +ym.slice(5) - 1, 15)).toLocaleDateString('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+function monthDeck(ym) {
+  const y = +ym.slice(0, 4), m = +ym.slice(5), session = { id: 'month-' + ym, title: monthName(ym), starts_at: new Date(Date.UTC(y, m, 1, 1)).toISOString(), venue: D.club.venue || '' };
+  return monthAw(ym).map(a => ({ k: 'award', label: a.title, who: a.ids.map(id => P(id).name).join(' & '), why: a.why, ids: a.ids, a, session, res: { rows: [], awards: [] } }));
+}
+function monthlyBlock() {
+  const L = releasedMonths().filter(ym => monthAw(ym).length);
+  if (!L.length) return `<div class="awc glass mteaser"><span class="medal">${ic(I.trophy)}</span><span class="tx"><small>Monthly awards</small><b>Player of the month &amp; Most improved</b><span>Announced on the 1st of every month at 9 AM. The first ones, for January, go out on Feb 1.</span></span></div>`;
+  return `<div class="shead"><h2>Monthly</h2><span>Announced on the 1st</span></div><div class="list">${L.map(ym => { const A = monthAw(ym), pom = A.find(a => a.k === 'pom'), mi = A.find(a => a.k === 'mi');
+    return `<button class="awc glass tap tr-gold" data-a="monthOpen" data-v="${ym}"><span class="medal mav">${pom ? av(pom.ids[0], 44) : ic(I.trophy)}</span><span class="tx"><small>Monthly awards</small><b>${esc(monthName(ym))}</b><span>${[pom && 'Player of the month: ' + esc(P(pom.ids[0]).name), mi && 'Most improved: ' + esc(P(mi.ids[0]).name)].filter(Boolean).join(' · ')}</span></span></button>`; }).join('')}</div>`;
+}
 const cardNo = n => 'No. ' + String(n).padStart(3, '0');
 // Your night: record, rating change, best partner, best game
 function myNight(sid, res, pid) {
@@ -664,7 +683,8 @@ function memberData(pid) {
   const p = P(pid), all = ratings(), s0 = all[pid] || { g: 0, w: 0, l: 0, r: +(p.rating0 ?? 3.2) };
   const mem = D.players.filter(x => x.user_id).sort((a, b) => (a.created_at || '') < (b.created_at || '') ? -1 : 1), no = mem.findIndex(x => x.id === pid);
   const cnt = {}; season().forEach(S => (S.res ? S.res.awards : []).forEach(a => { if (a.ids.includes(pid)) cnt[a.title] = (cnt[a.title] || 0) + 1; }));
-  const order = ['Player of the night', 'Spirit award', 'Flawless'];
+  releasedMonths().forEach(ym => monthAw(ym).forEach(a => { if (a.ids.includes(pid)) cnt[a.title] = (cnt[a.title] || 0) + 1; }));
+  const order = ['Player of the month', 'Player of the night', 'Most improved', 'Spirit award', 'Undefeated'];
   const badges = Object.entries(cnt).sort((a, b) => (order.indexOf(b[0]) + 1 ? 10 - order.indexOf(b[0]) : 0) - (order.indexOf(a[0]) + 1 ? 10 - order.indexOf(a[0]) : 0) || b[1] - a[1]);
   const gm = [500, 200, 100, 50, 25, 10].find(m => s0.g >= m); if (gm) badges.push([`${gm} games`, 1]);
   const yr = yearOf(), part = {}; let sw = 0, sl = 0;
@@ -707,6 +727,7 @@ function awardsList() {
       <span class="play" aria-hidden="true">${ic(I.arrow).replace('<svg', '<svg width="22" height="22"')}</span></button></div>`;
   };
   return `<h1 class="title">Club <span class="ser">Awards</span></h1><p class="sub">${L.length ? 'Tap a session to see its winners and save the award cards.' : 'Awards show up here after the first scored games of an open play.'}</p>
+  ${monthlyBlock()}
   ${L.length ? `<div class="awsl">${L.map(card).join('')}</div>` : '<div class="empty glass">No awards yet. Play a few games and they’ll appear here.</div>'}
   ${D.admin ? `<button class="awc glass tap" data-a="smpAwards" style="margin-top:14px;width:100%">${(() => { const x = D.session || (D.upcoming || [])[0] || L[0], ph = x && (x.group_photo || locPhoto(x.venue)) || D.club.court_photo; return ph ? `<span class="medal mthumb"><i style="background-image:url('${esc(ph)}')"></i>${ic(I.trophy)}</span>` : `<span class="medal">${ic(I.trophy)}</span>`; })()}<span class="tx"><small>Test · only admins see this</small><b>Sample award cards</b><span>Your real members, made-up results. Nothing is saved. Tap again for new winners.</span></span></button>` : ''}`;
 }
@@ -831,7 +852,7 @@ function cardMotion(bx, it, mode) {
   bx.querySelector('.cshine')?.remove();
   if (bx.querySelector('.t-gold')) { const sh = document.createElement('i'); sh.className = 'cshine'; bx.append(sh); setTimeout(() => sh.remove(), 2200); }
   const me = D.me && D.me.id, mine = it && me && (it.ids || []).includes(me);
-  const big = it && ((it.k === 'award' && ['mvp', 'bagel', 'flawless', 'spirit'].includes(it.a && it.a.k)) || (it.k === 'ms' && it.m && (it.m.k === 'welcome' || it.m.k === 'level' || (it.m.k === 'wins' && it.m.n === 1) || it.m.n >= 50)));
+  const big = it && ((it.k === 'award' && ['mvp', 'bagel', 'flawless', 'spirit', 'pom', 'mi'].includes(it.a && it.a.k)) || (it.k === 'ms' && it.m && (it.m.k === 'welcome' || it.m.k === 'level' || (it.m.k === 'wins' && it.m.n === 1) || it.m.n >= 50)));
   if (mine && big) {
     const key = 'iopc-cf-' + ((it.session && it.session.id) || '') + '-' + it.label;
     let seen = false; try { seen = !!localStorage.getItem(key); localStorage.setItem(key, '1'); } catch (e) { }
@@ -2528,6 +2549,7 @@ const act = {
   smpAwards: () => { const L = sampleDeck(); L.length ? showStory(0, L) : toast('Needs at least 4 members', true); },
   myCard: () => showStory(0, [{ k: 'member', label: 'Member card', who: D.me.name, ids: [D.me.id], session: null }]),
   spiritOpen: v => { const x = [...(D.open || []), ...(D.closed || [])].find(y => y.id === v), sp = x && x.state && x.state.spirit; openSheet({ k: 'spirit', sid: v, pick: sp ? sp.id : null, why: sp ? sp.why : '', had: !!sp }); },
+  monthOpen: v => { const L = monthDeck(v); if (L.length) showStory(0, L); },
   msOpen: v => showStory(+v, myCards()),
   spiritPick: v => { U.sheet.pick = v; sheetRerender(); },
   spiritWhy: v => { U.sheet.why = v; sheetRerender(); },

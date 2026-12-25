@@ -21,12 +21,11 @@ export function sampleNight(players, session) {
   const FILL = [
     ['mvp', 'Player of the night', 'Most wins of the session', () => [res.rows[0].id], []],
     ['spirit', 'Spirit award', 'Best energy, picked by the club', () => [pick(ids)], []],
-    ['flawless', 'Flawless', 'Won every game played', () => [pick(ids)], [['5–0', 'Record']], { w: 5, l: 0, g: 5, d: 21 }],
+    ['flawless', 'Undefeated', 'Won every game played', () => [pick(ids)], [['5–0', 'Record']], { w: 5, l: 0, g: 5, d: 21 }],
     ['fire', 'On fire', 'Longest winning streak', () => [pick(ids)], [['5', 'In a row']]],
-    ['ice', 'Ice cold', 'Best in close games', () => [pick(ids)], [['3', 'Close wins']], { w: 4, l: 2, g: 6, d: 5 }],
+    ['ice', 'Clutch', 'Won the close ones', () => [pick(ids)], [['3', 'Close wins']], { w: 4, l: 2, g: 6, d: 5 }],
     ['comeback', 'Comeback', 'Three straight wins after two losses', () => [pick(ids)], [['3', 'Straight wins']]],
     ['bagel', 'Bagel', 'Won a game without dropping a point', two, [['11–0', 'Score']]],
-    ['duo', 'Dynamic duo', 'Biggest win of the session', two, [['11–2', 'Score']]],
     ['upset', 'Biggest upset', 'Beat a higher-rated pair', two, [['11–8', 'Score'], ['0.45', 'Rating gap']]],
     ['bestduo', 'Best duo', 'Most wins as a pair', two, [['4', 'Wins together'], ['4–0', 'As a pair']]],
     ['rise', 'Rising star', 'Biggest rating jump', () => [pick(ids)], [['+0.18', 'Rating'], ['3.24', 'New rating']], { w: 5, l: 2, g: 7, d: 14 }]

@@ -352,14 +352,14 @@ export function sessionAwards(players, priorGames, tonightGames) {
   let x = first(ranked.filter(p => p.w >= 3));
   if (x) give('mvp', 'Player of the night', 'Most wins of the session', [x.id], [[rec(x), 'Record'], [pc(x), 'Win rate'], [sg(x.d), 'Point diff']]);
   // 2. Flawless: every unbeaten player with 4+ games
-  pl.filter(p => p.g >= 4 && p.l === 0).sort(rank).forEach(p => { if (!used.has(p.id)) give('flawless', 'Flawless', 'Won every game played', [p.id], [[rec(p), 'Record'], [sg(p.d), 'Point diff']]); });
+  pl.filter(p => p.g >= 4 && p.l === 0).sort(rank).forEach(p => { if (!used.has(p.id)) give('flawless', 'Undefeated', 'Won every game played', [p.id], [[rec(p), 'Record'], [sg(p.d), 'Point diff']]); });
   // 3. On fire: longest winning streak (4+)
   const streak = id => { let b = 0, c = 0; for (const r of log[id] || []) { c = r.won ? c + 1 : 0; b = Math.max(b, c); } return b; };
   x = first(pl.map(p => ({ ...p, s: streak(p.id) })).filter(p => p.s >= 4).sort((a, b) => b.s - a.s || rank(a, b)));
   if (x) give('fire', 'On fire', 'Longest winning streak', [x.id], [[String(x.s), 'In a row'], [rec(x), 'Record']]);
-  // 4. Ice cold: most wins by 2 points or less (2+)
+  // 4. Clutch: most wins by 2 points or less (2+)
   x = first(pl.map(p => ({ ...p, c: (log[p.id] || []).filter(r => r.won && r.m <= 2).length })).filter(p => p.c >= 2).sort((a, b) => b.c - a.c || rank(a, b)));
-  if (x) give('ice', 'Ice cold', 'Best in close games', [x.id], [[String(x.c), 'Close wins'], [rec(x), 'Record']]);
+  if (x) give('ice', 'Clutch', 'Won the close ones', [x.id], [[String(x.c), 'Close wins'], [rec(x), 'Record']]);
   // 5. Comeback: 2+ straight wins right after 2+ straight losses; biggest turnaround
   const turn = id => { const L = log[id] || []; let best = null; for (let i = 0; i < L.length; i++) { let l = 0; while (i + l < L.length && !L[i + l].won) l++; let w = 0; while (i + l + w < L.length && L[i + l + w].won) w++; if (l >= 2 && w >= 2 && (!best || l + w > best.l + best.w)) best = { l, w }; if (l) i += l - 1; } return best; };
   x = first(pl.map(p => ({ ...p, t: turn(p.id) })).filter(p => p.t).sort((a, b) => (b.t.l + b.t.w) - (a.t.l + a.t.w) || rank(a, b)));
@@ -368,9 +368,6 @@ export function sessionAwards(players, priorGames, tonightGames) {
   // 6a. Bagel: won a game without the other side scoring (given even if they already won something; it's rare)
   const bagel = tonightGames.filter(g => Math.min(g.score_a, g.score_b) === 0 && Math.max(g.score_a, g.score_b) > 0).map(g => ({ w: g.score_a > g.score_b ? g.team_a : g.team_b, s: `${Math.max(g.score_a, g.score_b)}–0`, c: g.court })).find(b => b.w.every(i => i));
   if (bagel) give('bagel', 'Bagel', 'Won a game without dropping a point', bagel.w, [[bagel.s, 'Score'], [String(bagel.c ?? '–'), 'Court']]);
-  // 6. Dynamic duo: biggest single-game margin (7+), both partners not yet awarded
-  const duo = big.filter(b => b.m >= 7 && b.w.every(i => !used.has(i))).sort((a, b) => b.m - a.m)[0];
-  if (duo) give('duo', 'Dynamic duo', 'Biggest win of the session', duo.w, [[duo.s, 'Score'], ['+' + duo.m, 'Margin'], [String(duo.c ?? '–'), 'Court']]);
   // 7. Biggest upset: lower-rated pair wins, gap 0.30+
   const up = upsets.filter(u => u.gap >= 0.3 && u.w.every(i => !used.has(i))).sort((a, b) => b.gap - a.gap)[0];
   if (up) give('upset', 'Biggest upset', 'Beat a higher-rated pair', up.w, [[up.s, 'Score'], [up.gap.toFixed(2), 'Rating gap']]);
@@ -386,6 +383,10 @@ export function sessionAwards(players, priorGames, tonightGames) {
   }
   const bd = Object.values(pairs).filter(o => o.w >= 3 && o.ids.some(i => !used.has(i))).sort((a, b) => b.w - a.w || a.l - b.l || b.d - a.d)[0];
   if (bd) give('bestduo', 'Best duo', 'Most wins as a pair', bd.ids, [[String(bd.w), 'Wins together'], [`${bd.w}–${bd.l}`, 'As a pair'], [sg(bd.d), 'Point diff']]);
+  else { // no pair won 3 together: the pair with the biggest single-game win (7+) gets it instead
+    const bw = big.filter(b => b.m >= 7 && b.w.length > 1 && b.w.every(i => i) && b.w.some(i => !used.has(i))).sort((a, b) => b.m - a.m)[0];
+    if (bw) give('bestduo', 'Best duo', 'Biggest win as a pair', bw.w, [[bw.s, 'Score'], ['+' + bw.m, 'Margin'], [String(bw.c ?? '–'), 'Court']]);
+  }
   // 10. Rising star: biggest rating gain (+0.10, 4+ games)
   x = first(pl.filter(p => p.g >= 4 && p.r - p.r0 >= 0.1).sort((a, b) => (b.r - b.r0) - (a.r - a.r0)));
   if (x) give('rise', 'Rising star', 'Biggest rating jump', [x.id], [['+' + (x.r - x.r0).toFixed(2), 'Rating'], [x.r.toFixed(2), 'New rating'], [rec(x), 'Record']]);
@@ -421,7 +422,7 @@ export function reshuffleNext(state, st, idx) {
 }
 
 // Award tiers: gold for the night's top honours, silver for skill and streaks, bronze for the fun ones
-export const TIER = { mvp: 'gold', flawless: 'gold', spirit: 'gold', fire: 'silver', ice: 'silver', comeback: 'silver', rise: 'silver', bestduo: 'silver', duo: 'silver', upset: 'silver', bagel: 'bronze' };
+export const TIER = { mvp: 'gold', flawless: 'gold', spirit: 'gold', fire: 'silver', ice: 'silver', comeback: 'silver', rise: 'silver', bestduo: 'silver', pom: 'gold', mi: 'gold', upset: 'silver', bagel: 'bronze' };
 
 // Personal milestones crossed during one session (games, wins, level), for one player
 const GAME_MS = [10, 25, 50, 100, 200, 500], WIN_MS = [1, 10, 25, 50, 100, 250];
@@ -438,5 +439,24 @@ export function milestones(players, allGames, sessionId, pid, levelOf) {
     const r0 = (replay(players, before)[pid] || {}).r, r1 = (replay(players, [...before, ...sg])[pid] || {}).r;
     if (r0 != null && r1 != null && a.g > 0 && levelOf(r1) !== levelOf(r0) && r1 > r0) out.push({ k: 'level', lv: levelOf(r1), r: r1, lv0: levelOf(r0), r0 });
   }
+  return out;
+}
+
+// Monthly awards for a month ('2027-01', Philippine time): Player of the month (most wins) and Most improved (biggest rating gain).
+// Only players with 2+ open plays and 8+ games that month can win, so one lucky night can't take it.
+export function monthlyAwards(players, games, ym) {
+  const [y, m] = ym.split('-').map(Number), from = new Date(Date.UTC(y, m - 1, 1, -8)).toISOString(), to = new Date(Date.UTC(y, m, 1, -8)).toISOString();
+  const G = games.filter(g => g.created_at >= from && g.created_at < to); if (!G.length) return [];
+  const st = {};
+  for (const g of G) { const aw = g.score_a > g.score_b, mg = Math.abs(g.score_a - g.score_b);
+    for (const [T, won] of [[g.team_a, aw], [g.team_b, !aw]]) for (const id of T) { if (!id) continue; const o = st[id] = st[id] || { id, s: new Set(), g: 0, w: 0, l: 0, d: 0 }; o.s.add(g.session_id); o.g++; won ? o.w++ : o.l++; o.d += won ? mg : -mg; } }
+  const el = Object.values(st).filter(o => o.s.size >= 2 && o.g >= 8), out = [];
+  const rec = o => `${o.w}–${o.l}`, pct = o => Math.round(o.w / o.g * 100) + '%';
+  const pom = el.slice().sort((a, b) => b.w - a.w || b.w / b.g - a.w / a.g || b.d - a.d)[0];
+  if (pom) out.push({ k: 'pom', title: 'Player of the month', why: 'Most wins of the month', ids: [pom.id], tier: 'gold', stats: [[String(pom.w), 'Wins'], [rec(pom), 'Record'], [pct(pom), 'Win rate'], [String(pom.s.size), 'Open plays']] });
+  const before = games.filter(g => g.created_at < from), upto = games.filter(g => g.created_at < to);
+  const r0 = replay(players, before), r1 = replay(players, upto), start = id => (r0[id] && r0[id].r) ?? +(((players.find(p => p.id === id) || {}).rating0) ?? 3.2);
+  const mi = el.map(o => ({ ...o, r: r1[o.id] && r1[o.id].r, r0: start(o.id) })).filter(o => o.r != null && o.r - o.r0 >= 0.05 && (!pom || o.id !== pom.id)).sort((a, b) => (b.r - b.r0) - (a.r - a.r0))[0];
+  if (mi) out.push({ k: 'mi', title: 'Most improved', why: 'Biggest rating gain of the month', ids: [mi.id], tier: 'gold', stats: [['+' + (mi.r - mi.r0).toFixed(2), 'Rating'], [mi.r.toFixed(2), 'New rating'], [rec(mi), 'Record'], [String(mi.s.size), 'Open plays']] });
   return out;
 }

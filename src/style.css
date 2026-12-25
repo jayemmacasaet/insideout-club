@@ -1545,3 +1545,7 @@ button.slot{width:100%;text-align:left;border:0;font:inherit;color:inherit}
 .awc .medal.mthumb{position:relative;overflow:hidden;background:#000;color:#fff;display:grid;place-items:center}
 .awc .medal.mthumb i{position:absolute;inset:0;background:center/cover no-repeat;filter:grayscale(1) brightness(.45) contrast(1.1)}
 .awc .medal.mthumb svg{position:relative;color:#fff;filter:drop-shadow(0 1px 3px rgba(0,0,0,.5))}
+.mteaser{width:100%;margin:0 0 14px;cursor:default}
+.mteaser .medal{background:linear-gradient(135deg,#9a7317,#e9cf6a 35%,#fff6cc 50%,#d8b040 65%,#8d6614);color:#2a1d02}
+.awc .medal.mav{background:none;padding:0;overflow:hidden}
+.awc .medal.mav .av{width:100%!important;height:100%!important;border-radius:inherit}

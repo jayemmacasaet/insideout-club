@@ -50,7 +50,7 @@ const stat = ([a, b], t, fs = 124) => tx(String(a).replace('–', '-'), 716, t, 
 const row = (a, b, last, pad = 21) => b === undefined ? '' : `<div class="rw2" style="padding:${u(pad)} 0;${last ? '' : `border-bottom:${u(2)} solid ${C.line}`}"><span style="font-size:${u(36)};color:${C.mute}">${esc(a)}</span><b class="ft1" style="font-size:${u(42)}">${esc(b)}</b></div>`;
 // light backgrounds can be mirrored, so the glow sits in a different corner from card to card
 const FLIP = { x: ' style="transform:scaleX(-1)"', y: ' style="transform:scaleY(-1)"', xy: ' style="transform:scale(-1)"' };
-const LIGHT_BG = { mvp: 'light2', spirit: 'light1.x', flawless: 'light1', fire: 'light2', ice: 'light1', comeback: 'light2.x', bagel: 'light2.y', duo: 'light1.x', upset: 'light2', bestduo: 'light1.y', rise: 'light1' };
+const LIGHT_BG = { mvp: 'light2', spirit: 'light1.x', flawless: 'light1', fire: 'light2', ice: 'light1', pom: 'light2', mi: 'light1', comeback: 'light2.x', bagel: 'light2.y', duo: 'light1.x', upset: 'light2', bestduo: 'light1.y', rise: 'light1' };
 const shell = (bg, body, r, k) => `<div class="ed nc${APPLE ? ' ap' : ''} ${k}${r === '45' ? ' r45' : ''}" style="background:${C.bg};color:${C.ink}"><img class="bgi" src="@bg:${bg.split('.')[0]}@" alt=""${FLIP[bg.split('.')[1]] || ''}>${r === '45' && !C.light ? `<div style="${at(0, 1090, 1080, 260)}background:linear-gradient(0deg,rgba(${C.rgb},.78),rgba(${C.rgb},0))"></div>` : ''}${body}</div>`;
 
 // Photo across the top that melts into the background (two photos side by side for a pair)
@@ -129,8 +129,8 @@ const T = {
 
 // ---------- from app data to a card ----------
 const AWARD = {
-  mvp: { t: 'Player of\nthe night', bg: 'night', l: 'full' }, spirit: { t: 'Spirit\naward', bg: 'c', l: 'edgeL' }, flawless: { t: 'Flawless', bg: 'd', l: 'head' }, fire: { t: 'On\nfire', bg: 'fire', l: 'edgeR' },
-  ice: { t: 'Ice cold', bg: 'ice', l: 'stats' }, comeback: { t: 'Comeback', bg: 'b', l: 'pass' }, rise: { t: 'Rising star', bg: 'month', l: 'stats' }, duo: { t: 'Dynamic duo', bg: 'a', l: 'pairR' },
+  mvp: { t: 'Player of\nthe night', bg: 'night', l: 'full' }, spirit: { t: 'Spirit\naward', bg: 'c', l: 'edgeL' }, flawless: { t: 'Undefeated', bg: 'd', l: 'head' }, fire: { t: 'On\nfire', bg: 'fire', l: 'edgeR' },
+  ice: { t: 'Clutch', bg: 'ice', l: 'stats' }, pom: { t: 'Player of\nthe month', bg: 'month', l: 'full' }, mi: { t: 'Most\nimproved', bg: 'c', l: 'full' }, comeback: { t: 'Comeback', bg: 'b', l: 'pass' }, rise: { t: 'Rising star', bg: 'month', l: 'stats' }, duo: { t: 'Dynamic duo', bg: 'a', l: 'pairR' },
   upset: { t: 'Biggest upset', bg: 'c', l: 'over' }, bestduo: { t: 'Best duo', bg: 'b', l: 'pairL' }, bagel: { t: 'Bagel', bg: 'd', l: 'head' }
 };
 const sg = n => (n > 0 ? '+' : n < 0 ? '−' : '') + Math.abs(n), pl = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
@@ -142,12 +142,15 @@ export function awardData(a, r) {
   if (a.k === 'mvp' && r) o.line = `Won ${r.w} of ${pl(r.g, 'game')}` + (r.s >= 3 ? `, ${r.s} in a row` : r.d > 0 ? `, ${sg(r.d)} points` : '');
   if (a.k === 'flawless' && r) o.line = `Won all ${pl(r.g, 'game')} played`;
   if (a.k === 'fire') o.line = `${v('In a row')} wins in a row`;
-  if (a.k === 'ice') { o.line = `${v('Close wins')} wins by two points or less`; o.stats = [[v('Close wins'), 'close wins'], [rec, 'record'], ...(r && r.d > 0 ? [[sg(r.d), 'points']] : [])]; }
+  if (a.k === 'ice') { o.line = `Won ${v('Close wins')} games by two points`; o.stats = [[v('Close wins'), 'close wins'], [rec, 'record'], ...(r && r.d > 0 ? [[sg(r.d), 'points']] : [])]; }
   if (a.k === 'rise') { o.big = 112; o.line = `${v('Rating')} rating in one night`; o.stats = [[v('Rating'), 'rating gained'], [v('New rating'), 'new rating'], [rec, 'record']]; }
   if (a.k === 'comeback') { const l = (/after (\w+) loss/i.exec(a.why) || [])[1]; o.line = a.why; o.rows = [['Result', `${v('Straight wins')} straight wins`], ...(l ? [['After', pl(WORD[l] || +l || l, 'loss').replace('losss', 'losses')]] : [])]; }
   if (a.k === 'duo') o.line = `Won ${v('Score')}, biggest win of the night`;
   if (a.k === 'upset') o.line = `Beat a pair rated ${v('Rating gap')} higher`;
-  if (a.k === 'bestduo') { const [w, l] = String(v('As a pair') || '').split('–').map(Number); o.line = `${v('Wins together')} wins together` + (l === 0 ? ', no losses' : l ? `, ${l === 1 ? '1 loss' : l + ' losses'}` : ''); }
+  if (a.k === 'bestduo' && v('Score')) o.line = `Won ${v('Score')}, biggest win of the night`;
+  else if (a.k === 'bestduo') { const [w, l] = String(v('As a pair') || '').split('–').map(Number); o.line = `${v('Wins together')} wins together` + (l === 0 ? ', no losses' : l ? `, ${l === 1 ? '1 loss' : l + ' losses'}` : ''); }
+  if (a.k === 'pom') { o.line = `${v('Wins')} wins across ${pl(+v('Open plays'), 'open play')}, ${v('Win rate')} won`; }
+  if (a.k === 'mi') o.line = `${v('Rating')} rating this month, now ${v('New rating')}`;
   if (a.k === 'bagel') o.line = `Won ${v('Score')}, not one point dropped`;
   if (o.stats && r && r.w <= r.l) o.stats = o.stats.filter(x => x[1] !== 'record' && !(x[1] === 'points' && r.d < 0));
   return o;

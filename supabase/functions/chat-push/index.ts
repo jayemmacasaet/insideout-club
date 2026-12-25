@@ -130,6 +130,18 @@ Deno.serve(async req => {
     const users = ((await db.from('players').select('user_id').in('id', c.player_ids)).data || []).map(r => r.user_id).filter(Boolean);
     return json({ sent: await pushTo(users, c.title, c.body || '', 'call-' + c.id, '/?tab=courts', true, 'tab:courts', 'call') });
   }
+  // Monthly awards (sent by the pg_cron job at 9:00 AM PH time on the 1st): tell everyone last month's awards are out
+  if (payload.monthly) {
+    const ym = String(payload.monthly); if (!/^\d{4}-\d{2}$/.test(ym) || ym < '2027-01') return json({ skipped: true, reason: 'before monthly awards started' });
+    const key = 'monthly_sent_' + ym; if (await setting(key)) return json({ skipped: true, reason: 'already sent' });
+    const [y, m] = ym.split('-').map(Number), from = new Date(Date.UTC(y, m - 1, 1, -8)).toISOString(), to = new Date(Date.UTC(y, m, 1, -8)).toISOString();
+    const { count } = await db.from('games').select('id', { count: 'exact', head: true }).gte('created_at', from).lt('created_at', to);
+    if (!count) return json({ skipped: true, reason: 'no games that month' });
+    await db.from('app_private').upsert({ key, value: new Date().toISOString() }, { onConflict: 'key' });
+    const name = new Date(Date.UTC(y, m - 1, 15)).toLocaleDateString('en-US', { month: 'long', timeZone: 'UTC' });
+    const users = ((await db.from('players').select('user_id').not('user_id', 'is', null)).data || []).map(r => r.user_id);
+    return json({ sent: await pushTo(users, `🏆 ${name}’s monthly awards are out`, 'See who’s Player of the month and Most improved.', 'monthly-' + ym, '/?tab=awards', true, 'tab:awards', 'award') });
+  }
   if (payload.ann_id) {
     const { data: a } = await db.from('announcements').select('*').eq('id', payload.ann_id).maybeSingle();
     if (!a) return json({ skipped: true });
