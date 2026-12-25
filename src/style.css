@@ -1542,3 +1542,6 @@ button.slot{width:100%;text-align:left;border:0;font:inherit;color:inherit}
 @media (min-width:760px){.hvid .hvtag{width:min(72%,1100px)}}
 :root[data-mode] .lbx .pill.rdy{color:var(--on)}
 .awc .medal.mthumb{background:#0b2a1e center/cover no-repeat;box-shadow:inset 0 0 0 1px rgba(255,255,255,.12)}
+.awc .medal.mthumb{position:relative;overflow:hidden;background:#000;color:#fff;display:grid;place-items:center}
+.awc .medal.mthumb i{position:absolute;inset:0;background:center/cover no-repeat;filter:grayscale(1) brightness(.45) contrast(1.1)}
+.awc .medal.mthumb svg{position:relative;color:#fff;filter:drop-shadow(0 1px 3px rgba(0,0,0,.5))}

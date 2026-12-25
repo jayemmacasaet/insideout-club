@@ -705,7 +705,7 @@ function awardsList() {
   };
   return `<h1 class="title">Club <span class="ser">Awards</span></h1><p class="sub">${L.length ? 'Tap a session to see its winners and save the award cards.' : 'Awards show up here after the first scored games of an open play.'}</p>
   ${L.length ? `<div class="awsl">${L.map(card).join('')}</div>` : '<div class="empty glass">No awards yet. Play a few games and they’ll appear here.</div>'}
-  ${D.admin ? `<button class="awc glass tap" data-a="smpAwards" style="margin-top:14px;width:100%">${(() => { const x = D.session || (D.upcoming || [])[0] || L[0], ph = x && (x.group_photo || locPhoto(x.venue)) || D.club.court_photo; return ph ? `<span class="medal mthumb" style="background-image:url('${esc(ph)}')"></span>` : `<span class="medal">${ic(I.trophy)}</span>`; })()}<span class="tx"><small>Test · only admins see this</small><b>Sample award cards</b><span>Your real members, made-up results. Nothing is saved. Tap again for new winners.</span></span></button>` : ''}`;
+  ${D.admin ? `<button class="awc glass tap" data-a="smpAwards" style="margin-top:14px;width:100%">${(() => { const x = D.session || (D.upcoming || [])[0] || L[0], ph = x && (x.group_photo || locPhoto(x.venue)) || D.club.court_photo; return ph ? `<span class="medal mthumb"><i style="background-image:url('${esc(ph)}')"></i>${ic(I.trophy)}</span>` : `<span class="medal">${ic(I.trophy)}</span>`; })()}<span class="tx"><small>Test · only admins see this</small><b>Sample award cards</b><span>Your real members, made-up results. Nothing is saved. Tap again for new winners.</span></span></button>` : ''}`;
 }
 function awards() {
   if (!U.awSess || !awSessions().some(x => x.id === U.awSess)) return awardsList();
