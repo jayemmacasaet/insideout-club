@@ -271,6 +271,16 @@ function inviteData(v) {
     photo: locPhoto(e.location) || D.club.court_photo,
     price: [e.fee ? peso(e.fee) + ' per ' + (e.fee_per === 'player' ? 'player' : 'pair') : 'Free entry', dv ? dv + (dv === 1 ? ' division' : ' divisions') : ''].filter(Boolean).join(' | ') };
 }
+// Banner stays put while the page slides up over it (header height kept in --hdr; video dims as it gets covered)
+(() => {
+  const hdr = () => { const h = document.querySelector('header'); if (h) document.documentElement.style.setProperty('--hdr', h.offsetHeight + 'px'); };
+  addEventListener('resize', hdr); setTimeout(hdr, 0); setTimeout(hdr, 800);
+  let raf = 0;
+  addEventListener('scroll', () => {
+    if (raf || RM || !HOMEV || !HOMEV.isConnected) return;
+    raf = requestAnimationFrame(() => { raf = 0; const k = Math.min(1, Math.max(0, scrollY / (HOMEV.offsetHeight || 1))); HOMEV.style.setProperty('--hk', k.toFixed(3)); });
+  }, { passive: true });
+})();
 // Home banner: a looping b-roll video (16:9) with the club tagline. Built once and kept between screen refreshes so it never restarts.
 const HERO_VIDEO = '/media/hero.mp4', HERO_POSTER = '/media/hero.jpg';
 let HOMEV = null;
@@ -319,10 +329,10 @@ function home() {
   <div class="list">${lrq.map(r => { const L = LEVELS.find(l => l[0] === r.level), st = ratings(), cur = lvlOf(st[r.player_id]?.r ?? +(P(r.player_id).rating0 ?? 3.2)); return `<div class="claim glass">${av(r.player_id, 40)}
     <div class="tx"><b>${esc(P(r.player_id).name)}</b><span>${cur} → <b style="color:var(--ink)">${L[1]}</b> · ${fmtDate(r.created_at, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</span>${r.note ? `<span class="lrnote">“${esc(r.note)}”</span>` : ''}</div>
     <div class="cbtns"><button class="btn sm tap" data-a="lrOk" data-v="${r.id}">Approve</button><button class="btn sm ghost tap" data-a="lrNo" data-v="${r.id}">Decline</button></div></div>`; }).join('')}</div>` : '';
-  return `<div id="homeVid" class="hvslot"></div>
+  return `<div id="homeVid" class="hvslot"></div><div class="hcover">
   <h1 class="title"${live() ? ' style="margin-bottom:16px"' : ''}>Let’s <span class="ser">Play</span></h1>
   ${live() ? '' : '<p class="sub">Inside Out Pickle Club</p>'}
-  ${homeWide(hero, approvals + lreqs, WIDE.matches)}`;
+  ${homeWide(hero, approvals + lreqs, WIDE.matches)}</div>`;
 }
 // Tablet and computer: open play + schedule on the left, updates + pre-orders on the right
 function homeWide(hero, approvals, wide) {
@@ -1533,7 +1543,7 @@ function render(enter) {
   v.classList.remove('enter');
   const hs = v.querySelector('#homeVid'); if (hs) { hs.replaceWith(homeBanner()); const vd = HOMEV.querySelector('video'); if (vd && vd.paused) vd.play?.().catch(() => { }); }
   fitHeads(v);
-  if (enter && !RM) { [...v.children].forEach((c, i) => c.style.setProperty('--i', Math.min(i, 10))); void v.offsetWidth; v.classList.add('enter'); countUp(v); }
+  if (enter && !RM) { [...v.children, ...(v.querySelector('.hcover')?.children || [])].forEach((c, i) => c.style.setProperty('--i', Math.min(i, 10))); void v.offsetWidth; v.classList.add('enter'); countUp(v); }
   document.querySelectorAll('nav.tabs button').forEach(b => b.setAttribute('aria-current', b.dataset.v === U.tab));
   const ti = TABS.indexOf(U.tab), ind = $('#ind'); if (ind) { ind.style.setProperty('--ti', Math.max(0, ti)); ind.style.transform = ''; ind.style.opacity = ti < 0 ? 0 : 1; } v.dataset.tab = U.tab;
   if (chat) chat.badge();
