@@ -372,7 +372,7 @@ html.vt-mode::view-transition-new(root){z-index:2}
 .ptr{position:fixed;top:calc(64px + env(safe-area-inset-top));left:50%;z-index:40;width:40px;height:40px;border-radius:50%;display:grid;place-items:center;background:var(--sheet);color:var(--acc);box-shadow:0 6px 20px rgba(0,0,0,.18);transform:translate(-50%,-50px);opacity:0;pointer-events:none;-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px)}
 .ptr svg{width:20px;height:20px}
 .ptr.ready{background:var(--acc);color:var(--on)}
-.ptr.spin svg{animation:spin .8s linear infinite}
+.ptr.spin .ps{animation:spin .7s linear infinite}
 
 /* ---------- chat ---------- */
 nav.tabs button{position:relative}
@@ -1494,3 +1494,9 @@ button.slot{width:100%;text-align:left;border:0;font:inherit;color:inherit}
 .sbox.swap[data-dir="-1"]{animation-name:cardSwapB}
 @keyframes cardSwap{from{opacity:.35;transform:perspective(900px) translateX(22px) scale(.98)}}
 @keyframes cardSwapB{from{opacity:.35;transform:perspective(900px) translateX(-22px) scale(.98)}}
+/* pull to refresh: arrow turns with the pull, then a steady circular spinner */
+.ptr .pa{transform:rotate(calc(var(--pr,0) * 270deg));transition:transform .1s linear}
+.ptr .ps{display:none}
+.ptr.spin .pa{display:none}
+.ptr.spin .ps{display:block;animation:spin .7s linear infinite}
+.ptr.spin svg.pa{animation:none}

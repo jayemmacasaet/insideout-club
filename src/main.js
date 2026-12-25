@@ -2679,14 +2679,18 @@ async function refreshAll(showToast) {
   try { await loadAll(); if (chat) await chat.loadList(); if (!U.sheet) render(false); if (showToast) { toast('Up to date', false); play('refresh'); } } catch (e) { toast('Couldn’t refresh. Check your connection.', true); }
 }
 (() => {
-  const ind = document.createElement('div'); ind.className = 'ptr'; ind.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5"/></svg>`;
+  const ind = document.createElement('div'); ind.className = 'ptr'; ind.innerHTML = `<svg class="pa" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5"/></svg><svg class="ps" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><circle cx="12" cy="12" r="8" opacity=".2"/><path d="M12 4a8 8 0 0 1 8 8"/></svg>`;
   document.body.append(ind);
   let y0 = null, pull = 0, busy = false;
+  const EASE = 'cubic-bezier(.2,.8,.2,1)';
+  const content = (off, anim) => { [$('#view'), document.querySelector('header')].forEach(el => { if (!el) return; el.style.transition = anim ? `transform .35s ${EASE}` : 'none'; el.style.transform = off ? `translateY(${off}px)` : ''; }); };
   const set = (p, anim) => {
-    const v = $('#view'), hd = document.querySelector('header'), off = p <= 0 ? 0 : 90 * (1 - Math.exp(-p / 90)) * 1.1; // rubber-band: resists more the further you pull
-    [v, hd].forEach(el => { if (!el) return; el.style.transition = anim ? 'transform .45s cubic-bezier(.2,.9,.25,1.1)' : 'none'; el.style.transform = off ? `translateY(${off}px)` : ''; });
-    ind.style.transition = anim ? 'transform .45s cubic-bezier(.2,.9,.25,1.1), opacity .3s' : 'none';
-    ind.style.transform = `translate(-50%, ${off - 50}px) rotate(${p * 3}deg)`; ind.style.opacity = Math.min(1, p / 50); if (!anim && (p >= 70) !== ind.classList.contains('ready')) { if (p >= 70) play('tick'); try { navigator.vibrate && navigator.vibrate(8); } catch (e) { } } ind.classList.toggle('ready', p >= 70);
+    const off = p <= 0 ? 0 : 90 * (1 - Math.exp(-p / 90)) * 1.1; // rubber-band: resists more the further you pull
+    content(off, anim);
+    ind.style.transition = anim ? `transform .35s ${EASE}, opacity .25s` : 'none';
+    ind.style.transform = `translate(-50%, ${Math.min(off, 62) - 50}px)`; ind.style.opacity = Math.min(1, p / 50);
+    if (!anim && (p >= 70) !== ind.classList.contains('ready')) { if (p >= 70) play('tick'); try { navigator.vibrate && navigator.vibrate(8); } catch (e) { } } ind.classList.toggle('ready', p >= 70);
+    ind.style.setProperty('--pr', Math.min(1, p / 70));
   };
   addEventListener('touchstart', e => { if (busy || scrollY > 0 || U.sheet || $('#story')?.innerHTML || $('#chatv') || !U.booted) { y0 = null; return; } y0 = e.touches[0].clientY; pull = 0; }, { passive: true });
   addEventListener('touchmove', e => {
@@ -2697,9 +2701,12 @@ async function refreshAll(showToast) {
   addEventListener('touchend', async () => {
     if (y0 == null) return; y0 = null;
     if (pull < 70) { set(0, true); return; }
-    busy = true; ind.classList.add('spin'); set(70, true);
+    // let go: the page springs straight back (no gap), the spinner stays in place and turns until the refresh is done
+    busy = true; content(0, true); ind.classList.remove('ready'); ind.classList.add('spin');
+    ind.style.transition = `transform .35s ${EASE}, opacity .25s`; ind.style.transform = 'translate(-50%, 6px)'; ind.style.opacity = 1;
     await Promise.all([refreshAll(true), new Promise(r => setTimeout(r, 600))]);
-    ind.classList.remove('spin'); set(0, true); busy = false;
+    ind.style.transform = 'translate(-50%, 6px) scale(.6)'; ind.style.opacity = 0;
+    setTimeout(() => { ind.classList.remove('spin'); ind.style.transition = 'none'; ind.style.transform = 'translate(-50%,-50px)'; busy = false; }, 260);
   });
   let hiddenAt = 0;
   document.addEventListener('visibilitychange', () => {
