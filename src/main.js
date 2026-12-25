@@ -272,17 +272,17 @@ function inviteData(v) {
     price: [e.fee ? peso(e.fee) + ' per ' + (e.fee_per === 'player' ? 'player' : 'pair') : 'Free entry', dv ? dv + (dv === 1 ? ' division' : ' divisions') : ''].filter(Boolean).join(' | ') };
 }
 // Home banner: a looping b-roll video (16:9) with the club tagline. Built once and kept between screen refreshes so it never restarts.
-const HERO_VIDEO = ''; // e.g. '/media/hero.mp4' once the clip is added; until then the court photo slowly drifts
+const HERO_VIDEO = '/media/hero.mp4', HERO_POSTER = '/media/hero.jpg';
 let HOMEV = null;
 function homeBanner() {
   if (!HOMEV) {
     HOMEV = document.createElement('section'); HOMEV.className = 'hvid';
     const slow = RM || (navigator.connection && navigator.connection.saveData);
     HOMEV.innerHTML = `<div class="hvp"></div>${HERO_VIDEO && !slow ? `<video muted playsinline loop autoplay preload="auto" disablepictureinpicture aria-hidden="true" src="${HERO_VIDEO}"></video>` : ''}<i class="hvf"></i>
-      <div class="hvt"><span class="hvk">Inside Out Pickle Club</span><h2>Compete <span class="ser">&amp;</span><br>Connect</h2></div>`;
+      <img class="hvtag" src="/media/tagline.png" alt="Est. 2026 · Compete &amp; Connect" draggable="false">`;
     const vd = HOMEV.querySelector('video'); if (vd) { vd.addEventListener('playing', () => HOMEV.classList.add('on')); vd.play?.().catch(() => { }); }
   }
-  const ph = D.club && D.club.court_photo, p = HOMEV.querySelector('.hvp');
+  const ph = HERO_POSTER || (D.club && D.club.court_photo), p = HOMEV.querySelector('.hvp');
   if (ph && p.dataset.src !== ph) { p.dataset.src = ph; p.style.backgroundImage = `url('${ph}')`; }
   return HOMEV;
 }
