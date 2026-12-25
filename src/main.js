@@ -271,6 +271,21 @@ function inviteData(v) {
     photo: locPhoto(e.location) || D.club.court_photo,
     price: [e.fee ? peso(e.fee) + ' per ' + (e.fee_per === 'player' ? 'player' : 'pair') : 'Free entry', dv ? dv + (dv === 1 ? ' division' : ' divisions') : ''].filter(Boolean).join(' | ') };
 }
+// Home banner: a looping b-roll video (16:9) with the club tagline. Built once and kept between screen refreshes so it never restarts.
+const HERO_VIDEO = ''; // e.g. '/media/hero.mp4' once the clip is added; until then the court photo slowly drifts
+let HOMEV = null;
+function homeBanner() {
+  if (!HOMEV) {
+    HOMEV = document.createElement('section'); HOMEV.className = 'hvid';
+    const slow = RM || (navigator.connection && navigator.connection.saveData);
+    HOMEV.innerHTML = `<div class="hvp"></div>${HERO_VIDEO && !slow ? `<video muted playsinline loop autoplay preload="auto" disablepictureinpicture aria-hidden="true" src="${HERO_VIDEO}"></video>` : ''}<i class="hvf"></i>
+      <div class="hvt"><span class="hvk">Inside Out Pickle Club</span><h2>Compete <span class="ser">&amp;</span><br>Connect</h2></div>`;
+    const vd = HOMEV.querySelector('video'); if (vd) { vd.addEventListener('playing', () => HOMEV.classList.add('on')); vd.play?.().catch(() => { }); }
+  }
+  const ph = D.club && D.club.court_photo, p = HOMEV.querySelector('.hvp');
+  if (ph && p.dataset.src !== ph) { p.dataset.src = ph; p.style.backgroundImage = `url('${ph}')`; }
+  return HOMEV;
+}
 function home() {
   const s = D.session, me = myPos(), hev = heroEvent();
   let hero;
@@ -304,7 +319,8 @@ function home() {
   <div class="list">${lrq.map(r => { const L = LEVELS.find(l => l[0] === r.level), st = ratings(), cur = lvlOf(st[r.player_id]?.r ?? +(P(r.player_id).rating0 ?? 3.2)); return `<div class="claim glass">${av(r.player_id, 40)}
     <div class="tx"><b>${esc(P(r.player_id).name)}</b><span>${cur} → <b style="color:var(--ink)">${L[1]}</b> · ${fmtDate(r.created_at, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</span>${r.note ? `<span class="lrnote">“${esc(r.note)}”</span>` : ''}</div>
     <div class="cbtns"><button class="btn sm tap" data-a="lrOk" data-v="${r.id}">Approve</button><button class="btn sm ghost tap" data-a="lrNo" data-v="${r.id}">Decline</button></div></div>`; }).join('')}</div>` : '';
-  return `<h1 class="title"${live() ? ' style="margin-bottom:16px"' : ''}>Let’s <span class="ser">Play</span></h1>
+  return `<div id="homeVid" class="hvslot"></div>
+  <h1 class="title"${live() ? ' style="margin-bottom:16px"' : ''}>Let’s <span class="ser">Play</span></h1>
   ${live() ? '' : '<p class="sub">Inside Out Pickle Club</p>'}
   ${homeWide(hero, approvals + lreqs, WIDE.matches)}`;
 }
@@ -1515,6 +1531,7 @@ function render(enter) {
   const v = $('#view'); if (!v) return;
   v.innerHTML = U.tab === 'home' ? home() : U.tab === 'courts' ? courts() : U.tab === 'stand' ? stand() : U.tab === 'awards' ? awards() : U.tab === 'chat' ? (chat ? chat.listHTML() : '') : me();
   v.classList.remove('enter');
+  const hs = v.querySelector('#homeVid'); if (hs) { hs.replaceWith(homeBanner()); const vd = HOMEV.querySelector('video'); if (vd && vd.paused) vd.play?.().catch(() => { }); }
   fitHeads(v);
   if (enter && !RM) { [...v.children].forEach((c, i) => c.style.setProperty('--i', Math.min(i, 10))); void v.offsetWidth; v.classList.add('enter'); countUp(v); }
   document.querySelectorAll('nav.tabs button').forEach(b => b.setAttribute('aria-current', b.dataset.v === U.tab));
