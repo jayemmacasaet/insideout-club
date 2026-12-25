@@ -290,6 +290,7 @@ function bannerClip() {
   const r = HOMEV.getBoundingClientRect();
   const b = Math.max(0, Math.min(r.height, cv.getBoundingClientRect().top - r.top));
   HOMEV.style.clipPath = `inset(0 0 ${(r.height - b).toFixed(1)}px 0)`;
+  HOMEV.style.visibility = b < 1 ? 'hidden' : '';
 }
 // Home banner: a looping b-roll video (16:9) with the club tagline. Built once and kept between screen refreshes so it never restarts.
 const HERO_VIDEO = '/media/hero.mp4', HERO_POSTER = '/media/hero.jpg';
