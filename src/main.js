@@ -75,8 +75,9 @@ const sessById = id => (D.open || []).find(x => x.id === id) || (D.session && D.
 const myClaimFor = sid => (D.allClaims || []).filter(c => c.session_id === sid && c.user_id === D.user.id).pop() || null;
 // Awards use tonight's session once it has games; until then, the last closed session
 // Sessions that have awards (games were scored), newest first; the running one first
-const awSessions = () => { const has = x => D.games.some(g => g.session_id === x.id); return [...(D.open || []).filter(x => started(x) && has(x)), ...(D.closedAll || D.closed || []).filter(has)]; };
-const aSess = () => { if (U.awSess) { const x = awSessions().find(s => s.id === U.awSess); if (x) return x; } return (D.session && D.games.some(g => g.session_id === D.session.id)) ? D.session : (awSessions()[0] || D.lastClosed || D.session); };
+const noAw = x => !!x && D.casual.has(x.id) && !!x.state?.noAwards;
+const awSessions = () => { const has = x => !noAw(x) && D.games.some(g => g.session_id === x.id); return [...(D.open || []).filter(x => started(x) && has(x)), ...(D.closedAll || D.closed || []).filter(has)]; };
+const aSess = () => { if (U.awSess) { const x = awSessions().find(s => s.id === U.awSess); if (x) return x; } return (D.session && !noAw(D.session) && D.games.some(g => g.session_id === D.session.id)) ? D.session : (awSessions()[0] || D.lastClosed || D.session); };
 const aGames = () => { const x = aSess(); return x ? D.games.filter(g => g.session_id === x.id) : []; };
 const isToday = iso => mnl(iso).ymd === mnl().ymd;
 
@@ -588,7 +589,7 @@ function stand() {
   </div><div class="c2"><div class="shead first"><h2>Leaderboard</h2><span>W–L · +/−</span></div>
   <div class="lb glass">${rows.map((x, i) => `<div class="r ${isMe(x.id) ? 'mine' : ''}"><span class="rk">${i + 1}</span>${av(x.id, 36)}<div class="tx"><b>${esc(P(x.id).name)}</b><span>${lvlOf(x.r)} · ${x.r.toFixed(2)}</span></div><div class="wl">${x.w}–${x.l}<span>${Math.round(x.pct * 100)}% · ${x.d > 0 ? '+' : ''}${x.d}</span></div></div>`).join('')}</div></div></div>`
     : `<div class="empty glass">No games yet${night ? ' tonight' : ''}.</div>`}
-  <p class="sub" style="margin-top:14px;font-size:12px">${night && fun ? 'This was a just-for-fun quick play, so these games don’t change ratings or the season table. Its fun awards are in the Awards tab.' : 'Ratings start from each player’s self-rated level and adjust after every game.'}</p>`;
+  <p class="sub" style="margin-top:14px;font-size:12px">${night && fun ? 'This was a just-for-fun quick play, so these games don’t change ratings or the season table.' + (noAw(NS) ? '' : ' Its fun awards are in the Awards tab.') : 'Ratings start from each player’s self-rated level and adjust after every game.'}</p>`;
 }
 
 const fmtDay = d => new Date(d || Date.now()).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: TZ });
@@ -1421,7 +1422,8 @@ function sheetHTML() {
     <div class="form"><label>Name<input id="fTitle" type="text" maxlength="40" value="${esc(U.sheet.title ?? 'Quick play')}"></label>
      ${(U.sheet.loc || locInit(D.club.venue, false), '')}<div class="fld">Location<div id="locPick">${locPickHTML()}</div></div>
      <div class="row2"><label>Courts<input id="fCourts" type="number" min="1" max="6" value="${U.sheet.nc ?? 2}"></label><label>Games to<input id="fTo" type="number" min="5" max="21" value="${U.sheet.to ?? 11}"></label></div></div>
-    <div class="settings glass" style="margin-top:12px"><div class="set"><span class="ic">${ic(I.trophy)}</span><label>Count toward ratings and awards<small>${on ? 'Games update ratings and standings, and the night gets award cards. Use this for your own club playing for real.' : 'Just for fun. Games won’t touch anyone’s rating, standings or awards. Good for other groups borrowing the queue.'}</small></label><button class="sw" role="switch" aria-checked="${on}" aria-label="Count toward ratings and awards" data-a="qkCnt"></button></div></div>
+    <div class="settings glass" style="margin-top:12px"><div class="set"><span class="ic">${ic(I.trophy)}</span><label>Count toward ratings and awards<small>${on ? 'Games update ratings and standings, and the night gets award cards. Use this for your own club playing for real.' : 'Just for fun. Games won’t touch anyone’s rating, standings or awards. Good for other groups borrowing the queue.'}</small></label><button class="sw" role="switch" aria-checked="${on}" aria-label="Count toward ratings and awards" data-a="qkCnt"></button></div>
+     ${on ? '' : `<div class="set"><span class="ic">${ic(I.crown)}</span><label>Award cards<small>${U.sheet.noaw ? 'Off. Just the queue and live standings, no award cards at the end.' : 'Fun award cards at the end, with your club’s logo. Turn off if awards don’t fit this event.'}</small></label><button class="sw" role="switch" aria-checked="${!U.sheet.noaw}" aria-label="Award cards" data-a="qkAw"></button></div>`}</div>
     <p class="err" id="err"></p><button class="btn wide tap" data-a="quickGo">${PLAY} Start now</button><button class="btn wide ghost tap" data-a="close">Cancel</button>`;
   }
   if (k === 'newSession') {
@@ -1444,13 +1446,14 @@ function sheetHTML() {
     const played = new Set(G.flatMap(g => [...g.team_a, ...g.team_b])).size, t = x => Date.parse(x);
     const dur = G.length ? Math.round((Math.max(...G.map(g => t(g.created_at))) - Math.min(...G.map(g => t(g.started_at || g.created_at)))) / 60000) : 0;
     const durTx = dur >= 60 ? `${Math.floor(dur / 60)}h ${dur % 60}m` : `${dur}m`;
-    return `<h2>End <span class="ser">session</span></h2><p>We’ll work out tonight’s awards, celebrate the winners and let everyone who played know.</p>
+    const na = noAw(D.session), fun = D.casual.has(D.session?.id);
+    return `<h2>End <span class="ser">session</span></h2><p>${na ? 'We’ll show tonight’s final standings. Award cards are off for this quick play.' : fun ? 'We’ll work out the fun awards and show the final standings.' : 'We’ll work out tonight’s awards, celebrate the winners and let everyone who played know.'}</p>
     <div class="wrapst"><div><b>${G.length}</b><span>Games</span></div><div><b>${played}</b><span>Players</span></div><div><b>${G.length ? durTx : '–'}</b><span>On court</span></div></div>
     ${on.length ? `<div class="rnote"><b>!</b><span>${on.map(i => esc(CN(i))).join(', ')} ${on.length === 1 ? 'is' : 'are'} still playing. Save ${on.length === 1 ? 'that score' : 'those scores'} first, or ${on.length === 1 ? 'that game won’t' : 'those games won’t'} count.</span></div>
       <button class="btn wide ghost tap" data-a="goSave" style="margin-top:8px">Save the score${on.length === 1 ? '' : 's'} first</button>` : ''}
-    ${G.length ? '' : '<div class="rnote"><b>!</b><span>No games were scored, so there won’t be any awards for this session.</span></div>'}
-    ${G.length ? `<div class="gphoto">${U.groupFile ? `<div class="gpick gdone"><img src="${URL.createObjectURL(U.groupFile)}" alt="Group photo"></div><div class="gacts"><button class="btn sm ghost tap" data-a="gAdjust">Adjust</button><label class="btn sm ghost tap">Change<input type="file" accept="image/*" hidden data-c="groupPhoto"></label><button class="btn sm ghost tap" data-a="gRemove">Remove</button></div>` : `<label class="gpick tap" id="gPick">${ic(I.cam)}<b>Add a group or court photo</b><span>Optional. You’ll frame it to fit the award cards.</span><input type="file" accept="image/*" hidden data-c="groupPhoto"></label>`}</div>` : ''}
-    <p class="err" id="err"></p><button class="btn wide tap ${on.length ? 'warnb' : ''}" data-a="closeSession">${on.length ? 'End anyway' : G.length ? '🏆 End and announce awards' : 'End session'}</button><button class="btn wide ghost tap" data-a="close">Keep playing</button>`;
+    ${G.length || na ? '' : '<div class="rnote"><b>!</b><span>No games were scored, so there won’t be any awards for this session.</span></div>'}
+    ${G.length && !na ? `<div class="gphoto">${U.groupFile ? `<div class="gpick gdone"><img src="${URL.createObjectURL(U.groupFile)}" alt="Group photo"></div><div class="gacts"><button class="btn sm ghost tap" data-a="gAdjust">Adjust</button><label class="btn sm ghost tap">Change<input type="file" accept="image/*" hidden data-c="groupPhoto"></label><button class="btn sm ghost tap" data-a="gRemove">Remove</button></div>` : `<label class="gpick tap" id="gPick">${ic(I.cam)}<b>Add a group or court photo</b><span>Optional. You’ll frame it to fit the award cards.</span><input type="file" accept="image/*" hidden data-c="groupPhoto"></label>`}</div>` : ''}
+    <p class="err" id="err"></p><button class="btn wide tap ${on.length ? 'warnb' : ''}" data-a="closeSession">${on.length ? 'End anyway' : G.length && !na ? '🏆 End and announce awards' : 'End session'}</button><button class="btn wide ghost tap" data-a="close">Keep playing</button>`;
   }
   if (k === 'wrap') {
     const A = deck(), aw = A.map((it, i) => ({ it, i })).filter(x => x.it.k === 'award').slice(0, 3), G = aGames(), cover = A.findIndex(x => x.k === 'cover');
@@ -1897,6 +1900,7 @@ setInterval(() => {
   document.querySelectorAll('[data-t0]').forEach(x => { if (x.dataset.t0) x.textContent = since(x.dataset.t0); });
   document.querySelectorAll('[data-since]').forEach(x => { x.textContent = since(x.dataset.since); });
 }, 1000);
+function qkKeep() { locKeep(); U.sheet.title = $('#fTitle')?.value; U.sheet.nc = $('#fCourts')?.value; U.sheet.to = $('#fTo')?.value; }
 function sheetRerender() { const sh = $('.sheet'); if (!sh) return; const top = sh.scrollTop, x = sh.querySelector('.shx')?.outerHTML || ''; sh.classList.add('still'); sh.innerHTML = '<div class="grab"></div>' + x + sheetHTML(); sh.scrollTop = top; }
 let payPoll = null, payTick = null;
 function stopPay() { clearInterval(payPoll); clearInterval(payTick); payPoll = payTick = null; }
@@ -2432,13 +2436,14 @@ const act = {
     const { error } = await sb.from('locations').delete().eq('id', l.id); if (error) return toast(error.message, true);
     await loadAll(); update(false); toast('Location removed', false); act.sheet('locs');
   },
-  qkCnt: () => { locKeep(); U.sheet.title = $('#fTitle')?.value; U.sheet.nc = $('#fCourts')?.value; U.sheet.to = $('#fTo')?.value; U.sheet.cnt = !U.sheet.cnt; sheetRerender(); },
+  qkCnt: () => { qkKeep(); U.sheet.cnt = !U.sheet.cnt; sheetRerender(); },
+  qkAw: () => { qkKeep(); U.sheet.noaw = !U.sheet.noaw; sheetRerender(); },
   quickGo: async (v, b) => {
     if (live() && started(D.session)) return err(`“${D.session.title}” is already running. End it first.`);
     let venue; try { venue = await locResolve(); } catch (x) { return err('Couldn’t save the location: ' + (x.message || x)); }
     const title = $('#fTitle').value.trim() || 'Quick play', nc = Math.max(1, Math.min(6, parseInt($('#fCourts').value, 10) || 2));
     const T = Math.max(5, Math.min(21, parseInt($('#fTo').value, 10) || 11)), casual = !U.sheet.cnt, now = new Date().toISOString();
-    const state = { nc, mode: 'balanced', T, wb2: true, started: true, startedAt: now, checked: [], here: [], q: [], courts: [], next: [] };
+    const state = { nc, mode: 'balanced', T, wb2: true, started: true, startedAt: now, checked: [], here: [], q: [], courts: [], next: [], ...(casual && U.sheet.noaw ? { noAwards: true } : {}) };
     b && b.classList.add('loading');
     const { error } = await sb.from('sessions').insert({ title, venue: venue || D.club.venue || null, starts_at: now, ends_at: null, fee: 0, cap: 99, state, quick: true, casual, pay_venue: false, venue_cap: null });
     b && b.classList.remove('loading');
@@ -2483,9 +2488,10 @@ const act = {
       if (f) { try { upd.group_photo = await uploadPhoto(f, `${D.user.id}/session-${D.session.id}.jpg`); } catch (e) { return err('Photo upload failed: ' + (e.message || e)); } }
       const { error } = await sb.from('sessions').update(upd).eq('id', D.session.id);
       if (error) return err(error.message);
-      const wasCasual = D.casual.has(D.session.id), endedId = D.session.id;
+      const wasCasual = D.casual.has(D.session.id), endedId = D.session.id, skipAw = noAw(D.session);
       U.groupFile = null; U.groupOrig = null; U.cedit = null; U.nedit = null; await loadAll(); closeSheet();
       if (wasCasual && !D.games.some(g => g.session_id === endedId)) { U.tab = 'home'; render(true); window.scrollTo(0, 0); return toast('Quick play ended', false); }
+      if (skipAw) { U.tab = 'stand'; U.stab = 'night'; render(true); window.scrollTo(0, 0); return toast('Quick play ended. Here’s how everyone did.', false); }
       U.awSess = awSessions().some(x => x.id === endedId) ? endedId : (awSessions()[0] || {}).id || null; U.tab = 'awards'; render(true); window.scrollTo(0, 0);
       play('success'); confetti(); setTimeout(() => openSheet({ k: 'wrap' }), 450);
     } finally { b.classList.remove('loading'); }
