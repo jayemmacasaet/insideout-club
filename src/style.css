@@ -1554,3 +1554,4 @@ button.slot{width:100%;text-align:left;border:0;font:inherit;color:inherit}
 /* light mode: dark photo card, but accents follow the light colour set (button in the accent colour, a lighter tint of it for the small text) */
 :root:not([data-mode=dark]) .hero.photo .play{background:var(--acc);color:var(--on);box-shadow:0 0 0 1px rgba(255,255,255,.18),0 8px 20px -6px rgba(0,0,0,.5)}
 :root:not([data-mode=dark]) .hero.photo .hnext,:root:not([data-mode=dark]) .hero.photo .script,:root:not([data-mode=dark]) .hero.photo .htime svg,:root:not([data-mode=dark]) .hero.photo .loc svg{color:color-mix(in srgb,var(--acc2) 45%,#fff)}
+:root:not([data-mode=dark]) .hero.photo .play{background:#fff;color:var(--acc)}
