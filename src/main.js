@@ -75,8 +75,8 @@ const sessById = id => (D.open || []).find(x => x.id === id) || (D.session && D.
 const myClaimFor = sid => (D.allClaims || []).filter(c => c.session_id === sid && c.user_id === D.user.id).pop() || null;
 // Awards use tonight's session once it has games; until then, the last closed session
 // Sessions that have awards (games were scored), newest first; the running one first
-const awSessions = () => { const has = x => !D.casual.has(x.id) && D.games.some(g => g.session_id === x.id); return [...(D.open || []).filter(x => started(x) && has(x)), ...(D.closed || []).filter(has)]; };
-const aSess = () => { if (U.awSess) { const x = awSessions().find(s => s.id === U.awSess); if (x) return x; } return (D.session && !D.casual.has(D.session.id) && D.games.some(g => g.session_id === D.session.id)) ? D.session : (awSessions()[0] || D.lastClosed || D.session); };
+const awSessions = () => { const has = x => D.games.some(g => g.session_id === x.id); return [...(D.open || []).filter(x => started(x) && has(x)), ...(D.closedAll || D.closed || []).filter(has)]; };
+const aSess = () => { if (U.awSess) { const x = awSessions().find(s => s.id === U.awSess); if (x) return x; } return (D.session && D.games.some(g => g.session_id === D.session.id)) ? D.session : (awSessions()[0] || D.lastClosed || D.session); };
 const aGames = () => { const x = aSess(); return x ? D.games.filter(g => g.session_id === x.id) : []; };
 const isToday = iso => mnl(iso).ymd === mnl().ymd;
 
@@ -588,7 +588,7 @@ function stand() {
   </div><div class="c2"><div class="shead first"><h2>Leaderboard</h2><span>W–L · +/−</span></div>
   <div class="lb glass">${rows.map((x, i) => `<div class="r ${isMe(x.id) ? 'mine' : ''}"><span class="rk">${i + 1}</span>${av(x.id, 36)}<div class="tx"><b>${esc(P(x.id).name)}</b><span>${lvlOf(x.r)} · ${x.r.toFixed(2)}</span></div><div class="wl">${x.w}–${x.l}<span>${Math.round(x.pct * 100)}% · ${x.d > 0 ? '+' : ''}${x.d}</span></div></div>`).join('')}</div></div></div>`
     : `<div class="empty glass">No games yet${night ? ' tonight' : ''}.</div>`}
-  <p class="sub" style="margin-top:14px;font-size:12px">${night && fun ? 'This was a just-for-fun quick play, so these games don’t change ratings, the season table or awards.' : 'Ratings start from each player’s self-rated level and adjust after every game.'}</p>`;
+  <p class="sub" style="margin-top:14px;font-size:12px">${night && fun ? 'This was a just-for-fun quick play, so these games don’t change ratings or the season table. Its fun awards are in the Awards tab.' : 'Ratings start from each player’s self-rated level and adjust after every game.'}</p>`;
 }
 
 const fmtDay = d => new Date(d || Date.now()).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: TZ });
@@ -607,6 +607,8 @@ function sessAwards(sid, st) {
     const r = res.rows.find(x => x.id === sp.id), at = Math.max(0, res.awards.findIndex(a => a.k === 'mvp') + 1);
     res.awards.splice(at, 0, { k: 'spirit', title: 'Club Favourite', why: sp.why || 'Picked by the club', ids: [sp.id], stats: r ? [[String(r.g), 'Games'], [`${r.w}–${r.l}`, 'Record']] : [] });
   }
+  // Just-for-fun quick plays: only awards that come straight from the scores (walk-ins have no real rating)
+  if (D.casual.has(sid)) res.awards = res.awards.filter(a => !['upset', 'rise'].includes(a.k));
   res.awards.forEach(a => a.tier = TIER[a.k] || 'silver');
   AWM.set(sid, { key, res }); return res;
 }
@@ -668,7 +670,7 @@ function deck(AS = aSess()) {
   const nm = ids => ids.map(id => P(id).name).join(' & ');
   if (res.awards.length) out.push({ k: 'open', label: 'Opening slide', who: AS.title || 'Open play', why: 'First slide for the club’s story', ids: [], res, session: AS });
   if (res.awards.length) out.push({ k: 'cover', label: 'Tonight’s winners', who: AS.title || 'Open play', why: 'Every winner of the night on one card', ids: [], res, session: AS });
-  const me = D.me && D.me.id, mine = me && myNight(AS.id, res, me);
+  const me = D.me && D.me.id, mine = me && !D.casual.has(AS.id) && myNight(AS.id, res, me);
   if (mine) {
     const ms = milestones(D.players, RG(), AS.id, me, lvlOf);
     out.push({ k: 'night', label: 'Your night', who: D.me.name, why: 'Your personal recap · only you see this one', ids: [me], session: AS, a: { ...mine } });
@@ -677,7 +679,7 @@ function deck(AS = aSess()) {
       out.push({ k: 'ms', label, who: D.me.name, why: f1 ? 'You played the first open play ever' : m.k === 'welcome' ? 'Your first night with Inside Out' : 'New milestone tonight', ids: [me], session: AS, m });
     });
   }
-  res.awards.forEach((a, i) => out.push({ k: 'award', label: a.title, who: nm(a.ids), why: a.why, ids: a.ids, a, no: nos[i] ? `${cardNo(nos[i])} · Season ${yr}` : '', session: AS }));
+  res.awards.forEach((a, i) => out.push({ k: 'award', label: a.title, who: nm(a.ids), why: a.why, ids: a.ids, a, no: nos[i] ? `${cardNo(nos[i])} · Season ${yr}` : D.casual.has(AS.id) ? 'Quick play · just for fun' : '', session: AS }));
   if (res.podium) out.push({ k: 'podium', label: 'The podium', who: nm(res.podium.map(p => p.id)), why: 'Top three, ranked on 4+ games', ids: res.podium.map(p => p.id), res, session: AS });
   if (res.rows.length) out.push({ k: 'board', label: 'Standings', who: `${res.rows.length} players`, why: 'Full results for the session', ids: [], res, session: AS });
   return out;
@@ -733,7 +735,7 @@ function awardsList() {
   const card = x => {
     const G = D.games.filter(g => g.session_id === x.id), live = x.status === 'open', A = deck(x), top = A.find(it => it.k === 'award');
     const players = new Set(G.flatMap(g => [...g.team_a, ...g.team_b])).size, ph = x.group_photo || locPhoto(x.venue) || D.club.court_photo;
-    const when = live ? 'Live now' : isToday(x.starts_at) ? 'Tonight' : fmtDate(x.starts_at, { weekday: 'short', month: 'short', day: 'numeric' });
+    const when = (live ? 'Live now' : isToday(x.starts_at) ? 'Tonight' : fmtDate(x.starts_at, { weekday: 'short', month: 'short', day: 'numeric' })) + (D.casual.has(x.id) ? ' · Quick play' : '');
     return `<div class="awsw2">${D.admin && !live ? `<button class="awdel tap" data-a="awDel" data-v="${x.id}" aria-label="Delete these awards">×</button>` : ''}<button class="awsc glass tap ${ph ? 'photo' : ''}" data-a="awPick" data-v="${x.id}">${ph ? `<span class="hbg" style="background-image:url('${esc(ph)}')"></span>` : courtArt}<span class="awsx">
       ${live ? '<span class="pill livep"><i></i>Live · updating</span>' : `<span class="pill awd">${esc(when)}</span>`}
       <b class="awst">${esc(x.title || 'Open play')}</b>
@@ -823,7 +825,7 @@ async function cardHTML(it, opt) {
   const inOrder = (it.smp || D.games).slice().sort((a, b) => a.created_at < b.created_at ? -1 : 1), sg = inOrder.filter(g => g.session_id === sid);
   return setCard({ ...it, res }, {
     P, photo: prepPhoto, member: memberData, gameCount: sg.length, isFirstSession: !!all.length && all[0].id === sid,
-    meta: { session: s ? (s.title || 'Open play') : 'Open play', venue: (s && s.venue) || D.club.venue || '', day: day(s && s.starts_at) },
+    meta: { session: s ? (s.title || 'Open play') + (D.casual.has(s.id) && !/quick play/i.test(s.title || '') ? ' · Quick play' : '') : 'Open play', venue: (s && s.venue) || D.club.venue || '', day: day(s && s.starts_at) },
     matches: id => sg.filter(g => mine(g, id)).map(g => { const A = g.team_a.includes(id), me = A ? g.score_a : g.score_b, op = A ? g.score_b : g.score_a; return { w: me > op, s: `${me}–${op}` }; }),
     firstGame: id => { const g = inOrder.find(x => mine(x, id)); return g ? day(g.created_at) : ''; }
   }, opt.r, opt.accent, opt.mode);
@@ -1455,7 +1457,7 @@ function sheetHTML() {
     const played = new Set(G.flatMap(g => [...g.team_a, ...g.team_b])).size;
     return `<div class="wraphd"><div class="wrapic">🏆</div><h2>That’s a <span class="ser">wrap!</span></h2><p>${esc(aSess()?.title || 'Open play')} · ${G.length} game${G.length === 1 ? '' : 's'} · ${played} player${played === 1 ? '' : 's'}</p></div>
     ${aw.length ? `<div class="wrapaw">${aw.map(({ it, i }) => `<button class="wrapa glass tap" data-a="story" data-v="${i}"><span class="avs">${it.ids.slice(0, 2).map(id => av(id, 40)).join('')}</span><span class="tx"><small>${esc(it.label)}</small><b>${esc(it.who)}</b></span><span class="go">›</span></button>`).join('')}</div>` : '<p class="sub" style="text-align:center">No awards this time. Play a few games next session!</p>'}
-    <p class="sub" style="text-align:center;font-size:12.5px;margin:10px 0 4px">Everyone who played got a notification that the awards are in.</p>
+    <p class="sub" style="text-align:center;font-size:12.5px;margin:10px 0 4px">${D.casual.has(aSess()?.id) ? 'Just-for-fun awards. Save the cards and send them to the players, or have them get the app to see live standings and save their own.' : 'Everyone who played got a notification that the awards are in.'}</p>
     ${cover >= 0 ? `<button class="btn wide tap" data-a="story" data-v="${cover}">Share the recap card</button>` : ''}
     <button class="btn wide ghost tap" data-a="seeAwards">See all awards &amp; standings</button>`;
   }
@@ -2481,10 +2483,10 @@ const act = {
       if (f) { try { upd.group_photo = await uploadPhoto(f, `${D.user.id}/session-${D.session.id}.jpg`); } catch (e) { return err('Photo upload failed: ' + (e.message || e)); } }
       const { error } = await sb.from('sessions').update(upd).eq('id', D.session.id);
       if (error) return err(error.message);
-      const wasCasual = D.casual.has(D.session.id);
+      const wasCasual = D.casual.has(D.session.id), endedId = D.session.id;
       U.groupFile = null; U.groupOrig = null; U.cedit = null; U.nedit = null; await loadAll(); closeSheet();
-      if (wasCasual) { U.tab = 'stand'; U.stab = 'night'; render(true); window.scrollTo(0, 0); return toast('Quick play ended. Here’s how everyone did.', false); }
-      U.awSess = (awSessions()[0] || {}).id || null; U.tab = 'awards'; render(true); window.scrollTo(0, 0);
+      if (wasCasual && !D.games.some(g => g.session_id === endedId)) { U.tab = 'home'; render(true); window.scrollTo(0, 0); return toast('Quick play ended', false); }
+      U.awSess = awSessions().some(x => x.id === endedId) ? endedId : (awSessions()[0] || {}).id || null; U.tab = 'awards'; render(true); window.scrollTo(0, 0);
       play('success'); confetti(); setTimeout(() => openSheet({ k: 'wrap' }), 450);
     } finally { b.classList.remove('loading'); }
   },
