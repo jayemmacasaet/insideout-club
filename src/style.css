@@ -1568,3 +1568,9 @@ button.slot{width:100%;text-align:left;border:0;font:inherit;color:inherit}
 .lb .rk.med{color:#fff!important}.lb .rk.m1{background:linear-gradient(145deg,#f4d36b,#c9971f)!important}.lb .rk.m2{background:linear-gradient(145deg,#e3e6ea,#9aa1a9)!important}.lb .rk.m3{background:linear-gradient(145deg,#e2a46f,#a8642f)!important}
 .svr .wl{text-align:right}.svr .chev{opacity:.4;flex:none}
 .svpace{font-size:13px;margin:12px 0 0;line-height:1.5}.svpace small{opacity:.7}
+
+.htrow{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.htrow .title{min-width:0}
+.btn.hcreate{flex:none;width:auto;min-height:0;height:40px;padding:0 16px 0 10px;border-radius:999px;font-size:13px;gap:6px;display:inline-flex;align-items:center;margin-top:-4px}
+.btn.hcreate .plus{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;background:rgba(255,255,255,.22);font-size:16px;line-height:1}
+.hero .hshare.hedit{right:62px!important}

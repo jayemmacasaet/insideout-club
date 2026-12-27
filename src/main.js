@@ -326,7 +326,7 @@ function home() {
     const S = s.state, n = S.checked.length;
     const ph = locPhoto(s.venue) || D.club.court_photo;
     hero = `<section class="hero glass ${ph ? 'photo' : ''}">${ph ? `<div class="hbg" style="background-image:url('${esc(ph)}')"></div>` : courtArt}${isToday(s.starts_at) ? '<span class="mk m-ton script" role="img" aria-label="Tonight"></span>' : `<span class="hnext">Next · ${fmtDate(s.starts_at, { weekday: 'long', month: 'short', day: 'numeric' })}</span>`}<h2>${esc(s.title)}</h2><div class="hloc"><span class="htime"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>${fmtDate(s.starts_at, { hour: 'numeric', minute: '2-digit' })}${s.ends_at ? ' – ' + fmtDate(s.ends_at, { hour: 'numeric', minute: '2-digit' }) : ''}</span>${s.venue ? locLink(s.venue) : ''}</div><div class="meta">${S.nc} court${S.nc === 1 ? '' : 's'} · ${MODES[S.mode][0]} games</div>
-    <button class="hshare tap" data-a="invite" data-v="s:${s.id}" aria-label="Share invite image"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3M7 8l5-5 5 5"/><path d="M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></svg></button><button class="play tap" aria-label="See courts" data-a="tab" data-v="courts">${ic(I.arrow).replace('<svg', '<svg width="24" height="24"')}</button></section>${pendBox(claimsFor(s.id), true)}
+    ${D.admin ? `<button class="hshare hedit tap" data-a="sheet" data-v="newSession:${s.id}" aria-label="Edit open play">${PEN.replace(/width="15" height="15"/, 'width="18" height="18"')}</button>` : ''}<button class="hshare tap" data-a="invite" data-v="s:${s.id}" aria-label="Share invite image"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3M7 8l5-5 5 5"/><path d="M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></svg></button><button class="play tap" aria-label="See courts" data-a="tab" data-v="courts">${ic(I.arrow).replace('<svg', '<svg width="24" height="24"')}</button></section>${pendBox(claimsFor(s.id), true)}
     <div class="grid2">
      <div class="tile glass tap" data-a="sheet" data-v="roster:${s.id}" role="button" aria-label="See who joined"><div class="lab">${ic(I.users)}Slots filled<span class="see">See all ›</span></div><b>${cnt(n)}<small> / ${s.cap}</small></b><div class="pbar"><i style="width:${Math.min(100, n / s.cap * 100)}%"></i></div></div>
      <div class="tile glass"><div class="lab">${ic(I.cash)}Fee</div><b>₱${cnt(s.fee)}</b><span class="s">per player</span></div>
@@ -352,7 +352,7 @@ function home() {
     <div class="tx"><b>${esc(P(r.player_id).name)}</b><span>${cur} → <b style="color:var(--ink)">${L[1]}</b> · ${fmtDate(r.created_at, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</span>${r.note ? `<span class="lrnote">“${esc(r.note)}”</span>` : ''}</div>
     <div class="cbtns"><button class="btn sm tap" data-a="lrOk" data-v="${r.id}">Approve</button><button class="btn sm ghost tap" data-a="lrNo" data-v="${r.id}">Decline</button></div></div>`; }).join('')}</div>` : '';
   return `<div id="homeVid" class="hvslot"></div><div class="hcover">
-  <h1 class="title"${live() ? ' style="margin-bottom:16px"' : ''}>Let’s <span class="ser">Play</span></h1>
+  <div class="trow htrow"><h1 class="title"${live() ? ' style="margin-bottom:16px"' : ''}>Let’s <span class="ser">Play</span></h1>${D.admin ? '<button class="btn hcreate tap" data-a="sheet" data-v="create"><span class="plus">+</span>Create</button>' : ''}</div>
   ${live() ? '' : '<p class="sub">Inside Out Pickle Club</p>'}
   ${homeWide(hero, approvals + lreqs, WIDE.matches)}</div>`;
 }
@@ -364,7 +364,6 @@ function homeWide(hero, approvals, wide) {
     ${r.length ? `<div class="list" ${h.length ? 'style="margin-top:12px"' : ''}>${sh.map(annCard).join('')}</div>${moreBtn('ann', r.length, 3)}` : h.length ? '' : '<p class="sub">No updates yet. Post one from Create when there’s news.</p>'}` : '';
   const right = `${updates}${preorderCards()}`;
   const left = `${hero}
-    ${D.admin ? `<div class="createrow">${'<button class="btn create tap" data-a="sheet" data-v="create"><span class="plus">+</span>Create</button>'}${live() && !heroEvent() ? `<button class="btn ghost tap" data-a="sheet" data-v="newSession:${s.id}">Edit open play</button>` : ''}</div>` : ''}
     ${scheduleHTML()}${approvals}`;
   if (!wide) return `<div class="homephone">${left}${right}</div>`; // phone: card, schedule, updates, pre-orders
   return right.trim() ? `<div class="cols homew"><div class="c1">${left}</div><div class="c2">${right}</div></div>` : `<div class="homeone">${left}</div>`;
