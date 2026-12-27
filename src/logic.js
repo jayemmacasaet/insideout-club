@@ -365,9 +365,9 @@ export function sessionAwards(players, priorGames, tonightGames) {
   x = first(pl.map(p => ({ ...p, t: turn(p.id) })).filter(p => p.t).sort((a, b) => (b.t.l + b.t.w) - (a.t.l + a.t.w) || rank(a, b)));
   const NUM = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'];
   if (x) give('comeback', 'Comeback', `${String(NUM[x.t.w] || x.t.w).replace(/^./, c => c.toUpperCase())} straight wins after ${NUM[x.t.l] || x.t.l} losses`, [x.id], [[String(x.t.w), 'Straight wins'], [rec(x), 'Record']]);
-  // 6a. Bagel: won a game without the other side scoring (given even if they already won something; it's rare)
+  // 6a. Flawless (11–0): won a game without the other side scoring (given even if they already won something; it's rare)
   const bagel = tonightGames.filter(g => Math.min(g.score_a, g.score_b) === 0 && Math.max(g.score_a, g.score_b) > 0).map(g => ({ w: g.score_a > g.score_b ? g.team_a : g.team_b, s: `${Math.max(g.score_a, g.score_b)}–0`, c: g.court })).find(b => b.w.every(i => i));
-  if (bagel) give('bagel', 'Bagel', 'Won a game without dropping a point', bagel.w, [[bagel.s, 'Score'], [String(bagel.c ?? '–'), 'Court']]);
+  if (bagel) give('bagel', 'Flawless', 'Won a game 11–0', bagel.w, [[bagel.s, 'Score'], [String(bagel.c ?? '–'), 'Court']]);
   // 7. Biggest upset: lower-rated pair wins, gap 0.30+
   const up = upsets.filter(u => u.gap >= 0.3 && u.w.every(i => !used.has(i))).sort((a, b) => b.gap - a.gap)[0];
   if (up) give('upset', 'Biggest upset', 'Beat a higher-rated pair', up.w, [[up.s, 'Score'], [up.gap.toFixed(2), 'Rating gap']]);

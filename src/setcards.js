@@ -131,7 +131,7 @@ const T = {
 const AWARD = {
   mvp: { t: 'Player of\nthe night', bg: 'night', l: 'full' }, spirit: { t: 'Spirit\naward', bg: 'c', l: 'edgeL' }, flawless: { t: 'Undefeated', bg: 'd', l: 'head' }, fire: { t: 'On\nfire', bg: 'fire', l: 'edgeR' },
   ice: { t: 'Clutch', bg: 'ice', l: 'stats' }, pom: { t: 'Player of\nthe month', bg: 'month', l: 'full' }, mi: { t: 'Most\nimproved', bg: 'c', l: 'full' }, comeback: { t: 'Comeback', bg: 'b', l: 'pass' }, rise: { t: 'Rising star', bg: 'month', l: 'stats' }, duo: { t: 'Dynamic duo', bg: 'a', l: 'pairR' },
-  upset: { t: 'Biggest upset', bg: 'c', l: 'over' }, bestduo: { t: 'Best duo', bg: 'b', l: 'pairL' }, bagel: { t: 'Bagel', bg: 'd', l: 'head' }
+  upset: { t: 'Biggest upset', bg: 'c', l: 'over' }, bestduo: { t: 'Best duo', bg: 'b', l: 'pairL' }, bagel: { t: 'Flawless', bg: 'd', l: 'head' }
 };
 const sg = n => (n > 0 ? '+' : n < 0 ? '−' : '') + Math.abs(n), pl = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 const WORD = { two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9 };
