@@ -577,7 +577,7 @@ function stand() {
 }
 
 const fmtDay = d => new Date(d || Date.now()).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: TZ });
-// Awards for one session (with the admin-picked Spirit award), memoised
+// Awards for one session (with the admin-picked Club Favourite), memoised
 const APP_URL = 'https://insideout.pickleclub.workers.dev';
 const yearOf = d => new Date(d || Date.now()).toLocaleDateString('en-US', { year: 'numeric', timeZone: TZ });
 const AWM = new Map();
@@ -590,7 +590,7 @@ function sessAwards(sid, st) {
   const res = sessionAwards(D.players, prior, sg);
   if (sp) {
     const r = res.rows.find(x => x.id === sp.id), at = Math.max(0, res.awards.findIndex(a => a.k === 'mvp') + 1);
-    res.awards.splice(at, 0, { k: 'spirit', title: 'Spirit award', why: sp.why || 'Picked by the club', ids: [sp.id], stats: r ? [[String(r.g), 'Games'], [`${r.w}–${r.l}`, 'Record']] : [] });
+    res.awards.splice(at, 0, { k: 'spirit', title: 'Club Favourite', why: sp.why || 'Picked by the club', ids: [sp.id], stats: r ? [[String(r.g), 'Games'], [`${r.w}–${r.l}`, 'Record']] : [] });
   }
   res.awards.forEach(a => a.tier = TIER[a.k] || 'silver');
   AWM.set(sid, { key, res }); return res;
@@ -684,7 +684,7 @@ function memberData(pid) {
   const mem = D.players.filter(x => x.user_id).sort((a, b) => (a.created_at || '') < (b.created_at || '') ? -1 : 1), no = mem.findIndex(x => x.id === pid);
   const cnt = {}; season().forEach(S => (S.res ? S.res.awards : []).forEach(a => { if (a.ids.includes(pid)) cnt[a.title] = (cnt[a.title] || 0) + 1; }));
   releasedMonths().forEach(ym => monthAw(ym).forEach(a => { if (a.ids.includes(pid)) cnt[a.title] = (cnt[a.title] || 0) + 1; }));
-  const order = ['Player of the month', 'Player of the night', 'Most improved', 'Spirit award', 'Undefeated'];
+  const order = ['Player of the month', 'Player of the night', 'Most improved', 'Club Favourite', 'Undefeated'];
   const badges = Object.entries(cnt).sort((a, b) => (order.indexOf(b[0]) + 1 ? 10 - order.indexOf(b[0]) : 0) - (order.indexOf(a[0]) + 1 ? 10 - order.indexOf(a[0]) : 0) || b[1] - a[1]);
   const gm = [500, 200, 100, 50, 25, 10].find(m => s0.g >= m); if (gm) badges.push([`${gm} games`, 1]);
   const yr = yearOf(), part = {}; let sw = 0, sl = 0;
@@ -742,7 +742,7 @@ function awards() {
   <p class="sub">${isLive ? '<span class="livep pill" style="margin:0 6px 0 0"><i></i>Live</span>Updates after every game. Tap a card to save it.' : S0 ? `${esc(S0.title || 'Open play')} · ${fmtDate(S0.starts_at, { weekday: 'long', month: 'short', day: 'numeric' })}. Tap a card to save it for your story or feed.` : 'Tap a card to see it and save it for your story or feed'}</p>
 
   ${summaryHTML()}
-  ${D.admin && S0 ? (() => { const sp = S0.state && S0.state.spirit; return `<button class="spbtn glass tap" data-a="spiritOpen" data-v="${S0.id}"><span class="medal t-gold">${ic(I.trophy)}</span><span class="tx"><b>${sp && D.pm[sp.id] ? `Spirit award · ${esc(P(sp.id).name)}` : 'Give the Spirit award'}</b><span>${sp ? 'Tap to change it' : 'Admins pick one player for the night'}</span></span></button>`; })() : ''}
+  ${D.admin && S0 ? (() => { const sp = S0.state && S0.state.spirit; return `<button class="spbtn glass tap" data-a="spiritOpen" data-v="${S0.id}"><span class="medal t-gold">${ic(I.trophy)}</span><span class="tx"><b>${sp && D.pm[sp.id] ? `Club Favourite · ${esc(P(sp.id).name)}` : 'Give the Club Favourite award'}</b><span>${sp ? 'Tap to change it' : 'Admins pick one player for the night'}</span></span></button>`; })() : ''}
   <div class="aw">${A.length ? A.map((it, i) => `<button class="awc glass tap ${tierOf(it) ? 'tr-' + tierOf(it) : ''}" data-a="story" data-v="${i}"><span class="medal">${ic(icon(it))}</span><span class="tx"><small>${esc(it.label)}</small><b style="display:flex;align-items:center;gap:8px">${it.ids.slice(0, 3).map(id => av(id, 24)).join('')}${esc(it.who)}</b><span>${esc(it.why)}</span></span><span class="go">${ic(I.arrow).replace('<svg', '<svg width="18" height="18"')}</span></button>`).join('') : '<div class="empty glass">Awards appear once games are scored.</div>'}</div>`;
 }
 
@@ -1445,7 +1445,7 @@ function sheetHTML() {
     <p class="err" id="err"></p><button class="btn wide tap" data-a="lrSend" ${sel ? '' : 'disabled style="opacity:.5"'}>Send request</button><button class="btn wide ghost tap" data-a="close">Cancel</button>`; }
   if (k === 'spirit') { const G = D.games.filter(g => g.session_id === U.sheet.sid), ids = [...new Set(G.flatMap(g => [...g.team_a, ...g.team_b]))].filter(id => D.pm[id]).sort((a, b) => P(a).name.localeCompare(P(b).name)), pick = U.sheet.pick, why = U.sheet.why || '';
     const WHY = ['Best energy', 'Great sportsmanship', 'Most improved', 'Team player', 'Loudest cheers'];
-    return `<h2>Spirit <span class="ser">award</span></h2><p>Your pick for the night. It shows up as a gold card next to the other awards.</p>
+    return `<h2>Club <span class="ser">Favourite</span></h2><p>Your pick for the night. It shows up as a gold card next to the other awards.</p>
     <div class="list">${ids.map(id => `<button class="qrow glass tap ${pick === id ? 'sel' : ''}" data-a="spiritPick" data-v="${id}">${av(id, 32)}<div class="tx"><b>${esc(P(id).name)}</b></div>${pick === id ? '<span class="pill ok">✓</span>' : ''}</button>`).join('')}</div>
     <div class="chips" style="flex-wrap:wrap;margin-top:12px">${WHY.map(w => `<button aria-pressed="${why === w}" data-a="spiritWhy" data-v="${w}">${w}</button>`).join('')}</div>
     <div class="form" style="margin-top:10px"><label>Reason on the card<input id="spWhy" type="text" maxlength="60" placeholder="e.g. Best energy" value="${esc(why)}"></label></div>
@@ -2559,13 +2559,13 @@ const act = {
     const x = [...(D.open || []), ...(D.closed || [])].find(y => y.id === sid);
     const ok = await mutateRemote(st => { st.spirit = { id: pick, why: why.slice(0, 60) }; }, sid); if (!ok) return;
     if (x) x.state = { ...(x.state || {}), spirit: { id: pick, why: why.slice(0, 60) } };
-    play('tick'); toast(`Spirit award goes to ${P(pick).name}`, false); closeSheet(); update(false);
+    play('tick'); toast(`Club Favourite goes to ${P(pick).name}`, false); closeSheet(); update(false);
   },
   spiritClear: async () => {
     const sid = U.sheet.sid, x = [...(D.open || []), ...(D.closed || [])].find(y => y.id === sid);
     const ok = await mutateRemote(st => { delete st.spirit; }, sid); if (!ok) return;
     if (x && x.state) { const st = { ...x.state }; delete st.spirit; x.state = st; }
-    toast('Spirit award removed', false); closeSheet(); update(false);
+    toast('Club Favourite removed', false); closeSheet(); update(false);
   },
   storyNav: v => navStory(+v),
   storyVar: (v, b) => { SV = v; const sv = b.closest('.svar'); sv.dataset.v = v; sv.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x.dataset.v === v)); drawStory('tweak'); },

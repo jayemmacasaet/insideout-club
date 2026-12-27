@@ -20,7 +20,7 @@ export function sampleNight(players, session) {
   const have = new Set(res.awards.map(a => a.k)), two = () => mix(ids).slice(0, 2);
   const FILL = [
     ['mvp', 'Player of the night', 'Most wins of the session', () => [res.rows[0].id], []],
-    ['spirit', 'Spirit award', 'Best energy, picked by the club', () => [pick(ids)], []],
+    ['spirit', 'Club Favourite', 'Best energy, picked by the club', () => [pick(ids)], []],
     ['flawless', 'Undefeated', 'Won every game played', () => [pick(ids)], [['5–0', 'Record']], { w: 5, l: 0, g: 5, d: 21 }],
     ['fire', 'On fire', 'Longest winning streak', () => [pick(ids)], [['5', 'In a row']]],
     ['ice', 'Clutch', 'Won the close ones', () => [pick(ids)], [['3', 'Close wins']], { w: 4, l: 2, g: 6, d: 5 }],
