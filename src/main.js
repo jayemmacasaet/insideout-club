@@ -117,7 +117,7 @@ function applyData(R) {
   D.players = R.pl || []; D.pm = Object.fromEntries(D.players.map(p => [p.id, p]));
   // Casual quick plays: their games never count toward ratings, standings, awards or cards
   D.casual = new Set([...(R.cz || []).map(r => r.id), ...[...(R.se || []), ...(R.sc || [])].filter(x => x.casual).map(x => x.id)]);
-  D.open = R.se || []; D.closed = (R.sc || []).filter(x => !D.casual.has(x.id)); D.lastClosed = D.closed[0] || null;
+  D.open = R.se || []; D.closedAll = R.sc || []; D.closed = D.closedAll.filter(x => !D.casual.has(x.id)); D.lastClosed = D.closed[0] || null;
   { const qk = D.open.find(x => x.quick && started(x)); if (qk) D.open = [qk, ...D.open.filter(x => x !== qk)]; }
   D.session = D.open[0] || D.lastClosed; D.upcoming = D.open.slice(1); D.games = R.ga || []; D.ann = R.an || []; RGC.k = null;
   D.events = (R.ev || []).map(e => ({ ...e, divisions: e.divisions || [], reg_type: e.reg_type || 'none', fee_per: e.fee_per || 'player' })); D.admin = !!R.ad;
@@ -560,14 +560,21 @@ function lobbyHTML() {
     <p class="rdyh">Tap this at the venue. Courts open, and everyone who joined gets a notification to check in. Players join the line in the order they arrive.</p>` : `<p class="rdyh" style="margin-top:14px">The queue and courts open when the organizer starts the session.</p>`}`;
 }
 
+// "Tonight" in Standings: the running session, or else the latest one that had games (quick plays included)
+function nightSess() {
+  if (live() && started(D.session)) return D.session;
+  const has = x => D.games.some(g => g.session_id === x.id);
+  return (D.closedAll || []).filter(has).sort((a, b) => Date.parse(b.starts_at) - Date.parse(a.starts_at))[0] || D.session;
+}
 function stand() {
-  const all = ratings(), night = U.stab === 'night', base = night ? replay(D.players, sessGames()) : all;
+  const NS = nightSess(), NG = NS ? D.games.filter(g => g.session_id === NS.id) : [], fun = NS && D.casual.has(NS.id);
+  const all = ratings(), night = U.stab === 'night', base = night ? replay(D.players, NG) : all;
   let rows = Object.entries(base).filter(([k, s]) => k !== '__upset' && s.g > 0).map(([id, s]) => ({ id, w: s.w, l: s.l, d: s.pf - s.pa, g: s.g, pct: s.w / s.g, r: all[id]?.r ?? 3.2 }));
   rows.sort((x, y) => y.w - x.w || y.pct - x.pct || y.d - x.d);
-  const top = rows.slice(0, 7), mx = Math.max(1, ...top.map(x => x.w)), games = night ? sessGames().length : RG().length;
+  const top = rows.slice(0, 7), mx = Math.max(1, ...top.map(x => x.w)), games = night ? NG.length : RG().length;
   const myRank = rows.findIndex(x => isMe(x.id)), lead = rows[0];
   return `<h1 class="title">Live <span class="ser">Standings</span></h1>
-  <p class="sub">${night ? (D.session ? esc(D.session.title) + ' · ' + fmtDate(D.session.starts_at, { month: 'short', day: 'numeric' }) : 'No session yet') : 'All games this season'}</p>
+  <p class="sub">${night ? (NS ? esc(NS.title) + ' · ' + fmtDate(NS.starts_at, { month: 'short', day: 'numeric' }) + (fun ? ' · just for fun' : '') : 'No session yet') : 'All games this season'}</p>
   <div class="segc glass" data-s="${U.stab}"><span class="th"></span><button aria-pressed="${night}" data-a="stab" data-v="night">Tonight</button><button aria-pressed="${!night}" data-a="stab" data-v="season">Season</button></div>
   ${rows.length ? `<div class="cols"><div class="c1"><div class="chart glass"><div class="lab">Most wins</div><div class="big">${cnt(lead.w)}<small> win${lead.w === 1 ? '' : 's'} · ${esc(P(lead.id).name)}</small></div>
    <div class="bars">${top.map((x, i) => `<div><i style="height:${Math.max(6, x.w / mx * 100)}%;--b:${i}${isMe(x.id) ? ';background:#000' : ''}"></i>${esc(P(x.id).name.split(' ')[0])}</div>`).join('')}</div></div>
@@ -581,7 +588,7 @@ function stand() {
   </div><div class="c2"><div class="shead first"><h2>Leaderboard</h2><span>W–L · +/−</span></div>
   <div class="lb glass">${rows.map((x, i) => `<div class="r ${isMe(x.id) ? 'mine' : ''}"><span class="rk">${i + 1}</span>${av(x.id, 36)}<div class="tx"><b>${esc(P(x.id).name)}</b><span>${lvlOf(x.r)} · ${x.r.toFixed(2)}</span></div><div class="wl">${x.w}–${x.l}<span>${Math.round(x.pct * 100)}% · ${x.d > 0 ? '+' : ''}${x.d}</span></div></div>`).join('')}</div></div></div>`
     : `<div class="empty glass">No games yet${night ? ' tonight' : ''}.</div>`}
-  <p class="sub" style="margin-top:14px;font-size:12px">Ratings start from each player’s self-rated level and adjust after every game.</p>`;
+  <p class="sub" style="margin-top:14px;font-size:12px">${night && fun ? 'This was a just-for-fun quick play, so these games don’t change ratings, the season table or awards.' : 'Ratings start from each player’s self-rated level and adjust after every game.'}</p>`;
 }
 
 const fmtDay = d => new Date(d || Date.now()).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: TZ });
@@ -2476,7 +2483,7 @@ const act = {
       if (error) return err(error.message);
       const wasCasual = D.casual.has(D.session.id);
       U.groupFile = null; U.groupOrig = null; U.cedit = null; U.nedit = null; await loadAll(); closeSheet();
-      if (wasCasual) { U.tab = 'home'; render(true); window.scrollTo(0, 0); return toast('Quick play ended. Thanks for playing!', false); }
+      if (wasCasual) { U.tab = 'stand'; U.stab = 'night'; render(true); window.scrollTo(0, 0); return toast('Quick play ended. Here’s how everyone did.', false); }
       U.awSess = (awSessions()[0] || {}).id || null; U.tab = 'awards'; render(true); window.scrollTo(0, 0);
       play('success'); confetti(); setTimeout(() => openSheet({ k: 'wrap' }), 450);
     } finally { b.classList.remove('loading'); }
