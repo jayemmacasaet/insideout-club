@@ -16,12 +16,12 @@
 --bar:rgba(255,255,255,.78);--bar2:rgba(255,255,255,.72);--sheet:rgba(250,251,250,.86);--ring:#ffffff;
 --b1:#b9e0c8;--b2:#e4f3b0;--b3:#cfe6da;--sk1:rgba(2,48,32,.05);--sk2:rgba(2,48,32,.11);
 --red:#e5484d;--spring:cubic-bezier(.2,.9,.25,1.15);--ease:cubic-bezier(.2,.8,.2,1)}
-:root[data-mode=dark]{color-scheme:dark only;--bg:#050605;--ink:#f5f5f7;--mute:rgba(235,235,245,.62);--faint:rgba(235,235,245,.32);
+:root[data-mode=dark]{color-scheme:dark only;--bg:#040404;--ink:#f5f5f7;--mute:rgba(235,235,245,.62);--faint:rgba(235,235,245,.32);
 --glass:rgba(255,255,255,.07);--glass2:rgba(255,255,255,.1);--stroke:rgba(255,255,255,.13);--hair:rgba(255,255,255,.08);
 --inner:rgba(255,255,255,.06);--field:rgba(0,0,0,.3);--track:rgba(255,255,255,.1);
 --acc:#C8E62B;--acc2:#9fc21a;--on:#000;--logo:#FEFEFE;--shi:rgba(255,255,255,.08);--sho:rgba(0,0,0,.25);
 --bar:rgba(5,6,5,.55);--bar2:rgba(30,30,32,.55);--sheet:rgba(28,28,30,.8);--ring:#141614;
---b1:#2f7a2a;--b2:#8fae12;--b3:#0b5136;--sk1:rgba(255,255,255,.05);--sk2:rgba(255,255,255,.12)}
+--b1:#4a5710;--b2:#8fae12;--b3:#1c2206;--sk1:rgba(255,255,255,.05);--sk2:rgba(255,255,255,.12)}
 :root[data-mode=dark] .ser{color:var(--acc)}
 :root[data-mode=dark] .live{background:rgba(200,230,43,.13)}
 :root[data-mode=dark] .bgfx{display:block}
@@ -1549,3 +1549,8 @@ button.slot{width:100%;text-align:left;border:0;font:inherit;color:inherit}
 .mteaser .medal{background:linear-gradient(135deg,#9a7317,#e9cf6a 35%,#fff6cc 50%,#d8b040 65%,#8d6614);color:#2a1d02}
 .awc .medal.mav{background:none;padding:0;overflow:hidden}
 .awc .medal.mav .av{width:100%!important;height:100%!important;border-radius:inherit}
+
+/* Club colours, dark mode: lime on black (no dark green). Other colour choices set their own glows and keep theirs. */
+:root[data-mode=dark] .awc .medal{background:linear-gradient(150deg,#1c1c1e,#0c0c0d);color:#C8E62B}
+:root[data-mode=dark] .chico.adm{background:#1c1c1e;color:#C8E62B}
+:root[data-mode=dark]:not([data-accent]) .bgfx i:nth-child(1),:root[data-mode=dark]:not([data-accent]) .bgfx i:nth-child(3){opacity:.4}
