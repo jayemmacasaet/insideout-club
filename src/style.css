@@ -1563,3 +1563,8 @@ button.slot{width:100%;text-align:left;border:0;font:inherit;color:inherit}
 .rsess .item.sel{outline:2px solid var(--acc);outline-offset:-2px}
 .lb .r.grow .rk{background:var(--glass2);color:inherit;font-size:12px}
 .rsess .item .tx{text-align:left;align-items:flex-start}
+
+.svr{width:100%;background:none;border:0;color:inherit;text-align:left;font:inherit}
+.lb .rk.med{color:#fff!important}.lb .rk.m1{background:linear-gradient(145deg,#f4d36b,#c9971f)!important}.lb .rk.m2{background:linear-gradient(145deg,#e3e6ea,#9aa1a9)!important}.lb .rk.m3{background:linear-gradient(145deg,#e2a46f,#a8642f)!important}
+.svr .wl{text-align:right}.svr .chev{opacity:.4;flex:none}
+.svpace{font-size:13px;margin:12px 0 0;line-height:1.5}.svpace small{opacity:.7}

@@ -598,6 +598,48 @@ function stand() {
   <p class="sub" style="margin-top:14px;font-size:12px">${night && fun ? 'This was a just-for-fun quick play, so these games don’t change ratings or the season table.' + (noAw(NS) ? '' : ' Its fun awards are in the Awards tab.') : 'Ratings start from each player’s self-rated level and adjust after every game.'}</p>`;
 }
 
+const relDay = iso => { const a = mnl(iso).ymd, t = mnl().ymd, y = mnl(Date.now() - 864e5).ymd; if (a === t) return 'Today'; if (a === y) return 'Yesterday';
+  const n = Math.round((Date.parse(t) - Date.parse(a)) / 864e5); return n > 1 && n < 7 ? `${n} days ago` : fmtDate(iso, { weekday: 'short', month: 'short', day: 'numeric' }); };
+const courtsOf = (x, G) => Math.max(1, new Set(G.map(g => g.court).filter(Boolean)).size || x.state?.nc || 1);
+const mmss = ms => { const t = Math.round(ms / 1000); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; };
+// One session's summary: counts, pace, rankings (3+ games), tap a player for their night
+function sessViewHTML() {
+  const x = pastSessions().find(y => y.id === U.sheet.sid); if (!x) return '<h2>Session not found</h2>';
+  const G = D.games.filter(g => g.session_id === x.id).sort((a, b) => a.created_at < b.created_at ? -1 : 1), rt = ratings(), fun = D.casual.has(x.id);
+  const st = replay(D.players, G), rows = Object.entries(st).filter(([k, v]) => !k.startsWith('__') && v && v.g > 0)
+    .map(([id, v]) => ({ id, w: v.w, l: v.l, g: v.g, d: v.pf - v.pa, pct: v.w / v.g })).sort((a, b) => b.w - a.w || b.pct - a.pct || b.d - a.d);
+  const pl = rows.length, nm = id => esc(P(id).name), first = id => esc(P(id).name.split(' ')[0]);
+  // Pace: match length from start to score; wait = time between a player's games
+  const dur = G.filter(g => g.started_at).map(g => Date.parse(g.created_at) - Date.parse(g.started_at)).filter(v => v > 30e3 && v < 3 * 3600e3);
+  const waits = []; rows.forEach(r => { const mg = G.filter(g => [...g.team_a, ...g.team_b].includes(r.id)); for (let i = 1; i < mg.length; i++) if (mg[i].started_at) { const w = Date.parse(mg[i].started_at) - Date.parse(mg[i - 1].created_at); if (w >= 0 && w < 3 * 3600e3) waits.push(w); } });
+  const avg = a => a.reduce((s, v) => s + v, 0) / a.length;
+  const oppR = id => { const o = G.flatMap(g => g.team_a.includes(id) ? g.team_b : g.team_b.includes(id) ? g.team_a : []).filter(Boolean); return o.length ? avg(o.map(z => rt[z]?.r ?? +(P(z).rating0 ?? 3.2))) : null; };
+  const pid = U.sheet.pid;
+  if (pid) {
+    const r = rows.find(z => z.id === pid) || { w: 0, l: 0, g: 0, d: 0, pct: 0 }, mg = G.filter(g => [...g.team_a, ...g.team_b].includes(pid)), rk = rows.findIndex(z => z.id === pid);
+    const part = {}; mg.forEach(g => { const T = g.team_a.includes(pid) ? g.team_a : g.team_b; T.filter(z => z && z !== pid).forEach(z => part[z] = (part[z] || 0) + 1); });
+    return `<button class="lnk tap" data-a="svBack" style="padding:0;margin-bottom:8px;font-weight:600;color:var(--acc)">‹ Session rankings</button>
+    <div style="display:flex;align-items:center;gap:12px;margin-bottom:6px">${av(pid, 52)}<div><h2 style="margin:0">${nm(pid)}</h2><p style="margin:2px 0 0">${esc(x.title || 'Open play')} · ${relDay(x.starts_at)}</p></div></div>
+    <div class="wrapst" style="margin-top:12px"><div><b>${r.w}–${r.l}</b><span>Record</span></div><div><b>${r.g ? Math.round(r.pct * 100) + '%' : '–'}</b><span>Win rate</span></div><div><b>${r.d > 0 ? '+' : ''}${r.d}</b><span>Points +/−</span></div></div>
+    <p class="sub" style="margin:10px 0 0">${rk >= 0 && r.g >= 3 ? `Ranked #${rk + 1} of ${rows.filter(z => z.g >= 3).length}` : 'Not ranked (fewer than 3 games)'}${Object.keys(part).length ? ` · Played with ${Object.keys(part).map(first).join(', ')}` : ''}</p>
+    <div class="shead"><h2>Games</h2><span>${mg.length}</span></div>
+    <div class="lb glass">${mg.slice().reverse().map(g => { const A = g.team_a.includes(pid), me = A ? g.score_a : g.score_b, op = A ? g.score_b : g.score_a, mate = (A ? g.team_a : g.team_b).filter(z => z && z !== pid), opp = (A ? g.team_b : g.team_a).filter(Boolean);
+      return `<div class="r grow"><span class="rk" style="${me > op ? 'background:var(--acc);color:var(--on)' : ''}">${me > op ? 'W' : 'L'}</span><div class="tx"><b>with ${mate.map(first).join(' & ') || '—'}</b><span>vs ${opp.map(first).join(' & ')}${g.court ? ' · Court ' + g.court : ''}</span></div><div class="wl">${me}–${op}</div></div>`; }).join('')}</div>`;
+  }
+  const q = (U.sheet.q || '').toLowerCase(), ranked = rows.filter(z => z.g >= 3), un = rows.filter(z => z.g < 3);
+  let rank = 0; const rkOf = ranked.map((z, i) => (i && z.w === ranked[i - 1].w && z.pct === ranked[i - 1].pct && z.d === ranked[i - 1].d) ? rank : (rank = i + 1));
+  const medal = n => n <= 3 ? `<span class="rk med m${n}">${n}</span>` : `<span class="rk">${n}</span>`;
+  const row = (z, n) => P(z.id).name.toLowerCase().includes(q) ? `<button class="r tap svr" data-a="svPlayer" data-v="${z.id}">${n ? medal(n) : '<span class="rk">–</span>'}${av(z.id, 36)}<div class="tx"><b>${nm(z.id)}</b><span>${Math.round(z.pct * 100)}% win rate · ${z.g} game${z.g === 1 ? '' : 's'}${oppR(z.id) != null ? ` · opp. avg ${oppR(z.id).toFixed(2)}` : ''}</span></div><div class="wl">${z.w}<span>win${z.w === 1 ? '' : 's'}</span></div>${ic(I.arrow).replace('<svg', '<svg class="chev" width="14" height="14"')}</button>` : '';
+  return `<h2>${esc(x.title || 'Open play')}</h2><p>${fmtDate(x.starts_at, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}${x.venue ? ' · ' + esc(x.venue) : ''}${fun ? ' · just for fun' : ''}</p>
+  <div class="wrapst"><div><b>${pl}</b><span>Players</span></div><div><b>${G.length}</b><span>Games</span></div><div><b>${courtsOf(x, G)}</b><span>Court${courtsOf(x, G) === 1 ? '' : 's'}</span></div></div>
+  ${dur.length ? `<p class="sub svpace"><b>Session pace</b> · Average match <b>${mmss(avg(dur))}</b>${waits.length ? ` · Average wait <b>${mmss(avg(waits))}</b>` : ''}<br><small>Based on ${dur.length} timed match${dur.length === 1 ? '' : 'es'}.</small></p>` : ''}
+  <div class="shead"><h2>Session rankings</h2><span>Total wins · 3+ games</span></div>
+  ${pl > 6 ? `<input class="search" type="search" placeholder="Search players" data-c="svq" value="${esc(U.sheet.q || '')}">` : ''}
+  <p class="sub" style="font-size:12.5px;margin:2px 0 8px">Tap a name to see their games.</p>
+  <div class="lb glass" id="svList">${ranked.map((z, i) => row(z, rkOf[i])).join('')}${un.length ? `<div class="r" style="justify-content:center;opacity:.7;font-size:12.5px;font-weight:600">Not ranked · fewer than 3 games</div>${un.map(z => row(z, 0)).join('')}` : ''}</div>
+  ${!fun || !noAw(x) ? (awSessions().some(y => y.id === x.id) ? `<button class="btn wide tap" data-a="svCards" style="margin-top:14px">${ic(I.trophy).replace('<svg', '<svg width="18" height="18"')} See award cards</button>` : '') : ''}
+  <button class="btn wide ghost tap" data-a="close">Done</button>`;
+}
 // Under Tonight: that session's game scores, then every recent session to open
 function sessHistory(NS, NG) {
   const nm = ids => ids.filter(Boolean).map(id => esc(P(id).name.split(' ')[0])).join(' & ');
@@ -606,9 +648,9 @@ function sessHistory(NS, NG) {
   <div class="lb glass">${show.map(g => { const aw = g.score_a > g.score_b; return `<div class="r grow"><span class="rk">${g.court ? 'C' + g.court : ''}</span><div class="tx"><b${aw ? '' : ' style="opacity:.6;font-weight:600"'}>${nm(g.team_a)}</b><b${aw ? ' style="opacity:.6;font-weight:600"' : ''}>${nm(g.team_b)}</b></div><div class="wl gsc"><span${aw ? ' class="w"' : ''}>${g.score_a}</span><span${aw ? '' : ' class="w"'}>${g.score_b}</span></div></div>`; }).join('')}</div>
   ${games.length > 5 ? `<button class="btn wide ghost tap" data-a="gOpen" style="margin-top:10px">${open ? 'Show fewer' : `Show all ${games.length} games`}</button>` : ''}` : '';
   const L = pastSessions();
-  const sl = L.length > 1 || (L.length && U.nsid) ? `<div class="shead"><h2>Recent sessions</h2><span>Tap to see standings</span></div>
+  const sl = L.length ? `<div class="shead"><h2>Recent sessions</h2><span>Tap for rankings</span></div>
   <div class="list rsess">${L.map(x => { const G = D.games.filter(g => g.session_id === x.id), pl = new Set(G.flatMap(g => [...g.team_a, ...g.team_b]).filter(Boolean)).size, cur = NS && x.id === NS.id, lv = x.status === 'open';
-    return `<button class="item glass tap ${cur ? 'sel' : ''}" data-a="nsPick" data-v="${x.id}"><div class="ic evday"><small>${fmtDate(x.starts_at, { month: 'short' })}</small><b>${mnl(x.starts_at).d}</b><small>${fmtDate(x.starts_at, { weekday: 'short' })}</small></div><div class="tx"><b>${esc(x.title || 'Open play')}</b><span>${lv ? 'Live now · ' : ''}${G.length} game${G.length === 1 ? '' : 's'} · ${pl} player${pl === 1 ? '' : 's'}${D.casual.has(x.id) ? ' · Quick play' : ''}</span></div>${cur ? '<span class="pill ok">Viewing</span>' : ic(I.arrow).replace('<svg', '<svg class="chev" width="16" height="16"')}</button>`; }).join('')}</div>` : '';
+    return `<button class="item glass tap ${cur ? 'sel' : ''}" data-a="sheet" data-v="sv:${x.id}"><div class="ic evday"><small>${fmtDate(x.starts_at, { month: 'short' })}</small><b>${mnl(x.starts_at).d}</b><small>${fmtDate(x.starts_at, { weekday: 'short' })}</small></div><div class="tx"><b>${lv ? 'Live now' : relDay(x.starts_at)}</b><span>${esc(x.title || 'Open play')} · ${courtsOf(x, G)} court${courtsOf(x, G) === 1 ? '' : 's'} · ${G.length} game${G.length === 1 ? '' : 's'}${D.casual.has(x.id) ? ' · Quick play' : ''}</span></div>${ic(I.arrow).replace('<svg', '<svg class="chev" width="16" height="16"')}</button>`; }).join('')}</div>` : '';
   return gl + sl;
 }
 const fmtDay = d => new Date(d || Date.now()).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: TZ });
@@ -1427,6 +1469,7 @@ function sheetHTML() {
   }
   if (k === 'pmove') return pmoveHTML();
   if (k === 'roster') return rosterHTML();
+  if (k === 'sv') return sessViewHTML();
   if (k === 'gedit') return geditHTML();
   if (k === 'score') {
     const c = D.session.state.courts[U.sheet.ci]; if (!c) return '';
@@ -1999,6 +2042,9 @@ const act = {
   accentSet: v => { if (accentPref() === v) return; applyAccent(v); render(false); },
   themeSet: (v, b) => { if (modePref() === v) return; const same = resolveMode(v) === (document.documentElement.dataset.mode || 'light'); act.theme(v, b); setTimeout(() => render(false), same ? 0 : 700); },
   stab: v => { if (U.stab === v) return; U.stab = v; render(true); },
+  svPlayer: v => { U.sheet.pid = v; sheetRerender(); const sh = $('.sheet'); if (sh) sh.scrollTop = 0; },
+  svBack: () => { U.sheet.pid = null; sheetRerender(); },
+  svCards: () => { const id = U.sheet.sid; closeSheet(); U.awSess = id; U.tab = 'awards'; render(true); window.scrollTo(0, 0); },
   nsPick: v => { U.nsid = v || null; U.gOpen = false; U.stab = 'night'; render(true); window.scrollTo({ top: 0, behavior: RM ? 'auto' : 'smooth' }); },
   gOpen: () => { U.gOpen = !U.gOpen; render(false); },
   sheet: v => {
@@ -2018,6 +2064,7 @@ const act = {
     if (v.startsWith('roster:')) { U.rq = ''; return openSheet({ k: 'roster', sid: v.slice(7) }); }
     if (v.startsWith('mpay:')) return openSheet({ k: 'mpay', sid: v.slice(5) });
     if (v.startsWith('newSession:')) return openSheet({ k: 'newSession', sid: v.slice(11) });
+    if (v.startsWith('sv:')) return openSheet({ k: 'sv', sid: v.slice(3) });
     if (v.startsWith('plvl:')) return openSheet({ k: 'plvl', id: v.slice(5) });
     if (v.startsWith('pmove:')) { const [, where, id] = v.split(':'); return openSheet({ k: 'pmove', where, id }); }
     if (v.startsWith('gedit:')) return openSheet({ k: 'gedit', gid: +v.slice(6) });
@@ -2694,6 +2741,7 @@ document.addEventListener('input', e => {
   if (e.target.dataset.c === 'lockQ') { U.sheet.q = e.target.value; const v = e.target.value; sheetRerender(); const i = $('[data-c=lockQ]'); if (i) { i.focus(); i.setSelectionRange(v.length, v.length); } return; }
   if (e.target.dataset.c === 'nslotQ') { U.sheet.q = e.target.value; const v = e.target.value; sheetRerender(); const i = $('[data-c=nslotQ]'); if (i) { i.focus(); i.setSelectionRange(v.length, v.length); } return; }
   if (e.target.dataset.c === 'cslotQ') { U.sheet.q = e.target.value; const v = e.target.value; sheetRerender(); const i = $('[data-c=cslotQ]'); if (i) { i.focus(); i.setSelectionRange(v.length, v.length); } return; }
+  if (e.target.dataset.c === 'svq') { U.sheet.q = e.target.value; const t = document.createElement('div'); t.innerHTML = sessViewHTML(); const n = t.querySelector('#svList'), l = $('#svList'); if (n && l) l.innerHTML = n.innerHTML; return; }
   if (e.target.dataset.c === 'msearch') { U.mq = e.target.value; const l = $('#mList'); if (l) l.innerHTML = memberRows(); }
   if (e.target.dataset.c === 'evPq') { U.sheet.pq = e.target.value; const l = $('#evPl'); if (l) l.innerHTML = partnerList(); return; }
   if (e.target.dataset.c === 'evPn') { U.sheet.pname = e.target.value; return; }
