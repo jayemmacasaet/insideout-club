@@ -1554,3 +1554,8 @@ button.slot{width:100%;text-align:left;border:0;font:inherit;color:inherit}
 :root[data-mode=dark] .awc .medal{background:linear-gradient(150deg,#1c1c1e,#0c0c0d);color:#C8E62B}
 :root[data-mode=dark] .chico.adm{background:#1c1c1e;color:#C8E62B}
 :root[data-mode=dark]:not([data-accent]) .bgfx i:nth-child(1),:root[data-mode=dark]:not([data-accent]) .bgfx i:nth-child(3){opacity:.4}
+/* film grain over the home video: hides compression blockiness, adds texture */
+.hvid::after{content:'';position:absolute;inset:-60px;z-index:2;pointer-events:none;background:url(/media/grain.png) repeat;background-size:200px 200px;opacity:.2;mix-blend-mode:overlay;animation:grain 1s steps(8) infinite}
+.hvid .hvtag{z-index:3}
+@keyframes grain{0%{transform:translate(0,0)}12%{transform:translate(-18px,12px)}25%{transform:translate(14px,-22px)}37%{transform:translate(-26px,-8px)}50%{transform:translate(20px,18px)}62%{transform:translate(-8px,26px)}75%{transform:translate(28px,-4px)}87%{transform:translate(-14px,-24px)}100%{transform:translate(0,0)}}
+@media (prefers-reduced-motion:reduce){.hvid::after{animation:none}}
