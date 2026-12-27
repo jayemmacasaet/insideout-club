@@ -1559,3 +1559,4 @@ button.slot{width:100%;text-align:left;border:0;font:inherit;color:inherit}
 .hvid .hvtag{z-index:3}
 @keyframes grain{0%{transform:translate(0,0)}12%{transform:translate(-18px,12px)}25%{transform:translate(14px,-22px)}37%{transform:translate(-26px,-8px)}50%{transform:translate(20px,18px)}62%{transform:translate(-8px,26px)}75%{transform:translate(28px,-4px)}87%{transform:translate(-14px,-24px)}100%{transform:translate(0,0)}}
 @media (prefers-reduced-motion:reduce){.hvid::after{animation:none}}
+.hvid::after{animation:none;inset:0}
