@@ -562,7 +562,12 @@ function lobbyHTML() {
 }
 
 // "Tonight" in Standings: the running session, or else the latest one that had games (quick plays included)
+function pastSessions() {
+  const has = x => D.games.some(g => g.session_id === x.id), L = live() && started(D.session) && has(D.session) ? [D.session] : [];
+  return [...L, ...(D.closedAll || []).filter(x => has(x) && !L.includes(x)).sort((a, b) => Date.parse(b.starts_at) - Date.parse(a.starts_at))];
+}
 function nightSess() {
+  if (U.nsid) { const x = pastSessions().find(y => y.id === U.nsid); if (x) return x; U.nsid = null; }
   if (live() && started(D.session)) return D.session;
   const has = x => D.games.some(g => g.session_id === x.id);
   return (D.closedAll || []).filter(has).sort((a, b) => Date.parse(b.starts_at) - Date.parse(a.starts_at))[0] || D.session;
@@ -575,8 +580,8 @@ function stand() {
   const top = rows.slice(0, 7), mx = Math.max(1, ...top.map(x => x.w)), games = night ? NG.length : RG().length;
   const myRank = rows.findIndex(x => isMe(x.id)), lead = rows[0];
   return `<h1 class="title">Live <span class="ser">Standings</span></h1>
-  <p class="sub">${night ? (NS ? esc(NS.title) + ' · ' + fmtDate(NS.starts_at, { month: 'short', day: 'numeric' }) + (fun ? ' · just for fun' : '') : 'No session yet') : 'All games this season'}</p>
-  <div class="segc glass" data-s="${U.stab}"><span class="th"></span><button aria-pressed="${night}" data-a="stab" data-v="night">Tonight</button><button aria-pressed="${!night}" data-a="stab" data-v="season">Season</button></div>
+  <p class="sub">${night ? (NS ? esc(NS.title) + ' · ' + fmtDate(NS.starts_at, { month: 'short', day: 'numeric' }) + (fun ? ' · just for fun' : '') : 'No session yet') : 'All games this season'}${night && U.nsid ? ' · <button class="lnk tap" data-a="nsPick" data-v="" style="display:inline;padding:0;font:inherit;color:var(--acc);font-weight:600">Back to latest</button>' : ''}</p>
+  <div class="segc glass" data-s="${U.stab}"><span class="th"></span><button aria-pressed="${night}" data-a="stab" data-v="night">${U.nsid ? 'Session' : 'Tonight'}</button><button aria-pressed="${!night}" data-a="stab" data-v="season">Season</button></div>
   ${rows.length ? `<div class="cols"><div class="c1"><div class="chart glass"><div class="lab">Most wins</div><div class="big">${cnt(lead.w)}<small> win${lead.w === 1 ? '' : 's'} · ${esc(P(lead.id).name)}</small></div>
    <div class="bars">${top.map((x, i) => `<div><i style="height:${Math.max(6, x.w / mx * 100)}%;--b:${i}${isMe(x.id) ? ';background:#000' : ''}"></i>${esc(P(x.id).name.split(' ')[0])}</div>`).join('')}</div></div>
   <div class="grid2">
@@ -589,9 +594,23 @@ function stand() {
   </div><div class="c2"><div class="shead first"><h2>Leaderboard</h2><span>W–L · +/−</span></div>
   <div class="lb glass">${rows.map((x, i) => `<div class="r ${isMe(x.id) ? 'mine' : ''}"><span class="rk">${i + 1}</span>${av(x.id, 36)}<div class="tx"><b>${esc(P(x.id).name)}</b><span>${lvlOf(x.r)} · ${x.r.toFixed(2)}</span></div><div class="wl">${x.w}–${x.l}<span>${Math.round(x.pct * 100)}% · ${x.d > 0 ? '+' : ''}${x.d}</span></div></div>`).join('')}</div></div></div>`
     : `<div class="empty glass">No games yet${night ? ' tonight' : ''}.</div>`}
+  ${night ? sessHistory(NS, NG) : ''}
   <p class="sub" style="margin-top:14px;font-size:12px">${night && fun ? 'This was a just-for-fun quick play, so these games don’t change ratings or the season table.' + (noAw(NS) ? '' : ' Its fun awards are in the Awards tab.') : 'Ratings start from each player’s self-rated level and adjust after every game.'}</p>`;
 }
 
+// Under Tonight: that session's game scores, then every recent session to open
+function sessHistory(NS, NG) {
+  const nm = ids => ids.filter(Boolean).map(id => esc(P(id).name.split(' ')[0])).join(' & ');
+  const games = NG.slice().sort((a, b) => a.created_at < b.created_at ? 1 : -1), open = !!U.gOpen, show = open ? games : games.slice(0, 5);
+  const gl = games.length ? `<div class="shead"><h2>Game results</h2><span>${games.length} game${games.length === 1 ? '' : 's'}</span></div>
+  <div class="lb glass">${show.map(g => { const aw = g.score_a > g.score_b; return `<div class="r grow"><span class="rk">${g.court ? 'C' + g.court : ''}</span><div class="tx"><b${aw ? '' : ' style="opacity:.6;font-weight:600"'}>${nm(g.team_a)}</b><b${aw ? ' style="opacity:.6;font-weight:600"' : ''}>${nm(g.team_b)}</b></div><div class="wl gsc"><span${aw ? ' class="w"' : ''}>${g.score_a}</span><span${aw ? '' : ' class="w"'}>${g.score_b}</span></div></div>`; }).join('')}</div>
+  ${games.length > 5 ? `<button class="btn wide ghost tap" data-a="gOpen" style="margin-top:10px">${open ? 'Show fewer' : `Show all ${games.length} games`}</button>` : ''}` : '';
+  const L = pastSessions();
+  const sl = L.length > 1 || (L.length && U.nsid) ? `<div class="shead"><h2>Recent sessions</h2><span>Tap to see standings</span></div>
+  <div class="list rsess">${L.map(x => { const G = D.games.filter(g => g.session_id === x.id), pl = new Set(G.flatMap(g => [...g.team_a, ...g.team_b]).filter(Boolean)).size, cur = NS && x.id === NS.id, lv = x.status === 'open';
+    return `<button class="item glass tap ${cur ? 'sel' : ''}" data-a="nsPick" data-v="${x.id}"><div class="ic evday"><small>${fmtDate(x.starts_at, { month: 'short' })}</small><b>${mnl(x.starts_at).d}</b><small>${fmtDate(x.starts_at, { weekday: 'short' })}</small></div><div class="tx"><b>${esc(x.title || 'Open play')}</b><span>${lv ? 'Live now · ' : ''}${G.length} game${G.length === 1 ? '' : 's'} · ${pl} player${pl === 1 ? '' : 's'}${D.casual.has(x.id) ? ' · Quick play' : ''}</span></div>${cur ? '<span class="pill ok">Viewing</span>' : ic(I.arrow).replace('<svg', '<svg class="chev" width="16" height="16"')}</button>`; }).join('')}</div>` : '';
+  return gl + sl;
+}
 const fmtDay = d => new Date(d || Date.now()).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: TZ });
 // Awards for one session (with the admin-picked Club Favourite), memoised
 const APP_URL = 'https://insideout.pickleclub.workers.dev';
@@ -1980,6 +1999,8 @@ const act = {
   accentSet: v => { if (accentPref() === v) return; applyAccent(v); render(false); },
   themeSet: (v, b) => { if (modePref() === v) return; const same = resolveMode(v) === (document.documentElement.dataset.mode || 'light'); act.theme(v, b); setTimeout(() => render(false), same ? 0 : 700); },
   stab: v => { if (U.stab === v) return; U.stab = v; render(true); },
+  nsPick: v => { U.nsid = v || null; U.gOpen = false; U.stab = 'night'; render(true); window.scrollTo({ top: 0, behavior: RM ? 'auto' : 'smooth' }); },
+  gOpen: () => { U.gOpen = !U.gOpen; render(false); },
   sheet: v => {
     if (v.startsWith('po:')) return openSheet({ k: 'po', id: v.slice(3), step: 'view' });
     if (v.startsWith('poAdmin:')) return openSheet({ k: 'poAdmin', id: v.slice(8) });
