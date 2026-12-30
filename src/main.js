@@ -72,7 +72,12 @@ const started = x => !!x && (x.state?.started ?? (x.state?.courts || []).some(Bo
 const hereSet = S => S.here ? new Set([...S.here, ...(S.q || []).map(e => e.id), ...(S.courts || []).filter(Boolean).flatMap(c => [...c.a, ...c.b]).filter(Boolean)]) : new Set(S.checked || []);
 const checkIn = (s, id) => { const t = new Date().toISOString(); if (!s.checked.includes(id)) s.checked.push(id); if (s.here && !s.here.includes(id)) s.here.push(id); if (!s.q.some(e => e.id === id) && !(s.courts || []).some(c => c && [...c.a, ...c.b].includes(id))) s.q.push({ id, tag: '', since: t }); };
 const sessById = id => (D.open || []).find(x => x.id === id) || (D.session && D.session.id === id ? D.session : null);
-const myClaimFor = sid => (D.allClaims || []).filter(c => c.session_id === sid && c.user_id === D.user.id).pop() || null;
+const myClaimFor = sid => (D.allClaims || []).filter(c => c.session_id === sid && c.user_id === D.user.id && !c.guests_only).pop() || null;
+// +1 guests: slots a claim covers, and the guests a member has brought to a session
+const gN = c => (c?.guests || []).length, cSlots = c => (c?.guests_only ? 0 : 1) + gN(c);
+const myGuests = sid => (D.allClaims || []).filter(c => c.session_id === sid && D.user && c.user_id === D.user.id && c.status !== 'rejected').flatMap(c => (c.guests || []).map(g => ({ ...g, st: c.status, listed: (c.guest_ids || []).length > 0 })));
+const canGuest = s => s && s.fee > 0 && D.me && D.club.pay_mode !== 'paymongo' && payAvail().length && s.status === 'open';
+const guestOf = id => { const g = P(id).guest_of; return g ? P(g).name.split(' ')[0] : null; };
 // Awards use tonight's session once it has games; until then, the last closed session
 // Sessions that have awards (games were scored), newest first; the running one first
 const noAw = x => !!x && D.casual.has(x.id) && !!x.state?.noAwards;
@@ -333,7 +338,7 @@ function home() {
      <div class="tile glass"><div class="lab">${ic(I.court)}Courts</div><b>${cnt(S.nc)}<small> live</small></b></div>
      <div class="tile glass"><div class="lab">${ic(I.spot)}Your spot</div><b>${me ? esc(me.n) : '—'}</b><span class="s">${me ? (me.checkin ? 'not checked in' : started(s) ? 'checked in' : 'joined') : 'not joined yet'}</span></div>
     </div>
-    ${me ? `<div class="goal"><div class="ic">${ic(I.check).replace('<svg', '<svg width="22" height="22"')}</div><div style="flex:1"><b>You’re in</b><span>${me.t}${owes(s.id, D.me.id) ? `. Bring ${peso(owes(s.id, D.me.id).amount)} to pay at the venue` : ''}</span></div>${me.checkin ? '<button class="btn sm tap" data-a="selfIn">I’m here</button>' : ''}</div>`
+    ${me ? `<div class="goal"><div class="ic">${ic(I.check).replace('<svg', '<svg width="22" height="22"')}</div><div style="flex:1"><b>You’re in</b><span>${me.t}${owes(s.id, D.me.id) ? `. Bring ${peso(owes(s.id, D.me.id).amount)} to pay at the venue` : ''}</span></div>${me.checkin ? '<button class="btn sm tap" data-a="selfIn">I’m here</button>' : ''}</div>${guestStrip(s)}`
       : s.fee > 0 && D.me && D.club.pay_mode !== 'paymongo' && payAvail().length ? manualPayCard(s)
       : s.fee > 0 && D.me && D.club.pay_mode === 'paymongo' ? `<button class="paycta tap" data-a="pay"><span class="ic">${ic(I.qr)}</span><span class="tx"><b>Pay ${peso(s.fee)} to join</b><span>Scan with GCash, Maya or any bank app</span></span>${ic(I.arrow).replace('<svg', '<svg width="20" height="20"')}</button><p class="sub" style="text-align:center;margin:10px 0 0">Or pay at the desk and an admin will check you in.</p>`
       : `<div class="item glass"><div class="ic">${ic(I.cash)}</div><div class="tx"><b>${s.fee > 0 ? 'Pay ' + peso(s.fee) + ' at the desk to join' : 'Free to join'}</b><span>An admin will check you in.</span></div></div>`}`;
@@ -1028,13 +1033,13 @@ const PAYM = [['gcash', 'GCash'], ['maya', 'Maya'], ['maribank', 'MariBank']];
 const payName = m => m === 'venue' ? 'Pay at venue' : (PAYM.find(x => x[0] === m) || PAYM[0])[1];
 const isV = c => c && c.method === 'venue';
 // Pay-at-venue players: "Confirm spot" puts them on the joined list; the payment stays open until "Mark paid"
-const onList = c => !!(c && c.session_id && ((sessById(c.session_id) || {}).state?.checked || []).includes(c.player_id));
+const onList = c => !!(c && c.session_id && (c.guests_only ? (c.guest_ids || []).length > 0 : ((sessById(c.session_id) || {}).state?.checked || []).includes(c.player_id)));
 const owes = (sid, id) => (D.allClaims || []).find(c => c.session_id === sid && c.player_id === id && c.status === 'pending' && isV(c));
 const waiting = c => c.status === 'pending' && !(isV(c) && onList(c)); // still needs an admin before they count as joined
 const refLine = c => isV(c) ? '<span class="ref vref">Pays at the venue</span>' : `<span class="ref">Ref ${esc(c.ref)}</span>`;
 const okBtn = (c, a = 'claimOk') => a === 'claimOk' && isV(c) && !onList(c) ? `<button class="btn sm tap" data-a="venueAdd" data-v="${c.id}">Confirm spot</button>` : `<button class="btn sm tap" data-a="${a}" data-v="${c.id}">${isV(c) ? 'Mark paid' : 'Confirm'}</button>`;
 const noBtn = (c, a) => isV(c) ? `<button class="btn sm ghost tap" data-a="${a === 'regNo' ? 'regRel' : 'venueRel'}" data-v="${c.id}">Release</button>` : (a === 'regNo' ? `<button class="btn sm ghost tap" data-a="regNo" data-v="${c.id}">Reject</button>` : `<button class="btn sm ghost tap" data-a="sheet" data-v="reject:${c.id}">Reject</button>`);
-const venueLeft = s => s.venue_cap == null ? null : Math.max(0, s.venue_cap - (D.allClaims || []).filter(c => c.session_id === s.id && c.status === 'pending' && isV(c)).length);
+const venueLeft = s => s.venue_cap == null ? null : Math.max(0, s.venue_cap - (D.allClaims || []).filter(c => c.session_id === s.id && c.status === 'pending' && isV(c)).reduce((a, c) => a + cSlots(c), 0));
 const payAvail = () => PAYM.filter(([k]) => D.club['qr_' + k]);
 const paidHow = id => { const c = (D.claims || []).find(k => k.player_id === id && k.status === 'confirmed'); return c ? payName(c.method) : 'QR'; };
 // ===== Pre-orders (jerseys and other club merch) =====
@@ -1330,7 +1335,7 @@ function payRow({ id, name, amount, method, at, ref, ok, no, sub, pic }) {
 }
 function pendBox(all, big) {
   if (!all.length) return '';
-  const row = c => payRow({ id: c.id, name: P(c.player_id).name, amount: c.amount, method: c.method, at: c.created_at, ref: c.ref, ok: okBtn(c), no: noBtn(c), pic: isV(c) ? av(c.player_id, 42) : '' });
+  const row = c => payRow({ id: c.id, name: P(c.player_id).name + (gN(c) ? (c.guests_only ? ` · adding ${gN(c)} guest${gN(c) === 1 ? '' : 's'}` : ` + ${gN(c)} guest${gN(c) === 1 ? '' : 's'}`) : ''), amount: c.amount, method: c.method, at: c.created_at, ref: c.ref, sub: gN(c) ? 'Guests: ' + c.guests.map(g => esc(g.name)).join(', ') : '', ok: okBtn(c), no: noBtn(c), pic: isV(c) ? av(c.player_id, 42) : '' });
   const box = (L, t, sub, cls = '') => L.length ? `<div class="pendbox ${big ? 'glass big' : ''} ${cls}"><div class="pbh"><b>${t}</b><span>${sub}</span></div>${L.map(row).join('')}</div>` : '';
   const proof = all.filter(c => !isV(c)), ask = all.filter(c => isV(c) && !onList(c)), due = all.filter(c => isV(c) && onList(c));
   return box(proof, `💳 ${proof.length} payment${proof.length === 1 ? '' : 's'} to confirm`, 'Oldest first · tap the screenshot to check')
@@ -1376,8 +1381,22 @@ function schedList(all) {
 function venueBtn(s) {
   const left = venueLeft(s);
   return left === 0 ? '<p class="sub" style="text-align:center;margin:10px 0 0">Pay-at-venue spots are full. Pay now to join.</p>'
-    : `<button class="btn ghost wide tap vbtn" data-a="venueHold" data-v="${s.id}">Hold my spot, I’ll pay at the venue${left != null ? ` · ${left} left` : ''}</button>`;
+    : `<button class="btn ghost wide tap vbtn" data-a="venueHold" data-v="${s.id}">${U.sheet?.go ? 'Add them, I’ll pay at the venue' : (U.sheet?.gs || []).length ? 'Hold our spots, I’ll pay at the venue' : 'Hold my spot, I’ll pay at the venue'}${left != null ? ` · ${left} left` : ''}</button>`;
 }
+function guestStrip(s) {
+  if (!canGuest(s)) return '';
+  const G = myGuests(s.id);
+  return `<div class="gstrip glass">${G.length ? `<div class="gl"><b>Your guests · ${G.length}</b><span>${G.map(g => `${esc(g.name)}${g.listed ? '' : ' <i>(waiting for admin)</i>'}`).join(', ')}</span></div>` : '<div class="gl"><b>Bringing someone?</b><span>Add a +1. They don’t need the app.</span></div>'}<button class="btn sm tap" data-a="sheet" data-v="mpayg:${s.id}">+ Guest</button></div>`;
+}
+function guestEditor(o, ss) {
+  const gs = o.gs || [];
+  return `<div class="gedit"><div class="shead" style="margin-top:6px"><h2 style="font-size:15px">${o.go ? 'Your guests' : 'Bringing guests?'}</h2><span>${peso(ss.fee)} each · no app needed</span></div>
+  ${gs.map((g, i) => `<div class="grow2"><input class="gname" data-i="${i}" maxlength="24" placeholder="Guest ${i + 1} name" value="${esc(g.name || '')}"><select class="glvl" data-i="${i}" aria-label="Guest ${i + 1} level">${LEVELS.map(([k, n]) => `<option value="${k}"${(g.lvl || 'N') === k ? ' selected' : ''}>${n}</option>`).join('')}</select><button class="x tap" data-a="gDel" data-v="${i}" aria-label="Remove guest ${i + 1}">×</button></div>`).join('')}
+  <button class="btn ghost wide tap" data-a="gAdd" style="margin-top:${gs.length ? 8 : 0}px">+ Add ${gs.length ? 'another guest' : 'a guest'}</button>
+  ${gs.length ? '<p class="sub" style="font-size:12px;margin:8px 2px 0">Pick their level so games stay balanced. They’ll show on the list as your guest.</p>' : ''}</div>`;
+}
+function gsKeep() { const o = U.sheet; if (!o || !o.gs) return; document.querySelectorAll('.gname').forEach(e => { const g = o.gs[+e.dataset.i]; if (g) g.name = e.value; }); document.querySelectorAll('.glvl').forEach(e => { const g = o.gs[+e.dataset.i]; if (g) g.lvl = e.value; }); const r = $('#mRef'); if (r) o.ref = r.value; }
+function gsClean() { gsKeep(); const gs = (U.sheet?.gs || []).map(g => ({ name: (g.name || '').trim().slice(0, 24), lvl: g.lvl || 'N' })); if (gs.some(g => !g.name)) { toast('Type a name for each guest.', true); return null; } return gs; }
 function manualPayCard(s) {
   const c = myClaimFor(s.id);
   if (c && c.status === 'pending' && isV(c)) return `<div class="goal held"><div class="ic">${ic(I.check).replace('<svg', '<svg width="22" height="22"')}</div><div style="flex:1"><b>Spot held · pay at the venue</b><span>Bring ${peso(c.amount)} (cash or GCash) to pay when you arrive. You’ll show on the list once an admin confirms your spot.</span></div><button class="btn sm ghost tap" data-a="leave" data-v="${s.id}">Cancel</button></div>`;
@@ -1387,14 +1406,18 @@ function manualPayCard(s) {
 }
 function mpayHTML() {
   const o = U.sheet, ss = sessById(o.sid) || D.session, av = payAvail(), m = o.m && D.club['qr_' + o.m] ? o.m : (av[0] || PAYM[0])[0], qr = D.club['qr_' + m], nm = payName(m);
-  return `<h2>Pay ${peso(ss.fee)}</h2><p>${esc(ss.title)} · ${sessWhen(ss)}. Pay the exact amount, then send your proof. Your spot is held as soon as you send it.</p>
+  o.gs = o.gs || (o.go ? [{ name: '', lvl: 'N' }] : []); const ng = o.gs.length, tot = ss.fee * ((o.go ? 0 : 1) + ng);
+  const who = o.go ? `${ng} guest${ng === 1 ? '' : 's'}` : ng ? `you + ${ng} guest${ng === 1 ? '' : 's'}` : '';
+  return `<h2>${o.go ? 'Add guests' : 'Pay ' + peso(tot)}</h2><p>${esc(ss.title)} · ${sessWhen(ss)}. ${o.go ? `${peso(ss.fee)} per guest. Pay the total, then send your proof.` : 'Pay the exact amount, then send your proof. Your spot is held as soon as you send it.'}</p>
+  ${guestEditor(o, ss)}
+  <div class="gtotal"><span>Total${who ? ' · ' + who : ''}</span><b>${peso(tot)}</b></div>
   ${av.length > 1 ? `<div class="chips mtog">${av.map(([k, l]) => `<button aria-pressed="${m === k}" data-a="mpayM" data-v="${k}">${l}</button>`).join('')}</div>` : ''}
   <div class="qrbox qload"><div class="qbar" role="progressbar" aria-label="Loading QR code"><i></i></div><span class="qtxt">Loading QR code…</span><img src="${qr}" alt="Club ${nm} QR code" onload="this.parentNode.classList.add('ok')" onerror="this.parentNode.classList.add('bad')"></div>
   <button class="btn ghost wide tap" data-a="saveQR" style="margin-bottom:18px">Save QR to photos</button>
   <label class="fld">Reference number<input id="mRef" autocomplete="off" autocapitalize="characters" placeholder="From your payment receipt" value="${esc(o.ref || '')}"></label>
   <label class="fld">Screenshot of the receipt
     <span class="proofpick tap" id="mPick">${o.file ? `<img src="${o.prev}" alt="Receipt">` : '<b>Choose screenshot</b>'}<input type="file" accept="image/*" hidden data-c="proof"></span></label>
-  <button class="btn wide tap" data-a="mpaySend" style="margin-top:14px">Send proof and hold my spot</button>${ss.pay_venue ? venueBtn(ss) : ''}`;
+  <button class="btn wide tap" data-a="mpaySend" style="margin-top:14px">${o.go ? `Send proof and add ${ng === 1 ? 'guest' : 'guests'}` : ng ? 'Send proof and hold our spots' : 'Send proof and hold my spot'}</button>${ss.pay_venue ? venueBtn(ss) : ''}`;
 }
 function rejectHTML() {
   const c = (D.allClaims || []).find(x => x.id === U.sheet.cid); if (!c) return '<h2>Already handled</h2>';
@@ -1928,10 +1951,11 @@ function rosterHTML() {
   const meIn = D.me && ids.includes(D.me.id), myC = D.me && cl.filter(c => c.player_id === D.me.id).pop();
   const q = (U.rq || '').toLowerCase(), addable = A ? D.players.filter(p => !ids.includes(p.id)) : [];
   return `<h2>Players <span class="ser">${ids.length}/${x.cap}</span></h2><p>${esc(x.title)} · ${sessWhen(x)}${x.venue ? '<br>' + locLink(x.venue) : ''}</p>
+  ${canGuest(x) && (meIn || (myC && myC.status === 'pending')) ? `<button class="btn ghost wide tap" data-a="sheet" data-v="mpayg:${x.id}" style="margin-bottom:12px">+ Bring a guest</button>` : ''}
   ${D.me && !meIn && myC && myC.status === 'confirmed' ? `<button class="btn wide tap" data-a="rejoin" data-v="${x.id}" style="margin-bottom:12px">You paid. Rejoin this open play</button>` : ''}
   ${held.length ? `<div class="shead"><h2 style="font-size:15px">Waitlist · ${held.length}</h2><span>${A ? 'confirm to add them' : 'waiting for an admin'}</span></div><div class="list">${held.map(waitRow).join('')}</div>` : ''}
   ${held.length ? '<div class="shead"><h2 style="font-size:15px">Joined</h2></div>' : ''}<div class="list ros">${ids.length ? ids.map(id => { const w = where(id), out = w === 'Sitting out';
-    return `<div class="qrow glass rrow ${isMe(id) ? 'mine' : ''}">${av(id, 32)}<div class="tx"><b>${nm(id)}</b><span>${w}${A || isMe(id) ? paidBy(id) : ''}</span></div>
+    return `<div class="qrow glass rrow ${isMe(id) ? 'mine' : ''}">${av(id, 32)}<div class="tx"><b>${nm(id)}</b><span>${w}${guestOf(id) ? ` · <i class="pend" style="font-style:normal">${esc(guestOf(id))}’s guest</i>` : A || isMe(id) ? paidBy(id) : ''}</span></div>
       ${A && owes(x.id, id) ? `<button class="btn sm ghost tap" data-a="claimOk" data-v="${owes(x.id, id).id}">Mark paid</button>` : ''}
       ${A && out && cur ? `<button class="btn sm tap" data-a="rosBack" data-v="${id}">Queue</button>` : ''}
       ${A ? `<button class="x tap" data-a="rosRemove" data-v="${id}" aria-label="Remove ${esc(P(id).name)}">×</button>` : isMe(id) && !w.startsWith('On Court') ? `<button class="btn sm ghost danger tap" data-a="leave" data-v="${x.id}">Leave</button>` : ''}</div>`; }).join('') : '<p class="sub">Nobody has joined yet.</p>'}</div>
@@ -1962,7 +1986,8 @@ setInterval(() => {
   document.querySelectorAll('[data-since]').forEach(x => { x.textContent = since(x.dataset.since); });
 }, 1000);
 function qkKeep() { locKeep(); U.sheet.title = $('#fTitle')?.value; U.sheet.nc = $('#fCourts')?.value; U.sheet.to = $('#fTo')?.value; }
-function sheetRerender() { const sh = $('.sheet'); if (!sh) return; const top = sh.scrollTop, x = sh.querySelector('.shx')?.outerHTML || ''; sh.classList.add('still'); sh.innerHTML = '<div class="grab"></div>' + x + sheetHTML(); sh.scrollTop = top; }
+function sheetRerender() {
+  if (U.sheet?.k === 'mpay') gsKeep(); const sh = $('.sheet'); if (!sh) return; const top = sh.scrollTop, x = sh.querySelector('.shx')?.outerHTML || ''; sh.classList.add('still'); sh.innerHTML = '<div class="grab"></div>' + x + sheetHTML(); sh.scrollTop = top; }
 let payPoll = null, payTick = null;
 function stopPay() { clearInterval(payPoll); clearInterval(payTick); payPoll = payTick = null; }
 function paySheet() { const sh = $('.sheet'); if (sh && U.sheet?.k === 'pay') sh.innerHTML = '<div class="grab"></div><button class="shx tap" data-a="close" aria-label="Close"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>' + payHTML(); }
@@ -2062,6 +2087,7 @@ const act = {
     if (v.startsWith('locEdit:')) return openSheet({ k: 'locEdit', id: v === 'locEdit:new' ? null : +v.slice(8) });
     if (v.startsWith('roster:')) { U.rq = ''; return openSheet({ k: 'roster', sid: v.slice(7) }); }
     if (v.startsWith('mpay:')) return openSheet({ k: 'mpay', sid: v.slice(5) });
+    if (v.startsWith('mpayg:')) return openSheet({ k: 'mpay', sid: v.slice(6), go: true });
     if (v.startsWith('newSession:')) return openSheet({ k: 'newSession', sid: v.slice(11) });
     if (v.startsWith('sv:')) return openSheet({ k: 'sv', sid: v.slice(3) });
     if (v.startsWith('plvl:')) return openSheet({ k: 'plvl', id: v.slice(5) });
@@ -2070,30 +2096,38 @@ const act = {
     if (v.startsWith('reject:')) return openSheet({ k: 'reject', cid: v.slice(7) }); openSheet({ k: v }); },
   proof: v => imgOverlay(D.proofUrl[v]),
   mpayM: v => { U.sheet.m = v; U.sheet.ref = $('#mRef')?.value || ''; const sh = $('.sheet'); if (sh) sh.innerHTML = '<div class="grab"></div><button class="shx tap" data-a="close" aria-label="Close"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>' + mpayHTML(); },
+  gAdd: () => { gsKeep(); U.sheet.gs.push({ name: '', lvl: 'N' }); sheetRerender(); setTimeout(() => { const l = [...document.querySelectorAll('.gname')].pop(); l && l.focus(); }, 60); },
+  gDel: v => { gsKeep(); U.sheet.gs.splice(+v, 1); if (U.sheet.go && !U.sheet.gs.length) U.sheet.gs.push({ name: '', lvl: 'N' }); sheetRerender(); },
   mpaySend: async (v, b) => {
-    const o = U.sheet, ref = ($('#mRef')?.value || '').replace(/\s+/g, '').toUpperCase();
+    const o = U.sheet, ref = ($('#mRef')?.value || '').replace(/\s+/g, '').toUpperCase(), gs = gsClean(); if (!gs) return;
+    if (o.go && !gs.length) return toast('Add at least one guest.', true);
     if (ref.length < 4) return toast('Enter the reference number from your receipt.', true);
     if (!o.file) return toast('Add a screenshot of your receipt.', true);
     b.disabled = true; b.textContent = 'Sending…';
     try {
       const sid = o.sid || D.session.id;
       const path = await uploadPhoto(o.file, `${D.user.id}/${sid}-${Date.now()}.jpg`, 1400, 'proofs');
-      const { error } = await sb.from('pay_claims').insert({ session_id: sid, player_id: D.me.id, method: (o.m && D.club['qr_' + o.m] ? o.m : payAvail()[0][0]), ref, proof_path: path });
+      const { error } = await sb.from('pay_claims').insert({ session_id: sid, player_id: D.me.id, method: (o.m && D.club['qr_' + o.m] ? o.m : payAvail()[0][0]), ref, proof_path: path, guests: gs, guests_only: !!o.go });
       if (error) throw new Error(error.code === '23505' ? (/ref/.test(error.message) ? 'That reference number was already used.' : 'You already sent a payment for this open play.') : error.message);
-      await loadAll(); closeSheet(); play('success'); toast('Spot held! We’ll notify you once it’s confirmed', false);
-    } catch (x) { b.disabled = false; b.textContent = 'Send proof and hold my spot'; toast(x.message || 'Couldn’t send. Try again.', true); }
+      await loadAll(); closeSheet(); play('success'); toast(o.go ? 'Guests sent! We’ll notify you once it’s confirmed' : gs.length ? 'Spots held! We’ll notify you once it’s confirmed' : 'Spot held! We’ll notify you once it’s confirmed', false);
+    } catch (x) { b.disabled = false; b.textContent = o.go ? 'Send proof and add guests' : 'Send proof and hold my spot'; toast(x.message || 'Couldn’t send. Try again.', true); }
   },
   venueHold: async (v, b) => {
     const s = sessById(v) || D.session; if (!s) return;
-    if (!confirm(`Hold your spot for ${s.title} and pay ${peso(s.fee)} at the venue?`)) return;
+    const inSheet = U.sheet?.k === 'mpay', go = inSheet && !!U.sheet.go, gs = inSheet ? gsClean() : []; if (!gs) return;
+    if (go && !gs.length) return toast('Add at least one guest.', true);
+    const tot = s.fee * ((go ? 0 : 1) + gs.length);
+    if (!confirm(go ? `Add ${gs.length} guest${gs.length === 1 ? '' : 's'} and pay ${peso(tot)} at the venue?` : `Hold ${gs.length ? 'spots for you and ' + gs.length + ' guest' + (gs.length === 1 ? '' : 's') : 'your spot'} for ${s.title} and pay ${peso(tot)} at the venue?`)) return;
     b.disabled = true;
-    const { error } = await sb.from('pay_claims').insert({ session_id: s.id, player_id: D.me.id, method: 'venue', ref: 'VENUE' });
+    const { error } = await sb.from('pay_claims').insert({ session_id: s.id, player_id: D.me.id, method: 'venue', ref: 'VENUE', guests: gs, guests_only: go });
     if (error) { b.disabled = false; return toast(error.code === '23505' ? 'You already have a spot for this open play.' : error.message, true); }
-    await loadAll(); if (U.sheet) closeSheet(); render(false); play('success'); toast(`Spot held! Pay ${peso(s.fee)} when you arrive`, false);
+    await loadAll(); if (U.sheet) closeSheet(); render(false); play('success'); toast(go ? `Guests added! Pay ${peso(tot)} when you arrive` : `Spot${gs.length ? 's' : ''} held! Pay ${peso(tot)} when you arrive`, false);
   },
   venueAdd: async (v, b) => {
     const c = (D.allClaims || []).find(x => x.id === v); if (!c) return; b.disabled = true;
-    if (await mutate(st => { st.checked = st.checked || []; if (!st.checked.includes(c.player_id)) st.checked.push(c.player_id); }, c.session_id)) { play('success'); update(false); if (U.sheet?.k === 'roster') sheetRerender(); toast(`${P(c.player_id).name} is on the list. ${peso(c.amount)} to collect at the venue`, false); } else b.disabled = false;
+    const { error } = await sb.rpc('list_claim', { cid: c.id });
+    if (error) { b.disabled = false; return toast(error.message, true); }
+    await loadAll(); play('success'); update(false); if (U.sheet?.k === 'roster') sheetRerender(); toast(`${P(c.player_id).name}${gN(c) ? (c.guests_only ? '’s guests are' : ' + ' + gN(c) + ' guest' + (gN(c) === 1 ? ' are' : 's are')) : ' is'} on the list. ${peso(c.amount)} to collect at the venue`, false);
   },
   venueRel: async (v, b) => {
     const c = (D.allClaims || []).find(x => x.id === v); if (!c || !confirm(`Release ${P(c.player_id).name}’s spot? They held it to pay at the venue.`)) return;

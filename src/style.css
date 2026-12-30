@@ -1574,3 +1574,13 @@ button.slot{width:100%;text-align:left;border:0;font:inherit;color:inherit}
 .btn.hcreate{flex:none;width:auto;min-height:0;height:40px;padding:0 16px 0 10px;border-radius:999px;font-size:13px;gap:6px;display:inline-flex;align-items:center;margin-top:-4px}
 .btn.hcreate .plus{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;background:rgba(255,255,255,.22);font-size:16px;line-height:1}
 .hero .hshare.hedit{right:62px!important}
+
+.gstrip{display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:20px;margin-top:10px}
+.gstrip .gl{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}.gstrip .gl b{font-size:14px}.gstrip .gl span{font-size:12.5px;color:var(--mute);line-height:1.35}.gstrip .gl i{font-style:normal;opacity:.75}
+.gstrip .btn{flex:none;width:auto}
+.gedit{margin:4px 0 12px}
+.grow2{display:flex;gap:8px;align-items:center;margin-top:8px}
+.grow2 .gname{flex:1;min-width:0}.grow2 .glvl{flex:0 0 142px;width:142px;padding-right:6px}
+.grow2 input,.grow2 select{height:44px;border-radius:14px;border:1px solid var(--hair);background:var(--glass2);color:var(--ink);padding:0 12px;font:inherit;font-size:15px}
+.gtotal{display:flex;justify-content:space-between;align-items:baseline;padding:12px 4px;margin:2px 0 12px;border-top:1px solid var(--hair);border-bottom:1px solid var(--hair)}
+.gtotal span{font-size:13px;color:var(--mute)}.gtotal b{font-size:22px;font-weight:800}
