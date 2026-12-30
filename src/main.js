@@ -75,7 +75,8 @@ const sessById = id => (D.open || []).find(x => x.id === id) || (D.session && D.
 const myClaimFor = sid => (D.allClaims || []).filter(c => c.session_id === sid && c.user_id === D.user.id && !c.guests_only).pop() || null;
 // +1 guests: slots a claim covers, and the guests a member has brought to a session
 const gN = c => (c?.guests || []).length, cSlots = c => (c?.guests_only ? 0 : 1) + gN(c);
-const myGuests = sid => (D.allClaims || []).filter(c => c.session_id === sid && D.user && c.user_id === D.user.id && c.status !== 'rejected').flatMap(c => (c.guests || []).map(g => ({ ...g, st: c.status, listed: (c.guest_ids || []).length > 0 })));
+const myGuests = sid => (D.allClaims || []).filter(c => c.session_id === sid && D.user && c.user_id === D.user.id && c.status !== 'rejected').flatMap(c => (c.guests || []).map((g, i) => ({ ...g, st: c.status, listed: (c.guest_ids || []).length > 0, cid: c.id, i })));
+const guestClaim = id => { for (const c of D.allClaims || []) { const i = (c.guest_ids || []).indexOf(id); if (i >= 0 && c.status !== 'rejected') return { c, i }; } return null; };
 const canGuest = s => s && s.fee > 0 && D.me && D.club.pay_mode !== 'paymongo' && payAvail().length && s.status === 'open';
 const guestOf = id => { const g = P(id).guest_of; return g ? P(g).name.split(' ')[0] : null; };
 // Awards use tonight's session once it has games; until then, the last closed session
@@ -1386,7 +1387,7 @@ function venueBtn(s) {
 function guestStrip(s) {
   if (!canGuest(s)) return '';
   const G = myGuests(s.id);
-  return `<div class="gstrip glass">${G.length ? `<div class="gl"><b>Your guests · ${G.length}</b><span>${G.map(g => `${esc(g.name)}${g.listed ? '' : ' <i>(waiting for admin)</i>'}`).join(', ')}</span></div>` : '<div class="gl"><b>Bringing someone?</b><span>Add a +1. They don’t need the app.</span></div>'}<button class="btn sm tap" data-a="sheet" data-v="mpayg:${s.id}">+ Guest</button></div>`;
+  return `<div class="gstrip glass">${G.length ? `<div class="gl"><b>Your guests · ${G.length}</b><span class="gchips">${G.map(g => `<span class="gchip">${esc(g.name)}${g.listed ? '' : ' <i>· waiting</i>'}<button class="tap" data-a="gRm" data-v="${g.cid}:${g.i}" aria-label="Remove ${esc(g.name)}">×</button></span>`).join('')}</span></div>` : '<div class="gl"><b>Bringing someone?</b><span>Add a +1. They don’t need the app.</span></div>'}<button class="btn sm tap" data-a="sheet" data-v="mpayg:${s.id}">+ Guest</button></div>`;
 }
 function guestEditor(o, ss) {
   const gs = o.gs || [];
@@ -1958,7 +1959,7 @@ function rosterHTML() {
     return `<div class="qrow glass rrow ${isMe(id) ? 'mine' : ''}">${av(id, 32)}<div class="tx"><b>${nm(id)}</b><span>${w}${guestOf(id) ? ` · <i class="pend" style="font-style:normal">${esc(guestOf(id))}’s guest</i>` : A || isMe(id) ? paidBy(id) : ''}</span></div>
       ${A && owes(x.id, id) ? `<button class="btn sm ghost tap" data-a="claimOk" data-v="${owes(x.id, id).id}">Mark paid</button>` : ''}
       ${A && out && cur ? `<button class="btn sm tap" data-a="rosBack" data-v="${id}">Queue</button>` : ''}
-      ${A ? `<button class="x tap" data-a="rosRemove" data-v="${id}" aria-label="Remove ${esc(P(id).name)}">×</button>` : isMe(id) && !w.startsWith('On Court') ? `<button class="btn sm ghost danger tap" data-a="leave" data-v="${x.id}">Leave</button>` : ''}</div>`; }).join('') : '<p class="sub">Nobody has joined yet.</p>'}</div>
+      ${(() => { const gc = guestClaim(id); return gc && (A || (D.user && gc.c.user_id === D.user.id)) && !w.startsWith('On Court') ? `<button class="x tap" data-a="gRm" data-v="${gc.c.id}:${gc.i}" aria-label="Remove guest ${esc(P(id).name)}">×</button>` : ''; })() || (A ? `<button class="x tap" data-a="rosRemove" data-v="${id}" aria-label="Remove ${esc(P(id).name)}">×</button>` : isMe(id) && !w.startsWith('On Court') ? `<button class="btn sm ghost danger tap" data-a="leave" data-v="${x.id}">Leave</button>` : '')}</div>`; }).join('') : '<p class="sub">Nobody has joined yet.</p>'}</div>
   ${A ? `${(() => { const n = paidNotIn(x).length; return n ? `<button class="btn wide tap" data-a="ciPaid" data-v="${x.id}" style="margin:12px 0 4px">✓ Check in all ${started(D.session) ? 'joined' : 'paid'} · ${n}</button>` : ''; })()}<div class="shead"><h2 style="font-size:15px">Check in players</h2><span>Admin</span></div>
    <input class="search" type="search" placeholder="Search members" data-c="rsearch" value="${esc(U.rq || '')}">
    <div class="list cilist" id="rAdd">${ciRows(ids, q, 'rosAdd')}</div>` : ''}`;
@@ -2096,6 +2097,15 @@ const act = {
     if (v.startsWith('reject:')) return openSheet({ k: 'reject', cid: v.slice(7) }); openSheet({ k: v }); },
   proof: v => imgOverlay(D.proofUrl[v]),
   mpayM: v => { U.sheet.m = v; U.sheet.ref = $('#mRef')?.value || ''; const sh = $('.sheet'); if (sh) sh.innerHTML = '<div class="grab"></div><button class="shx tap" data-a="close" aria-label="Close"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>' + mpayHTML(); },
+  gRm: async (v, b) => {
+    const [cid, i] = v.split(':'), c = (D.allClaims || []).find(x => x.id === cid); if (!c) return;
+    const g = (c.guests || [])[+i], nm = g ? g.name : 'this guest', paid = c.status === 'confirmed';
+    if (!confirm(`Remove ${nm}?${paid ? ' Their spot opens up for someone else. Refunds are handled by an admin.' : c.status === 'pending' ? ` You’ll owe ${peso(Number(c.amount) - Number(sessById(c.session_id)?.fee || 0))} less.` : ''}`)) return;
+    b && (b.disabled = true);
+    const { error } = await sb.rpc('remove_guest', { cid, idx: +i });
+    if (error) { b && (b.disabled = false); return toast(error.message, true); }
+    await loadAll(); update(false); if (U.sheet?.k === 'roster') sheetRerender(); toast(`${nm} removed`, false);
+  },
   gAdd: () => { gsKeep(); U.sheet.gs.push({ name: '', lvl: 'N' }); sheetRerender(); setTimeout(() => { const l = [...document.querySelectorAll('.gname')].pop(); l && l.focus(); }, 60); },
   gDel: v => { gsKeep(); U.sheet.gs.splice(+v, 1); if (U.sheet.go && !U.sheet.gs.length) U.sheet.gs.push({ name: '', lvl: 'N' }); sheetRerender(); },
   mpaySend: async (v, b) => {
