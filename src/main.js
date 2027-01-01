@@ -465,7 +465,8 @@ function courts() {
    <div class="settings glass" style="padding:12px 14px">
     <input class="search" type="search" placeholder="Search members" data-c="search" value="${esc(U.q || '')}">
     <div class="list cilist" id="ciList">${checkinList()}</div>
-    <div class="set" style="margin-top:6px"><span class="ic">${ic(I.plus)}</span><label for="guest">Walk-in guest<small>No account needed</small></label><input id="guest" type="text" maxlength="24" placeholder="Name" style="width:130px"><button class="btn sm tap" data-a="addGuest">Add</button></div>
+    <div class="set" style="margin-top:6px"><span class="ic">${ic(I.plus)}</span><label for="guest">Walk-in guest<small>No account needed. Pick their level so games stay balanced.</small></label></div>
+    <div class="grow2 wrow"><input id="guest" type="text" maxlength="24" placeholder="Guest name"><select id="guestLvl" class="glvl" aria-label="Guest level">${LEVELS.map(([k, n]) => `<option value="${k}"${k === 'N' ? ' selected' : ''}>${n}</option>`).join('')}</select><button class="btn sm tap" data-a="addGuest">Add</button></div>
    </div>
    ${demo.length ? `<button class="btn ghost wide tap" data-a="demoIn" style="margin-top:10px">🧪 Check in ${demo.length} demo players</button>` : ''}
    <div class="shead"><h2>Partner locks</h2><span>Always on the same team</span></div>
@@ -2184,7 +2185,8 @@ const act = {
   checkin: async v => { if (await mutate(s => { checkIn(s, v); fill(s, ratings()); })) { update(false); toast(P(v).name + ' checked in', false); } },
   addGuest: async () => {
     const n = ($('#guest')?.value || '').trim().slice(0, 24); if (!n) return toast('Type the guest’s name first');
-    const { data, error } = await sb.from('players').insert({ name: n, rating0: 3.2 }).select('id').single();
+    const lv = LEVELS.find(l => l[0] === ($('#guestLvl')?.value || 'N')) || LEVELS[1];
+    const { data, error } = await sb.from('players').insert({ name: n, rating0: lv[3] }).select('id').single();
     if (error) return toast(error.message);
     await loadAll(); await act.checkin(data.id);
   },

@@ -1589,3 +1589,6 @@ button.slot{width:100%;text-align:left;border:0;font:inherit;color:inherit}
 .gchip{display:inline-flex;align-items:center;gap:4px;padding:3px 4px 3px 10px;border-radius:999px;background:var(--glass2);color:var(--ink);font-size:12.5px;font-weight:600}
 .gchip i{font-style:normal;font-weight:500;opacity:.65}
 .gchip button{border:0;background:none;color:inherit;opacity:.6;font-size:16px;line-height:1;width:22px;height:22px;border-radius:50%;padding:0}
+
+.wrow{padding:0 14px 12px;margin-top:0}.wrow .btn{flex:none;width:auto;height:44px}
+.wrow{flex-wrap:wrap}.wrow #guest{flex:1 1 100%}.wrow .glvl{flex:1 1 auto;width:auto}
