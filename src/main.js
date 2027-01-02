@@ -1688,8 +1688,29 @@ function shell() {
       .map(([v, l, d]) => `<button class="tap" data-a="tab" data-v="${v}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">${d}</svg>${l}</button>`).join('')}
   </nav></div>`;
 }
+// New members finish their profile (photo, name, level, gender) before using the app
+const needsSetup = () => !!(D.me && D.me.user_id && !D.me.profile_done && !D.demo);
+function setupHTML() {
+  const p = D.me, st = ratings(), s0 = st[p.id] || { g: 0 }, lvLock = s0.g > 0 || p.rating_set != null, lv = p.rating0 == null && !lvLock ? null : lvlOf(+(s0.r ?? p.rating0));
+  const okPhoto = !!p.photo_url, okLvl = !!lv, okG = !!p.gender, nm = U.setupName ?? p.name ?? '';
+  const chk = ok => `<span class="stck ${ok ? 'ok' : ''}">${ok ? '✓' : ''}</span>`;
+  return `<div class="setup"><h1 class="title">Set up your <span class="ser">Profile</span></h1><p class="sub">Four quick things so you’re ready for open plays, events and award cards.</p>
+  <section class="glass sstep"><div class="sshead">${chk(okPhoto)}<div><b>Profile photo</b><small>Used on courts and your award cards. Chest-up, facing the camera, good light.</small></div></div>
+   <label class="sphoto tap">${okPhoto ? av(p.id, 96) : `<span class="sph0">${ic(I.cam)}</span>`}<span class="btn sm ${okPhoto ? 'ghost' : ''}">${okPhoto ? 'Change photo' : 'Add a photo'}</span><input type="file" accept="image/*" hidden data-c="photo"></label></section>
+  <section class="glass sstep"><div class="sshead">${chk(nm.trim().length >= 2)}<div><b>Display name</b><small>How you’ll appear on courts, standings and awards.</small></div></div>
+   <input id="sName" class="sin" type="text" maxlength="24" placeholder="e.g. Jay M." value="${esc(nm)}" data-c="sname"></section>
+  <section class="glass sstep"><div class="sshead">${chk(okLvl)}<div><b>Skill level</b><small>${lvLock ? 'Set by your games.' : 'Be honest, it keeps games balanced. You can change it until your first game.'}</small></div></div>
+   <div class="slv">${LEVELS.map(l => `<button class="tap ${lv === l[1] ? 'on' : ''}" ${lvLock ? 'disabled' : `data-a="setlvl" data-v="${l[0]}"`}><b>${l[1]}</b><small>${esc(l[2])}</small></button>`).join('')}</div></section>
+  <section class="glass sstep"><div class="sshead">${chk(okG)}<div><b>Gender</b><small>Used for mixed doubles and event divisions.</small></div></div>
+   <div class="chips">${[['m', 'Man'], ['f', 'Woman']].map(([k, l]) => `<button aria-pressed="${p.gender === k}" data-a="setupG" data-v="${k}">${l}</button>`).join('')}</div></section>
+  <p class="err" id="setupErr"></p>
+  <button class="btn wide tap" data-a="setupDone">Finish setup</button>
+  <button class="btn wide ghost tap" data-a="signOut" style="margin-top:6px">Sign out</button></div>`;
+}
 function render(enter) {
   const v = $('#view'); if (!v) return;
+  document.documentElement.classList.toggle('insetup', needsSetup());
+  if (needsSetup()) { v.innerHTML = setupHTML(); $('#hav').innerHTML = av(D.me.id, 44); v.dataset.tab = 'setup'; return; }
   v.innerHTML = U.tab === 'home' ? home() : U.tab === 'courts' ? courts() : U.tab === 'stand' ? stand() : U.tab === 'awards' ? awards() : U.tab === 'chat' ? (chat ? chat.listHTML() : '') : me();
   v.classList.remove('enter');
   const hs = v.querySelector('#homeVid'); if (hs) { hs.replaceWith(homeBanner()); const vd = HOMEV.querySelector('video'); if (vd && vd.paused) vd.play?.().catch(() => { }); requestAnimationFrame(bannerClip); setTimeout(bannerClip, 700); }
@@ -1902,7 +1923,7 @@ async function saveCrop() {
   const url = sb.storage.from('avatars').getPublicUrl(path).data.publicUrl + '?v=' + Date.now();
   await sb.from('players').update({ photo_url: url }).eq('id', D.me.id);
   URL.revokeObjectURL(c.u); CR = null;
-  await loadAll(); closeSheet(); toast('Photo updated');
+  await loadAll(); closeSheet(); if (needsSetup()) render(false); toast('Photo updated');
 }
 // Appearance: 'light', 'dark' or 'system' (follows the phone)
 const DARKQ = matchMedia('(prefers-color-scheme: dark)');
@@ -2495,6 +2516,16 @@ const act = {
     await loadAll(); update(false); toast('Awards deleted', false);
   },
   setG: async v => { const [id, g] = v.split(':'); const { error } = await sb.from('players').update({ gender: g }).eq('id', id); if (error) return toast(error.message, true); D.pm[id].gender = g; await loadAll(); await autoFill(); update(false); },
+  setupG: async v => { U.setupName = $('#sName')?.value; const { error } = await sb.from('players').update({ gender: v }).eq('id', D.me.id); if (error) return toast(error.message, true); await loadAll(); render(false); },
+  setupDone: async (v, b) => {
+    const nm = ($('#sName')?.value || '').trim().slice(0, 24), p = D.me, st = ratings(), lvLock = (st[p.id]?.g || 0) > 0 || p.rating_set != null, e = $('#setupErr');
+    const miss = [!p.photo_url && 'a profile photo', nm.length < 2 && 'your display name', p.rating0 == null && !lvLock && 'your skill level', !p.gender && 'your gender'].filter(Boolean);
+    if (miss.length) { if (e) e.textContent = 'Please add ' + miss.join(', ').replace(/, ([^,]*)$/, ' and $1') + '.'; return; }
+    b && b.classList.add('loading');
+    const { error } = await sb.from('players').update({ name: nm, profile_done: true }).eq('id', p.id);
+    b && b.classList.remove('loading'); if (error) { if (e) e.textContent = error.message; return; }
+    U.setupName = null; await loadAll(); U.tab = 'home'; render(true); window.scrollTo(0, 0); play('success'); toast(`You’re all set, ${nm.split(' ')[0]}!`, false);
+  },
   myG: async v => { const g = D.me.gender === v ? null : v; const { error } = await sb.from('players').update({ gender: g }).eq('id', D.me.id); if (error) return toast(error.message, true); await loadAll(); update(false); toast(g ? 'Saved' : 'Cleared', false); },
   clvl: async v => { const [i, l] = [+v.split(':')[0], v.split(':').slice(1).join(':')];
     if (await mutate(s => { s.cl = s.cl || []; while (s.cl.length <= i) s.cl.push([]); const a = s.cl[i]; s.cl[i] = a.includes(l) ? a.filter(x => x !== l) : [...a, l]; const c = s.courts[i]; if (c && !c.t0) { s.q.unshift(...[...c.a, ...c.b].filter(Boolean).map(id => ({ id, tag: '', since: new Date().toISOString() }))); s.courts[i] = null; } fill(s, ratings()); })) update(false); },
@@ -2679,6 +2710,7 @@ const act = {
   },
   saveCrop: async () => { $('#saveBtn').classList.add('loading'); try { await saveCrop(); } finally { const b = $('#saveBtn'); if (b) b.classList.remove('loading'); } },
   setlvl: async v => {
+    if (needsSetup()) U.setupName = $('#sName')?.value;
     const L = LEVELS.find(l => l[0] === v), r0 = L[3];
     if (D.me.rating0 != null && Math.abs(+D.me.rating0 - r0) < 0.001) return;
     if (D.me.rating0 != null && !confirm(`Change your level to ${L[1]}?\n\nYou can still change it until your first game. After that, your games set your level.`)) return; const { error } = await sb.from('players').update({ rating0: r0 }).eq('id', D.me.id); if (error) return toast(error.message); await loadAll(); toast('Level updated'); render(false); },

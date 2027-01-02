@@ -1592,3 +1592,18 @@ button.slot{width:100%;text-align:left;border:0;font:inherit;color:inherit}
 
 .wrow{padding:0 14px 12px;margin-top:0}.wrow .btn{flex:none;width:auto;height:44px}
 .wrow{flex-wrap:wrap}.wrow #guest{flex:1 1 100%}.wrow .glvl{flex:1 1 auto;width:auto}
+
+.insetup nav.tabs,.insetup #ind,.insetup .hvid,.insetup #homeVid{display:none!important}
+.setup{max-width:560px;margin:0 auto;padding-bottom:40px}
+.sstep{padding:16px;border-radius:22px;margin-top:12px}
+.sshead{display:flex;gap:12px;align-items:flex-start;margin-bottom:12px}.sshead b{display:block;font-size:16px}.sshead small{display:block;font-size:12.5px;color:var(--mute);line-height:1.4;margin-top:2px}
+.stck{flex:none;width:24px;height:24px;border-radius:50%;border:2px solid var(--hair);display:grid;place-items:center;font-size:13px;font-weight:800;margin-top:1px}
+.stck.ok{background:var(--acc);border-color:var(--acc);color:var(--on)}
+.sphoto{display:flex;align-items:center;gap:14px;cursor:pointer}.sphoto .btn{width:auto}
+.sph0{width:96px;height:96px;border-radius:50%;display:grid;place-items:center;background:var(--glass2);border:2px dashed var(--hair)}.sph0 svg{width:30px;height:30px;opacity:.6}
+.sin{width:100%;height:48px;border-radius:14px;border:1px solid var(--hair);background:var(--glass2);color:var(--ink);padding:0 14px;font:inherit;font-size:16px}
+.slv{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.slv button{text-align:left;padding:12px;border-radius:16px;border:1px solid var(--hair);background:var(--glass2);color:var(--ink);font:inherit}
+.slv button b{display:block;font-size:14.5px}.slv button small{display:block;font-size:11.5px;color:var(--mute);line-height:1.35;margin-top:2px}
+.slv button.on{background:var(--acc);border-color:var(--acc);color:var(--on)}.slv button.on small{color:inherit;opacity:.8}
+.setup .btn.wide{margin-top:16px}
