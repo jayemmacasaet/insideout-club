@@ -56,15 +56,19 @@ let FX = '';
 const isNY = d => /new\s*year/i.test((d && d.meta && d.meta.session) || '');
 function fireworks(r) {
   const H = r === '45' ? 1350 : 1920, seeds = r === '45'
-    ? [[860, 190, 150], [170, 330, 105], [965, 560, 82], [110, 80, 60], [560, 70, 48]]
-    : [[850, 230, 175], [180, 420, 120], [960, 760, 90], [120, 120, 70], [560, 90, 52], [930, 1250, 64]];
-  let rnd = 7; const R = () => (rnd = (rnd * 9301 + 49297) % 233280) / 233280;
-  const burst = ([cx, cy, rad]) => { const n = 18 + Math.round(rad / 14); let o = '';
-    for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2 + R() * .12, r0 = rad * (.28 + R() * .1), r1 = rad * (.82 + R() * .22), x0 = cx + Math.cos(a) * r0, y0 = cy + Math.sin(a) * r0, x1 = cx + Math.cos(a) * r1, y1 = cy + Math.sin(a) * r1;
-      o += `<line x1="${x0.toFixed(1)}" y1="${y0.toFixed(1)}" x2="${x1.toFixed(1)}" y2="${y1.toFixed(1)}" stroke-width="${(rad / 60).toFixed(1)}" stroke-linecap="round"/>` + `<circle cx="${(cx + Math.cos(a) * (r1 + rad * .12)).toFixed(1)}" cy="${(cy + Math.sin(a) * (r1 + rad * .12)).toFixed(1)}" r="${(rad / 48).toFixed(1)}"/>`; }
-    return o + `<circle cx="${cx}" cy="${cy}" r="${(rad / 26).toFixed(1)}"/>`; };
-  let dots = ''; for (let i = 0; i < 46; i++) dots += `<circle cx="${(R() * 1080).toFixed(0)}" cy="${(R() * H * .62).toFixed(0)}" r="${(1.5 + R() * 2.5).toFixed(1)}" opacity="${(.35 + R() * .65).toFixed(2)}"/>`;
-  return `<svg class="fxw" viewBox="0 0 1080 ${H}" preserveAspectRatio="xMidYMid slice" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none;opacity:${C.light ? .16 : .2}" aria-hidden="true"><g stroke="${C.head}" fill="${C.head}">${seeds.map(burst).join('')}${dots}</g></svg>`;
+    ? [[820, 230, 210], [160, 300, 120], [980, 600, 130], [330, 60, 70], [610, 520, 80]]
+    : [[800, 270, 250], [170, 470, 135], [960, 820, 150], [330, 95, 80], [600, 700, 90], [120, 1180, 85], [930, 1330, 70]];
+  let rnd = 11; const R = () => (rnd = (rnd * 9301 + 49297) % 233280) / 233280, f = v => v.toFixed(1);
+  // One tapered ray: thin at both ends, widest in the middle
+  const ray = (cx, cy, a, r0, r1, w) => { const c = Math.cos(a), s = Math.sin(a), m = (r0 + r1) / 2, px = -s * w, py = c * w;
+    return `M${f(cx + c * r0)} ${f(cy + s * r0)}Q${f(cx + c * m + px)} ${f(cy + s * m + py)} ${f(cx + c * r1)} ${f(cy + s * r1)}Q${f(cx + c * m - px)} ${f(cy + s * m - py)} ${f(cx + c * r0)} ${f(cy + s * r0)}Z`; };
+  const burst = ([cx, cy, rad]) => { const n = 26 + Math.round(rad / 9); let d = '', dots = '';
+    for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2 + (R() - .5) * .14, long = i % 2 === 0;
+      const r0 = rad * (long ? .2 + R() * .12 : .34 + R() * .16), r1 = rad * (long ? .78 + R() * .26 : .55 + R() * .2), w = rad * (long ? .022 + R() * .014 : .014 + R() * .01);
+      d += ray(cx, cy, a, r0, r1, w);
+      if (R() < .45) { const rr = r1 + rad * (.06 + R() * .12); dots += `<circle cx="${f(cx + Math.cos(a + .08) * rr)}" cy="${f(cy + Math.sin(a + .08) * rr)}" r="${f(rad * (.008 + R() * .008))}"/>`; } }
+    return `<path d="${d}"/>${dots}`; };
+  return `<svg class="fxw" viewBox="0 0 1080 ${H}" preserveAspectRatio="xMidYMid slice" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none;opacity:${C.light ? .17 : .22}" aria-hidden="true"><g fill="${C.head}">${seeds.map(burst).join('')}</g></svg>`;
 }
 const shell = (bg, body, r, k) => `<div class="ed nc${APPLE ? ' ap' : ''} ${k}${r === '45' ? ' r45' : ''}" style="background:${C.bg};color:${C.ink}"><img class="bgi" src="@bg:${bg.split('.')[0]}@" alt=""${FLIP[bg.split('.')[1]] || ''}>${FX ? fireworks(r) : ''}${r === '45' && !C.light ? `<div style="${at(0, 1090, 1080, 260)}background:linear-gradient(0deg,rgba(${C.rgb},.78),rgba(${C.rgb},0))"></div>` : ''}${body}</div>`;
 
