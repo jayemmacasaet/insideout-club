@@ -1569,6 +1569,8 @@ function sheetHTML() {
   if (k === 'plvl') { const x = P(U.sheet.id), st = ratings(), s0 = st[x.id] || { g: 0, r: +(x.rating0 ?? 3.2) }, cur = x.rating0 == null && x.user_id && !s0.g ? null : lvlOf(s0.r);
     return `<h2>${esc(x.name.split(' ')[0])}’s <span class="ser">level</span></h2><p>${cur ? `${cur} · rating ${(+s0.r).toFixed(2)} · ${s0.g} game${s0.g === 1 ? '' : 's'}.` : 'No level picked yet.'} ${s0.g ? 'Their rating restarts at the level you pick, then keeps adjusting after every game. Past games and standings don’t change.' : 'They haven’t played yet, so this just sets their starting level.'}</p>
     <div class="list">${LEVELS.map(l => `<button class="qrow glass tap ${cur === l[1] ? 'sel' : ''}" data-a="plvlPick" data-v="${l[0]}"><div class="tx"><b>${l[1]} <small style="opacity:.6;font-weight:600">${l[3].toFixed(1)}</small></b><span>${esc(l[2])}</span></div>${cur === l[1] ? '<span class="pill ok">Current</span>' : ''}</button>`).join('')}</div>
+    ${D.owner && x.user_id !== D.user.id ? (() => { const played = !!s0.g, adm = x.user_id && D.admins.includes(x.user_id);
+      return `<div class="dzone"><b>Delete ${x.user_id ? 'account' : 'guest'}</b><small>${played ? `Can’t be deleted: ${esc(x.name.split(' ')[0])} has played ${s0.g} scored game${s0.g === 1 ? '' : 's'}, and removing them would change past standings and awards.` : adm ? 'Turn off their admin access first.' : 'For test or duplicate accounts. Removes them, their login, payments and chat. This can’t be undone.'}</small>${!played && !adm ? `<button class="btn wide ghost danger tap" data-a="delMember" data-v="${x.id}">Delete ${esc(x.name)}</button>` : ''}</div>`; })() : ''}
     <button class="btn wide ghost tap" data-a="sheet" data-v="members">Back</button>`; }
   if (k === 'members') return `<h2>Members and <span class="ser">admins</span></h2><p>Admins can run sessions, check players in, enter scores and post updates.${D.owner ? '' : ' Only the club owner can add or remove admins.'}</p>
     <input class="search" type="search" placeholder="Search by name or email" data-c="msearch" value="${esc(U.mq || '')}">
@@ -2516,6 +2518,13 @@ const act = {
     await loadAll(); update(false); toast('Awards deleted', false);
   },
   setG: async v => { const [id, g] = v.split(':'); const { error } = await sb.from('players').update({ gender: g }).eq('id', id); if (error) return toast(error.message, true); D.pm[id].gender = g; await loadAll(); await autoFill(); update(false); },
+  delMember: async (v, b) => {
+    const x = P(v); if (!confirm(`Delete ${x.name}${D.emails[x.user_id]?.email ? ' (' + D.emails[x.user_id].email + ')' : ''}?\n\nTheir account, login, payments and chat are removed for good. This can’t be undone.`)) return;
+    b && b.classList.add('loading');
+    const { data, error } = await sb.rpc('delete_member', { pid: v });
+    b && b.classList.remove('loading'); if (error) return toast(error.message, true);
+    await loadAll(); openSheet({ k: 'members' }); toast(`${data || x.name} deleted`, false);
+  },
   setupG: async v => { U.setupName = $('#sName')?.value; const { error } = await sb.from('players').update({ gender: v }).eq('id', D.me.id); if (error) return toast(error.message, true); await loadAll(); render(false); },
   setupDone: async (v, b) => {
     const nm = ($('#sName')?.value || '').trim().slice(0, 24), p = D.me, st = ratings(), lvLock = (st[p.id]?.g || 0) > 0 || p.rating_set != null, e = $('#setupErr');
