@@ -1613,3 +1613,4 @@ button.slot{width:100%;text-align:left;border:0;font:inherit;color:inherit}
 .dzone.lnkz{border-color:color-mix(in srgb,var(--acc,#5ac8fa) 35%,transparent);background:color-mix(in srgb,var(--acc,#5ac8fa) 7%,transparent)}
 .dzone.lnkz b{color:var(--acc,#5ac8fa)}.dzone.lnkz .list{margin-top:8px}
 .dzone.lnkz .qrow .tx{text-align:left}
+.lb .r.gtap{width:100%;font:inherit;color:inherit;text-align:left;background:none;border:0;border-top:1px solid var(--hair);cursor:pointer;border-radius:0}.lb .r.gtap:first-child{border-top:0}
