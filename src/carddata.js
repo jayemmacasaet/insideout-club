@@ -55,7 +55,7 @@ async function draw(it, ctx, r, theme, light) {
     const W = it.res.awards, ids = [...new Set(W.flatMap(a => a.ids))];
     return nightCard('cover', { theme, light, count: `${pl(W.length, 'award')}, ${pl(ids.length, 'winner')}`, meta, faces: await small(ids.slice(0, 11)), winners: W.map(a => ({ award: a.title, name: a.ids.length > 1 ? sh(a.ids) : nm(a.ids) })) }, r);
   }
-  if (it.k === 'podium') return nightCard('podium', { theme, light, meta, top: await Promise.all(it.res.podium.map(async x => ({ ...(await person(x.id, 700)), w: x.w, l: x.l }))) }, r);
+  if (it.k === 'podium') return nightCard('podium', { theme, light, meta, top: await Promise.all(it.res.podium.map(async x => ({ ...(await person(x.id, 700)), w: x.w, l: x.l, d: x.d }))) }, r);
   if (it.k === 'board') { const f = await small(rows.slice(0, 16).map(x => x.id)); return nightCard('board', { theme, light, count, meta, rows: rows.map((x, i) => f[i] || { name: P(x.id).name }) }, r); }
   return '';
 }
