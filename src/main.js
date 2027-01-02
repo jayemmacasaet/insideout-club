@@ -551,9 +551,10 @@ function checkinList() {
 }
 
 function lobbyHTML() {
-  const x = D.session, S = x.state || {}, A = D.admin, ids = [...new Set([...(S.checked || []), ...paidNotIn(x)])].filter(id => D.pm[id]);
+  const x = D.session, S = x.state || {}, A = D.admin, ids = [...new Set(S.checked || [])].filter(id => D.pm[id]);
   const me = D.me?.id, mine = me && ids.includes(me), c = myClaimFor(x.id), ph = locPhoto(x.venue) || D.club.court_photo;
   const st = !me ? '' : mine ? `<div class="whr on"><div class="wi">✓</div><div class="wtx"><b>You’re in!</b><span>When you arrive, tap “I’m here” to join the line. We’ll notify you when it starts.${owes(x.id, me) ? ` <b>Bring ${peso(owes(x.id, me).amount)} to pay at the venue.</b>` : ''}</span></div></div>`
+    : c && c.status === 'confirmed' ? `<div class="whr out"><div class="wi">${PBI(26)}</div><div class="wtx"><b>You left this open play</b><span>You already paid, so you can rejoin anytime while there’s a free spot.</span></div>${ids.length < x.cap ? `<button class="btn sm tap" data-a="rejoin" data-v="${x.id}">Rejoin</button>` : ''}</div>`
     : c && c.status === 'pending' && isV(c) ? `<div class="whr q"><div class="wi">💵</div><div class="wtx"><b>Spot held · pay at the venue</b><span>An admin will confirm your spot. Bring ${peso(c.amount)} to pay when you arrive.</span></div></div>`
     : c && c.status === 'pending' ? `<div class="whr q"><div class="wi">⏳</div><div class="wtx"><b>Your payment is being checked</b><span>You’ll get a notification once you’re confirmed.</span></div></div>`
     : `<div class="whr out"><div class="wi">${PBI(26)}</div><div class="wtx"><b>You haven’t joined yet</b><span>Join from Home to save your spot.</span></div><button class="btn sm tap" data-a="tab" data-v="home">Join</button></div>`;
@@ -2487,7 +2488,7 @@ const act = {
   goSave: () => { closeSheet(); U.tab = 'courts'; U.cseg = 'live'; render(true); setTimeout(() => { const c = document.querySelector('.court.cc:not(.ready)'); if (c) c.scrollIntoView({ behavior: 'smooth', block: 'center' }); }, 150); },
   seeAwards: () => { closeSheet(); U.awSess = (awSessions()[0] || {}).id || null; U.tab = 'awards'; render(true); window.scrollTo(0, 0); },
   startPlay: async (v, b) => {
-    const x = D.session, S = x.state || {}, ids = [...new Set([...(S.checked || []), ...paidNotIn(x)])];
+    const x = D.session, S = x.state || {}, ids = [...new Set(S.checked || [])];
     if (!confirm(`Start “${x.title}” now?\n\nCourts open and ${ids.length ? `the ${ids.length} player${ids.length === 1 ? '' : 's'} who joined get a notification to check in` : 'players can start checking in'}.`)) return;
     b && b.classList.add('loading');
     const ok = await mutate(s => { s.started = true; s.startedAt = new Date().toISOString(); s.here = []; s.q = []; s.courts = []; s.next = []; ids.forEach(id => { if (!s.checked.includes(id)) s.checked.push(id); }); });
