@@ -51,7 +51,22 @@ const row = (a, b, last, pad = 21) => b === undefined ? '' : `<div class="rw2" s
 // light backgrounds can be mirrored, so the glow sits in a different corner from card to card
 const FLIP = { x: ' style="transform:scaleX(-1)"', y: ' style="transform:scaleY(-1)"', xy: ' style="transform:scale(-1)"' };
 const LIGHT_BG = { mvp: 'light2', spirit: 'light1.x', flawless: 'light1', fire: 'light2', ice: 'light1', pom: 'light2', mi: 'light1', comeback: 'light2.x', bagel: 'light2.y', duo: 'light1.x', upset: 'light2', bestduo: 'light1.y', rise: 'light1' };
-const shell = (bg, body, r, k) => `<div class="ed nc${APPLE ? ' ap' : ''} ${k}${r === '45' ? ' r45' : ''}" style="background:${C.bg};color:${C.ink}"><img class="bgi" src="@bg:${bg.split('.')[0]}@" alt=""${FLIP[bg.split('.')[1]] || ''}>${r === '45' && !C.light ? `<div style="${at(0, 1090, 1080, 260)}background:linear-gradient(0deg,rgba(${C.rgb},.78),rgba(${C.rgb},0))"></div>` : ''}${body}</div>`;
+// New Year sessions: faint fireworks behind the card
+let FX = '';
+const isNY = d => /new\s*year/i.test((d && d.meta && d.meta.session) || '');
+function fireworks(r) {
+  const H = r === '45' ? 1350 : 1920, seeds = r === '45'
+    ? [[860, 190, 150], [170, 330, 105], [965, 560, 82], [110, 80, 60], [560, 70, 48]]
+    : [[850, 230, 175], [180, 420, 120], [960, 760, 90], [120, 120, 70], [560, 90, 52], [930, 1250, 64]];
+  let rnd = 7; const R = () => (rnd = (rnd * 9301 + 49297) % 233280) / 233280;
+  const burst = ([cx, cy, rad]) => { const n = 18 + Math.round(rad / 14); let o = '';
+    for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2 + R() * .12, r0 = rad * (.28 + R() * .1), r1 = rad * (.82 + R() * .22), x0 = cx + Math.cos(a) * r0, y0 = cy + Math.sin(a) * r0, x1 = cx + Math.cos(a) * r1, y1 = cy + Math.sin(a) * r1;
+      o += `<line x1="${x0.toFixed(1)}" y1="${y0.toFixed(1)}" x2="${x1.toFixed(1)}" y2="${y1.toFixed(1)}" stroke-width="${(rad / 60).toFixed(1)}" stroke-linecap="round"/>` + `<circle cx="${(cx + Math.cos(a) * (r1 + rad * .12)).toFixed(1)}" cy="${(cy + Math.sin(a) * (r1 + rad * .12)).toFixed(1)}" r="${(rad / 48).toFixed(1)}"/>`; }
+    return o + `<circle cx="${cx}" cy="${cy}" r="${(rad / 26).toFixed(1)}"/>`; };
+  let dots = ''; for (let i = 0; i < 46; i++) dots += `<circle cx="${(R() * 1080).toFixed(0)}" cy="${(R() * H * .62).toFixed(0)}" r="${(1.5 + R() * 2.5).toFixed(1)}" opacity="${(.35 + R() * .65).toFixed(2)}"/>`;
+  return `<svg class="fxw" viewBox="0 0 1080 ${H}" preserveAspectRatio="xMidYMid slice" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none;opacity:${C.light ? .16 : .2}" aria-hidden="true"><g stroke="${C.head}" fill="${C.head}">${seeds.map(burst).join('')}${dots}</g></svg>`;
+}
+const shell = (bg, body, r, k) => `<div class="ed nc${APPLE ? ' ap' : ''} ${k}${r === '45' ? ' r45' : ''}" style="background:${C.bg};color:${C.ink}"><img class="bgi" src="@bg:${bg.split('.')[0]}@" alt=""${FLIP[bg.split('.')[1]] || ''}>${FX ? fireworks(r) : ''}${r === '45' && !C.light ? `<div style="${at(0, 1090, 1080, 260)}background:linear-gradient(0deg,rgba(${C.rgb},.78),rgba(${C.rgb},0))"></div>` : ''}${body}</div>`;
 
 // Photo across the top that melts into the background (two photos side by side for a pair)
 const topPhoto = (P, h, end = 98) => `<div class="tph" style="${at(0, 0, 1080, h)}-webkit-mask-image:linear-gradient(180deg,#000 ${end < 90 ? 34 : 52}%,transparent ${end}%);mask-image:linear-gradient(180deg,#000 ${end < 90 ? 34 : 52}%,transparent ${end}%)">${P.length > 1 ? face(P[0], 0, 0, 540, h, 0) + face(P[1], 540, 0, 540, h, 0, { f: 2 }) : face(P[0], 0, 0, 1080, h, 0, { k: .42, pos: '42% 0%' })}</div><div style="${at(0, 0, 1080, 340)}background:linear-gradient(180deg,rgba(${C.rgb},${end < 98 ? .7 : .75}),rgba(${C.rgb},0))"></div>`;
@@ -157,11 +172,11 @@ export function awardData(a, r) {
 }
 // Player cards: { title, bg, layout, line, people, meta, light?, stats?, rows?, games?, n?, unit?, from?, to? }
 export function playerCard(d, r = '916') {
-  C = palette(d.theme || 'club', !!d.light);
+  C = palette(d.theme || 'club', !!d.light); FX = isNY(d) && d.layout !== 'pass' ? 1 : '';
   if (d.layout === 'pass' && d.addEvent) d = { ...d, rows: [...d.rows, ['Event', d.meta.session], ['Where', d.meta.venue], ['When', d.meta.day]].filter(x => x[1]) };
   return shell(d.light ? d.lightBg || d.bg : d.bg, (r === '45' ? L45 : L)[d.layout](d), r, d.light ? 'lt' : '');
 }
-export function nightCard(k, d, r = '916') { C = palette(d.theme || 'club', !!d.light); return shell((d.light ? { open: 'light1.x', cover: 'light2', podium: 'light1', board: 'light2' } : { open: 'a', cover: 'list', podium: 'night', board: 'list' })[k], T[k](d, r), r, d.light ? 'lt' : ''); }
+export function nightCard(k, d, r = '916') { C = palette(d.theme || 'club', !!d.light); FX = isNY(d) ? 1 : ''; return shell((d.light ? { open: 'light1.x', cover: 'light2', podium: 'light1', board: 'light2' } : { open: 'a', cover: 'list', podium: 'night', board: 'list' })[k], T[k](d, r), r, d.light ? 'lt' : ''); }
 
 // ---------- open play and event posters ----------
 // d: { title, day: 'SAT', date: '02 JAN 27', num: '02', mon: 'JAN', time, venue, price, cta, url, photo }
@@ -213,7 +228,7 @@ const PO = {
       + (p ? tx(d.url, 70, 1262, 940, 34, { al: 'center' }) : tx(d.cta, 70, 1640, 940, 42, { wt: 700, al: 'center' }) + tx(d.url, 70, 1696, 940, 36, { c: C.mute, al: 'center' })); }
 };
 const POBG = { photo: ['night', 'light2'], date: ['fire', 'light2'], head: ['d', 'light1'], pass: ['b', 'light2.x'] };
-export function posterCard(d, r = '916', style = 'date') { C = palette(d.theme || 'club', !!d.light); 
+export function posterCard(d, r = '916', style = 'date') { C = palette(d.theme || 'club', !!d.light); FX = ''; 
   // the live slot count stands out a little from the text around it
   const body = PO[style](d, r === '45'), x = d.hot && esc(style === 'pass' ? facts(d).more[1] : d.open);
   return shell(POBG[style][d.light ? 1 : 0], x ? body.replace(x, `<span style="color:${C.head};font-weight:600">${x}</span>`) : body, r, d.light ? 'lt' : ''); }
