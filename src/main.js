@@ -1570,6 +1570,8 @@ function sheetHTML() {
   if (k === 'plvl') { const x = P(U.sheet.id), st = ratings(), s0 = st[x.id] || { g: 0, r: +(x.rating0 ?? 3.2) }, cur = x.rating0 == null && x.user_id && !s0.g ? null : lvlOf(s0.r);
     return `<h2>${esc(x.name.split(' ')[0])}’s <span class="ser">level</span></h2><p>${cur ? `${cur} · rating ${(+s0.r).toFixed(2)} · ${s0.g} game${s0.g === 1 ? '' : 's'}.` : 'No level picked yet.'} ${s0.g ? 'Their rating restarts at the level you pick, then keeps adjusting after every game. Past games and standings don’t change.' : 'They haven’t played yet, so this just sets their starting level.'}</p>
     <div class="list">${LEVELS.map(l => `<button class="qrow glass tap ${cur === l[1] ? 'sel' : ''}" data-a="plvlPick" data-v="${l[0]}"><div class="tx"><b>${l[1]} <small style="opacity:.6;font-weight:600">${l[3].toFixed(1)}</small></b><span>${esc(l[2])}</span></div>${cur === l[1] ? '<span class="pill ok">Current</span>' : ''}</button>`).join('')}</div>
+    ${D.admin && !x.user_id ? `<div class="dzone lnkz"><b>Link to their app account</b><small>Did ${esc(x.name.split(' ')[0])} just sign up? Pick their account. Their games, spot on tonight’s list and standings move to it, and this guest entry is removed.</small>
+      <input class="search" type="search" placeholder="Search members" data-c="lgq" value="${esc(U.sheet.lq || '')}" style="margin-top:10px"><div class="list" id="lgL">${linkRows(x.id)}</div></div>` : ''}
     ${D.owner && x.user_id !== D.user.id ? (() => { const played = !!s0.g, adm = x.user_id && D.admins.includes(x.user_id);
       return `<div class="dzone"><b>Delete ${x.user_id ? 'account' : 'guest'}</b><small>${played ? `Can’t be deleted: ${esc(x.name.split(' ')[0])} has played ${s0.g} scored game${s0.g === 1 ? '' : 's'}, and removing them would change past standings and awards.` : adm ? 'Turn off their admin access first.' : 'For test or duplicate accounts. Removes them, their login, payments and chat. This can’t be undone.'}</small>${!played && !adm ? `<button class="btn wide ghost danger tap" data-a="delMember" data-v="${x.id}">Delete ${esc(x.name)}</button>` : ''}</div>`; })() : ''}
     <button class="btn wide ghost tap" data-a="sheet" data-v="members">Back</button>`; }
@@ -1606,6 +1608,12 @@ function sheetHTML() {
   if (k === 'ann') return annHTML();
   if (k === 'locEdit') return locEditHTML();
   return '';
+}
+function linkRows(gid) {
+  const q = (U.sheet?.lq || '').toLowerCase();
+  const L = D.players.filter(p => p.user_id && p.id !== gid && (!q || p.name.toLowerCase().includes(q) || (D.emails[p.user_id]?.email || '').toLowerCase().includes(q)))
+    .sort((a, b) => (b.created_at || '').localeCompare(a.created_at || '')).slice(0, 8);
+  return L.map(p => `<button class="qrow glass tap" data-a="linkGuest" data-v="${p.id}">${av(p.id, 32)}<div class="tx"><b>${esc(p.name)}</b><span>${esc(D.emails[p.user_id]?.email || 'Member')}${p.created_at ? ' · joined ' + relDay(p.created_at).toLowerCase() : ''}</span></div><span class="go">›</span></button>`).join('') || '<p class="sub" style="margin:6px 0">No members match.</p>';
 }
 function memberRows() {
   const q = (U.mq || '').toLowerCase();
@@ -2519,6 +2527,14 @@ const act = {
     await loadAll(); update(false); toast('Awards deleted', false);
   },
   setG: async v => { const [id, g] = v.split(':'); const { error } = await sb.from('players').update({ gender: g }).eq('id', id); if (error) return toast(error.message, true); D.pm[id].gender = g; await loadAll(); await autoFill(); update(false); },
+  linkGuest: async (v, b) => {
+    const g = P(U.sheet.id), m = P(v);
+    if (!confirm(`Link guest “${g.name}” to ${m.name}’s account?\n\nTheir games, spot on the list and standings move to ${m.name}, and the guest entry is removed. This can’t be undone.`)) return;
+    b && b.classList.add('loading');
+    const { error } = await sb.rpc('link_guest', { gid: g.id, mid: m.id });
+    b && b.classList.remove('loading'); if (error) return toast(error.message, true);
+    await loadAll(); render(false); openSheet({ k: 'members' }); play('success'); toast(`${g.name} is now linked to ${m.name}’s account`, false);
+  },
   delMember: async (v, b) => {
     const x = P(v); if (!confirm(`Delete ${x.name}${D.emails[x.user_id]?.email ? ' (' + D.emails[x.user_id].email + ')' : ''}?\n\nTheir account, login, payments and chat are removed for good. This can’t be undone.`)) return;
     b && b.classList.add('loading');
@@ -2829,6 +2845,7 @@ document.addEventListener('input', e => {
   if (e.target.dataset.c === 'nslotQ') { U.sheet.q = e.target.value; const v = e.target.value; sheetRerender(); const i = $('[data-c=nslotQ]'); if (i) { i.focus(); i.setSelectionRange(v.length, v.length); } return; }
   if (e.target.dataset.c === 'cslotQ') { U.sheet.q = e.target.value; const v = e.target.value; sheetRerender(); const i = $('[data-c=cslotQ]'); if (i) { i.focus(); i.setSelectionRange(v.length, v.length); } return; }
   if (e.target.dataset.c === 'svq') { U.sheet.q = e.target.value; const t = document.createElement('div'); t.innerHTML = sessViewHTML(); const n = t.querySelector('#svList'), l = $('#svList'); if (n && l) l.innerHTML = n.innerHTML; return; }
+  if (e.target.dataset.c === 'lgq') { U.sheet.lq = e.target.value; const l = $('#lgL'); if (l) l.innerHTML = linkRows(U.sheet.id); }
   if (e.target.dataset.c === 'msearch') { U.mq = e.target.value; const l = $('#mList'); if (l) l.innerHTML = memberRows(); }
   if (e.target.dataset.c === 'evPq') { U.sheet.pq = e.target.value; const l = $('#evPl'); if (l) l.innerHTML = partnerList(); return; }
   if (e.target.dataset.c === 'evPn') { U.sheet.pname = e.target.value; return; }
