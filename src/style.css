@@ -1614,3 +1614,5 @@ button.slot{width:100%;text-align:left;border:0;font:inherit;color:inherit}
 .dzone.lnkz b{color:var(--acc,#5ac8fa)}.dzone.lnkz .list{margin-top:8px}
 .dzone.lnkz .qrow .tx{text-align:left}
 .lb .r.gtap{width:100%;font:inherit;color:inherit;text-align:left;background:none;border:0;border-top:1px solid var(--hair);cursor:pointer;border-radius:0}.lb .r.gtap:first-child{border-top:0}
+.sall{display:block;margin:12px auto 0;padding:9px 18px;border-radius:999px;border:1px solid rgba(255,255,255,.28);background:rgba(255,255,255,.1);color:#fff;font:inherit;font-size:13.5px;font-weight:700;letter-spacing:.02em}
+.sall:disabled{opacity:.7}.sallh{margin:6px 0 0;text-align:center;font-size:11.5px;color:rgba(255,255,255,.6)}

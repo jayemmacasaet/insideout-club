@@ -908,12 +908,12 @@ function storyHTML(i) {
   <div class="sacc">${seg('storyVar', cmode(a), [['light', 'Light'], ['dark', 'Dark']])}${ACCENTS.map(([k, l, g]) => `<button class="tap" aria-pressed="${cacc(a) === k}" data-a="storyAcc" data-v="${k}" aria-label="${l} colour"><i style="background:${g}"></i></button>`).join('')}</div>
   <div class="sbox" role="img" aria-label="${esc(a.label)} ${a.k === 'poster' ? 'poster' : 'card'} for ${esc(a.who)}"><div class="sload">Loading…</div></div>
   ${A.length > 1 ? `<div class="sdots">${A.map((_, j) => `<i class="${j === i ? 'on' : ''}"></i>`).join('')}</div>` : ''}
-  <div class="story-acts">${A.length > 1 ? nav(i - 1 < 0 ? A.length - 1 : i - 1, '‹', 'Previous card') : ''}<button class="btn tap" data-a="share" style="background:#FEFEFE;color:#023020"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg> Save image</button>${a.k === 'poster' && navigator.canShare ? `<button class="btn ghost tap" data-a="invShare" style="background:rgba(255,255,255,.15);color:#fff;flex:0 0 52px;width:52px;min-width:52px;padding:0" aria-label="Share with the app link"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3M7 8l5-5 5 5"/><path d="M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></svg></button>` : ''}${A.length > 1 ? nav((i + 1) % A.length, '›', 'Next card') : ''}</div></div>`;
+  <div class="story-acts">${A.length > 1 ? nav(i - 1 < 0 ? A.length - 1 : i - 1, '‹', 'Previous card') : ''}<button class="btn tap" data-a="share" style="background:#FEFEFE;color:#023020"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg> Save image</button>${a.k === 'poster' && navigator.canShare ? `<button class="btn ghost tap" data-a="invShare" style="background:rgba(255,255,255,.15);color:#fff;flex:0 0 52px;width:52px;min-width:52px;padding:0" aria-label="Share with the app link"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3M7 8l5-5 5 5"/><path d="M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></svg></button>` : ''}${A.length > 1 ? nav((i + 1) % A.length, '›', 'Next card') : ''}</div>${D.admin && clubCards().length > 1 ? `<button class="sall tap" data-a="saveAll">${SALL ? `Save all ${SALL.length} cards now` : `Save all ${clubCards().length} club cards`}</button><p class="sallh">${SALL ? 'Ready. Tap again to save them.' : 'Uses the size and colours picked above. Personal cards are left out.'}</p>` : ''}</div>`;
 }
 const cardH = () => SR === '45' ? 450 : 640;
 function fitStory() {
   const bx = document.querySelector('.sbox'); if (!bx) return;
-  const H = cardH(), k = Math.min((innerWidth - 40) / 360, (innerHeight - 250) / H, 1.2);
+  const H = cardH(), k = Math.min((innerWidth - 40) / 360, (innerHeight - 250 - (document.querySelector('.sall') ? 74 : 0)) / H, 1.2);
   bx.style.width = 360 * k + 'px'; bx.style.height = H * k + 'px';
   const c = bx.querySelector('.ed'); if (c) { c.style.transform = `scale(${k})`; c.style.transformOrigin = '0 0'; }
 }
@@ -963,7 +963,7 @@ function cardMotion(bx, it, mode) {
     }, { passive: true });
   }
 })();
-function showStory(i, list) { if (list) { CUR = list; SAC = null; SV = null; } $('#story').innerHTML = storyHTML(i); drawStory('open'); }
+function showStory(i, list) { if (list) { SALL = null; CUR = list; SAC = null; SV = null; } $('#story').innerHTML = storyHTML(i); drawStory('open'); }
 // Next / previous card: keep the viewer and the current card on screen, swap in the new card when it's ready
 function navStory(i) {
   const w = $('.story-wrap'); if (!w || !CUR[i]) return showStory(i);
@@ -976,6 +976,50 @@ function navStory(i) {
 
 // Save the card as a clean PNG: 1080x1920 (story) or 1080x1350 (post), nothing else from the screen
 const IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+// Admins: every club card of the night (not the personal ones) as images, in the size, colour and mode picked in the viewer
+const CLUBK = ['open', 'cover', 'award', 'podium', 'board'];
+let SALL = null;
+const clubCards = () => (CUR || []).filter(it => CLUBK.includes(it.k));
+async function saveAll(btn) {
+  if (btn.disabled) return;
+  if (SALL) return sendAll(SALL, btn);
+  const L = clubCards(); if (!L.length) return;
+  const label = btn.textContent; btn.disabled = true;
+  const H = cardH(), host = document.createElement('div');
+  host.style.cssText = `position:fixed;left:-10000px;top:0;width:360px;height:${H}px;overflow:hidden;pointer-events:none`;
+  document.body.append(host);
+  const slug = x => String(x || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  const files = [];
+  try {
+    await cardFonts();
+    const { domToBlob } = await import('modern-screenshot');
+    const opts = { width: 360, height: H, scale: 3, type: 'image/png', font: { cssText: await cardFontCSS() } };
+    for (let i = 0; i < L.length; i++) {
+      const it = L[i]; btn.textContent = `Making ${i + 1} of ${L.length}…`;
+      host.innerHTML = await cardHTML(it, { r: SR, accent: cacc(it), mode: cmode(it) });
+      fitCards(host);
+      const card = host.querySelector('.ed'); if (!card) continue;
+      if (IOS) await domToBlob(card, opts);
+      const blob = await domToBlob(card, opts);
+      files.push(new File([blob], `insideout-${String(i + 1).padStart(2, '0')}-${slug(it.label)}-${slug(it.who)}-${SR === '45' ? '4x5' : '9x16'}.png`, { type: 'image/png' }));
+    }
+  } catch (e) { console.error(e); toast('Couldn’t make the images. Try again.', true); host.remove(); btn.disabled = false; btn.textContent = label; return; }
+  host.remove(); btn.disabled = false;
+  if (navigator.canShare && navigator.canShare({ files })) { SALL = files; btn.textContent = `Save all ${files.length} cards now`; const h = btn.nextElementSibling; if (h) h.textContent = 'Ready. Tap again to save them.'; play('success'); }
+  else sendAll(files, btn);
+}
+async function sendAll(files, btn) {
+  if (navigator.canShare && navigator.canShare({ files })) {
+    try { await navigator.share({ files }); SALL = null; toast(IOS ? `Tap “Save ${files.length} Images” to add them to Photos` : 'Cards shared', false); }
+    catch (e) { if (e.name === 'AbortError') return; downloadAll(files); SALL = null; }
+  } else { downloadAll(files); SALL = null; }
+  const w = $('.story-wrap'); if (w) { btn.textContent = `Save all ${files.length} club cards`; const h = btn.nextElementSibling; if (h) h.textContent = 'Uses the size and colours picked above. Personal cards are left out.'; }
+}
+function salReset() { if (!SALL) return; SALL = null; const b = $('.sall'); if (b) { b.textContent = `Save all ${clubCards().length} club cards`; const h = b.nextElementSibling; if (h) h.textContent = 'Uses the size and colours picked above. Personal cards are left out.'; } }
+function downloadAll(files) {
+  files.forEach((f, i) => setTimeout(() => { const u = URL.createObjectURL(f), l = document.createElement('a'); l.href = u; l.download = f.name; document.body.append(l); l.click(); l.remove(); setTimeout(() => URL.revokeObjectURL(u), 8000); }, i * 400));
+  toast(`${files.length} images saved to your downloads`, false);
+}
 async function saveCard(btn, shareText) {
   const src = document.querySelector('.sbox .ed'); if (!src || btn.disabled) return;
   const label = btn.innerHTML; btn.disabled = true; btn.textContent = shareText ? '…' : 'Making image…';
@@ -2789,12 +2833,13 @@ const act = {
     toast('Club Favourite removed', false); closeSheet(); update(false);
   },
   storyNav: v => navStory(+v),
-  storyVar: (v, b) => { SV = v; const sv = b.closest('.svar'); sv.dataset.v = v; sv.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x.dataset.v === v)); drawStory('tweak'); },
-  storyAcc: (v, b) => { SAC = v; b.parentElement.querySelectorAll(':scope > button').forEach(x => x.setAttribute('aria-pressed', x === b)); drawStory('tweak'); },
-  storySize: (v, b) => { SR = v; const sv = b.closest('.svar'); sv.dataset.v = v === '916' ? 'light' : 'dark'; sv.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x.dataset.v === v)); drawStory('tweak'); },
+  storyVar: (v, b) => { SV = v; salReset(); const sv = b.closest('.svar'); sv.dataset.v = v; sv.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x.dataset.v === v)); drawStory('tweak'); },
+  storyAcc: (v, b) => { SAC = v; salReset(); b.parentElement.querySelectorAll(':scope > button').forEach(x => x.setAttribute('aria-pressed', x === b)); drawStory('tweak'); },
+  storySize: (v, b) => { SR = v; salReset(); const sv = b.closest('.svar'); sv.dataset.v = v === '916' ? 'light' : 'dark'; sv.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x.dataset.v === v)); drawStory('tweak'); },
   storyX: () => { $('#story').innerHTML = ''; },
   storyClose: (v, b, e) => { if (e.target === b) $('#story').innerHTML = ''; },
   share: (v, b) => saveCard(b),
+  saveAll: (v, b) => saveAll(b),
   invite: v => {
     const d = inviteData(v); if (!d) return toast('Couldn’t find that open play', true);
     // the full-photo poster needs a venue photo
