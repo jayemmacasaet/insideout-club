@@ -68,7 +68,7 @@ function fireworks(r) {
       d += ray(cx, cy, a, r0, r1, w);
       if (R() < .45) { const rr = r1 + rad * (.06 + R() * .12); dots += `<circle cx="${f(cx + Math.cos(a + .08) * rr)}" cy="${f(cy + Math.sin(a + .08) * rr)}" r="${f(rad * (.008 + R() * .008))}"/>`; } }
     return `<path d="${d}"/>${dots}`; };
-  return `<svg class="fxw" viewBox="0 0 1080 ${H}" preserveAspectRatio="xMidYMid slice" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none;opacity:${C.light ? .17 : .22}" aria-hidden="true"><g fill="${C.head}">${seeds.map(burst).join('')}</g></svg>`;
+  return `<svg class="fxw" viewBox="0 0 1080 ${H}" preserveAspectRatio="xMidYMid slice" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none;opacity:${C.light ? .1 : .12}" aria-hidden="true"><g fill="${C.head}">${seeds.map(burst).join('')}</g></svg>`;
 }
 const shell = (bg, body, r, k) => `<div class="ed nc${APPLE ? ' ap' : ''} ${k}${r === '45' ? ' r45' : ''}" style="background:${C.bg};color:${C.ink}"><img class="bgi" src="@bg:${bg.split('.')[0]}@" alt=""${FLIP[bg.split('.')[1]] || ''}>${FX ? fireworks(r) : ''}${r === '45' && !C.light ? `<div style="${at(0, 1090, 1080, 260)}background:linear-gradient(0deg,rgba(${C.rgb},.78),rgba(${C.rgb},0))"></div>` : ''}${body}</div>`;
 
