@@ -894,7 +894,7 @@ async function cardHTML(it, opt) {
   const inOrder = (it.smp || D.games).slice().sort((a, b) => a.created_at < b.created_at ? -1 : 1), sg = inOrder.filter(g => g.session_id === sid);
   return setCard({ ...it, res }, {
     P, photo: prepPhoto, member: memberData, gameCount: sg.length, isFirstSession: !!all.length && all[0].id === sid,
-    meta: { session: s ? (s.title || 'Open play') + (D.casual.has(s.id) && !/quick play/i.test(s.title || '') ? ' · Quick play' : '') : 'Open play', venue: (s && s.venue) || D.club.venue || '', day: day(s && s.starts_at) },
+    meta: { session: s ? (s.title || 'Open play') + (D.casual.has(s.id) && !/quick play/i.test(s.title || '') ? ' · Quick play' : '') : 'Open play', venue: (s && s.venue) || D.club.venue || '', day: day(s && s.starts_at), group: (s && s.group_photo) || null },
     matches: id => sg.filter(g => mine(g, id)).map(g => { const A = g.team_a.includes(id), me = A ? g.score_a : g.score_b, op = A ? g.score_b : g.score_a; return { w: me > op, s: `${me}–${op}` }; }),
     firstGame: id => { const g = inOrder.find(x => mine(x, id)); return g ? day(g.created_at) : ''; }
   }, opt.r, opt.accent, opt.mode);

@@ -50,7 +50,7 @@ async function draw(it, ctx, r, theme, light) {
       rows: memberRows(d, r) }, r);
   }
   const rows = it.res.rows, count = `${pl(rows.length, 'player')}, ${pl(ctx.gameCount, 'game')}`;
-  if (it.k === 'open') return nightCard('open', { theme, light, title: twoLines(meta.session), count, meta }, r);
+  if (it.k === 'open') return nightCard('open', { theme, light, title: twoLines(meta.session), count, meta, photo: meta.group ? await photo(meta.group, 1600, theme !== 'club').catch(() => null) : null }, r);
   if (it.k === 'cover') {
     const W = it.res.awards, ids = [...new Set(W.flatMap(a => a.ids))];
     return nightCard('cover', { theme, light, count: `${pl(W.length, 'award')}, ${pl(ids.length, 'winner')}`, meta, faces: await small(ids.slice(0, 11)), winners: W.map(a => ({ award: a.title, name: a.ids.length > 1 ? sh(a.ids) : nm(a.ids) })) }, r);
